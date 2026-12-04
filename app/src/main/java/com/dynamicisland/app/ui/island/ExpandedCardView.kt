@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -120,6 +121,7 @@ fun ExpandedCardView(
                 is FlightModeAlert -> ExpandedFlightModeContent(task)
                 is FaceUnlockAlert -> ExpandedFaceUnlockContent(task)
                 is ScreenshotAlert -> ExpandedScreenshotContent(task)
+                is DeliveryRideTask -> ExpandedDeliveryRideContent(task, stateManager, onCollapse)
                 is ProgressTask -> ExpandedProgressContent(task)
                 is NotificationTask -> ExpandedNotificationContent(task, stateManager, onCollapse)
                 else -> ExpandedGenericContent(task)
@@ -863,22 +865,45 @@ private fun ExpandedNavigationContent(
                     .border(1.dp, navBlue.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = when (task.direction) {
-                        NavDirection.TURN_LEFT, NavDirection.TURN_SLIGHT_LEFT -> Icons.Default.TurnLeft
-                        NavDirection.TURN_RIGHT, NavDirection.TURN_SLIGHT_RIGHT -> Icons.Default.TurnRight
-                        NavDirection.U_TURN -> Icons.Default.UTurnLeft
-                        NavDirection.ROUNDABOUT -> Icons.Default.Refresh
-                        NavDirection.DESTINATION -> Icons.Default.Flag
-                        NavDirection.STRAIGHT -> Icons.Default.Straight
-                    },
-                    contentDescription = directionLabel,
-                    tint = Color.White,
-                    modifier = Modifier.size(30.dp)
-                )
+                val maneuverBmp = task.maneuverBitmap
+                if (maneuverBmp != null && !maneuverBmp.isRecycled) {
+                    Image(
+                        bitmap = maneuverBmp.asImageBitmap(),
+                        contentDescription = directionLabel,
+                        colorFilter = if (task.tintManeuverWhite) ColorFilter.tint(Color.White) else null,
+                        modifier = Modifier.size(30.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = when (task.direction) {
+                            NavDirection.TURN_LEFT, NavDirection.TURN_SLIGHT_LEFT -> Icons.Default.TurnLeft
+                            NavDirection.TURN_RIGHT, NavDirection.TURN_SLIGHT_RIGHT -> Icons.Default.TurnRight
+                            NavDirection.U_TURN -> Icons.Default.UTurnLeft
+                            NavDirection.ROUNDABOUT -> Icons.Default.Refresh
+                            NavDirection.DESTINATION -> Icons.Default.Flag
+                            NavDirection.STRAIGHT -> Icons.Default.Straight
+                        },
+                        contentDescription = directionLabel,
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(14.dp))
+
+            val headlineText = task.distanceText.ifBlank { directionLabel }
+            val bodyInstruction = task.instruction.takeIf {
+                it.isNotBlank() &&
+                    !it.equals(headlineText, ignoreCase = true) &&
+                    !it.equals(task.distanceText, ignoreCase = true) &&
+                    !it.equals(task.etaText, ignoreCase = true)
+            }
+            val cleanEtaText = task.etaText.takeIf {
+                it.isNotBlank() &&
+                    !it.equals(headlineText, ignoreCase = true) &&
+                    !it.equals(bodyInstruction.orEmpty(), ignoreCase = true)
+            }
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -890,7 +915,7 @@ private fun ExpandedNavigationContent(
                     maxLines = 1
                 )
                 Text(
-                    text = task.distanceText.ifBlank { directionLabel },
+                    text = headlineText,
                     color = Color.White,
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,
@@ -898,9 +923,6 @@ private fun ExpandedNavigationContent(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val bodyInstruction = task.instruction.takeIf {
-                    it.isNotBlank() && !it.equals(task.distanceText, ignoreCase = true)
-                }
                 if (bodyInstruction != null) {
                     Text(
                         text = bodyInstruction,
@@ -911,10 +933,10 @@ private fun ExpandedNavigationContent(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (task.etaText.isNotBlank()) {
+                if (cleanEtaText != null) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = task.etaText,
+                        text = cleanEtaText,
                         color = Color.White.copy(alpha = 0.55f),
                         fontSize = 11.5.sp,
                         fontFamily = getCardFont(),
@@ -1013,8 +1035,10 @@ private fun ExpandedVoiceRecordingContent(
                         .clip(CircleShape)
                         .background(Color.White)
                         .clickable {
-                            stateManager.onRecordingStop?.invoke()
-                            stateManager.removeTask(task.id)
+                            val handled = stateManager.onRecordingStop?.invoke() == true
+                            if (!handled || task.id == "mic_recording_task") {
+                                stateManager.removeTask(task.id)
+                            }
                             stateManager.collapseIsland()
                         },
                     contentAlignment = Alignment.Center
@@ -1035,8 +1059,10 @@ private fun ExpandedVoiceRecordingContent(
                         .background(Color.White.copy(alpha = 0.12f))
                         .border(0.75.dp, Color.White.copy(alpha = 0.25f), CircleShape)
                         .clickable {
-                            stateManager.onRecordingToggle?.invoke()
-                            stateManager.postTask(task.copy(isRecording = !task.isRecording))
+                            val handled = stateManager.onRecordingToggle?.invoke() == true
+                            if (handled) {
+                                stateManager.postTask(task.copy(isRecording = !task.isRecording))
+                            }
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -1561,12 +1587,82 @@ private fun ExpandedFlightModeContent(task: FlightModeAlert) {
 
 @Composable
 private fun ExpandedFaceUnlockContent(task: FaceUnlockAlert) {
-    ExpandedSimpleAlertCard(
-        icon = Icons.Default.Face,
-        accent = Color(0xFF00D26A),
-        title = if (task.isUnlocking) "Face Unlock" else "Unlocked",
-        subtitle = "Biometric verification"
-    )
+    val isNothing = LocalCardTheme.current == IslandTheme.NOTHING
+    val isUnlocked = !task.isUnlocking && !task.isError
+    val accent = when {
+        task.isError -> Color(0xFFD71921)
+        isUnlocked -> if (isNothing) Color.White else Color(0xFF10B981)
+        else -> if (isNothing) Color.White else Color(0xFF60A5FA)
+    }
+    val statusTitle = when {
+        task.isError -> "Try Again"
+        isUnlocked -> "Unlocked"
+        else -> "Scanning"
+    }
+    val statusSubtitle = when {
+        task.isError -> "Face not recognized"
+        isUnlocked -> "Biometric verification"
+        else -> "Looking for face..."
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(50.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.16f))
+                    .border(1.dp, accent.copy(alpha = 0.42f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                CutoutCameraScanner(
+                    isUnlocking = task.isUnlocking,
+                    isError = task.isError,
+                    theme = LocalCardTheme.current,
+                    sizeDp = 28.dp
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column {
+                Text(
+                    text = statusTitle,
+                    color = if (task.isError) Color(0xFFD71921) else if (isUnlocked && !isNothing) Color(0xFF10B981) else Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = getCardFont()
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = statusSubtitle,
+                    color = Color.White.copy(alpha = 0.60f),
+                    fontSize = 12.5.sp,
+                    fontFamily = getCardFont()
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.14f))
+                .border(1.dp, accent.copy(alpha = 0.35f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedApplePadlock(
+                isUnlocking = task.isUnlocking,
+                isError = task.isError,
+                theme = LocalCardTheme.current,
+                sizeDp = 24.dp
+            )
+        }
+    }
 }
 
 @Composable
@@ -1672,7 +1768,302 @@ private fun ExpandedWifiContent(task: WifiAlert) {
 }
 
 // ==========================================
-// 10. PROGRESS & SHARING (EXPANDED)
+// 10. DELIVERY & CAB / RIDE LIVE ACTIVITY (EXPANDED)
+// ==========================================
+@Composable
+private fun ExpandedDeliveryRideContent(
+    task: DeliveryRideTask,
+    stateManager: IslandStateManager,
+    onCollapse: () -> Unit
+) {
+    val context = LocalContext.current
+    val accent = deliveryRideAccent(task)
+    val stages = remember(task.kind, task.stageLabels) {
+        if (task.stageLabels.size == 4) {
+            task.stageLabels
+        } else if (task.kind == DeliveryRideKind.CAB_RIDE) {
+            listOf("Booked", "Arriving", "At Pickup", "On Trip")
+        } else {
+            listOf("Confirmed", "Preparing", "On Way", "Arriving")
+        }
+    }
+    val activeIdx = task.currentStageIndex.coerceIn(0, 3)
+    val rawFraction = ((task.progressPercent ?: ((activeIdx + 1) * 25)) / 100f).coerceIn(0.08f, 1f)
+    val animatedFraction by animateFloatAsState(
+        targetValue = rawFraction,
+        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+        label = "delivery_progress"
+    )
+
+    fun openTrackerApp() {
+        val sent = if (task.contentIntent != null) {
+            runCatching {
+                sendNotificationPendingIntent(context, task.contentIntent)
+                true
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+        onCollapse()
+        if (!sent && task.packageName.isNotBlank()) {
+            stateManager.onAppLaunchRequest?.invoke(task.packageName)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable { openTrackerApp() },
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Header Row: App/Vehicle Badge + Headline & Status + Prominent ETA Pill
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (task.appIcon != null) {
+                Image(
+                    bitmap = task.appIcon.asImageBitmap(),
+                    contentDescription = task.appName,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, accent.copy(alpha = 0.50f), RoundedCornerShape(12.dp))
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(accent.copy(alpha = 0.20f))
+                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = deliveryRideIcon(task.kind),
+                        contentDescription = deliveryRideTagLabel(task),
+                        tint = accent,
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = deliveryRideTagLabel(task),
+                    color = accent,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = getCardFont(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = task.title.ifBlank { "Live Status" },
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = getCardFont(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (task.statusText.isNotBlank()) {
+                    Text(
+                        text = task.statusText,
+                        color = Color.White.copy(alpha = 0.68f),
+                        fontSize = 12.sp,
+                        fontFamily = getCardFont(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (task.etaText.isNotBlank()) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(accent.copy(alpha = 0.18f))
+                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = task.etaText,
+                        color = accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = getCardFont(),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        // Middle: 4-Stage Milestone Stepper + Leading Vehicle/Courier Tracker
+        Column(modifier = Modifier.fillMaxWidth()) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(24.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                val edgePad = 10.dp
+                val trackSpan = (maxWidth - edgePad * 2).coerceAtLeast(1.dp)
+
+                // Background track aligned cleanly between center of first & last milestone dots
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = edgePad)
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                )
+                // Active filled track ending strictly at the vehicle icon center
+                Box(
+                    modifier = Modifier
+                        .padding(start = edgePad)
+                        .width(trackSpan * animatedFraction)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+                // 4 Stage Milestone Dots
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    stages.indices.forEach { idx ->
+                        val reached = animatedFraction >= (idx / 3f) - 0.02f || idx <= activeIdx
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(if (reached) accent else Color(0xFF27272A))
+                                .then(
+                                    if (!reached) Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                    else Modifier
+                                )
+                        )
+                    }
+                }
+                // Moving Vehicle / Courier Badge locked to the leading tip of animatedFraction
+                Box(
+                    modifier = Modifier
+                        .offset(x = trackSpan * animatedFraction)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                        .border(1.5.dp, Color.Black, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = deliveryRideIcon(task.kind),
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(3.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                stages.forEachIndexed { idx, label ->
+                    Text(
+                        text = label,
+                        color = when {
+                            idx == activeIdx -> Color.White
+                            idx < activeIdx -> Color.White.copy(alpha = 0.70f)
+                            else -> Color.White.copy(alpha = 0.38f)
+                        },
+                        fontSize = 9.5.sp,
+                        fontWeight = if (idx == activeIdx) FontWeight.SemiBold else FontWeight.Normal,
+                        fontFamily = getCardFont(),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        // Bottom: Optional OTP / Vehicle Code Badge + Action Button
+        if (task.otpOrCodeText.isNotBlank() || task.actionTitle.isNotBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                if (task.otpOrCodeText.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = task.otpOrCodeText,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "Tap card to open ${task.appName.ifBlank { "app" }}",
+                        color = Color.White.copy(alpha = 0.45f),
+                        fontSize = 11.sp,
+                        fontFamily = getCardFont(),
+                        maxLines = 1
+                    )
+                }
+
+                if (task.actionTitle.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(accent.copy(alpha = 0.22f))
+                            .border(0.75.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(50))
+                            .clickable {
+                                val targetIntent = task.actionIntent ?: task.contentIntent
+                                if (targetIntent != null) {
+                                    sendNotificationPendingIntent(context, targetIntent)
+                                    onCollapse()
+                                } else {
+                                    openTrackerApp()
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = task.actionTitle,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = getCardFont(),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ==========================================
+// 10b. PROGRESS & SHARING (EXPANDED)
 // ==========================================
 @Composable
 private fun ExpandedProgressContent(task: ProgressTask) {

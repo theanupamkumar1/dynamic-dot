@@ -93,4 +93,47 @@ object NotificationIconHelper {
         val matchRatio = closePixels.toFloat() / compared.toFloat()
         return avgDiff <= 32f && matchRatio >= 0.72f
     }
+
+    /**
+     * Returns true when [bitmap] is a transparent-background monochrome glyph (such as Google Maps'
+     * 0xff000000-tinted maneuver arrow) that should be tinted white on a dark Dynamic Island surface.
+     */
+    fun isTransparentMonochromeMask(bitmap: Bitmap?): Boolean {
+        if (bitmap == null || bitmap.isRecycled) return false
+        return try {
+            val scaled = Bitmap.createScaledBitmap(bitmap, SAMPLE_GRID_SIZE, SAMPLE_GRID_SIZE, true)
+            val pixels = IntArray(SAMPLE_GRID_SIZE * SAMPLE_GRID_SIZE)
+            scaled.getPixels(pixels, 0, SAMPLE_GRID_SIZE, 0, 0, SAMPLE_GRID_SIZE, SAMPLE_GRID_SIZE)
+            if (scaled !== bitmap) scaled.recycle()
+            isScaledGridTransparentMonochrome(pixels)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    internal fun isScaledGridTransparentMonochrome(pixels: IntArray): Boolean {
+        if (pixels.isEmpty()) return false
+        var transparentCount = 0
+        var visibleCount = 0
+        var monochromeCount = 0
+        for (px in pixels) {
+            val a = (px ushr 24) and 0xFF
+            if (a < 40) {
+                transparentCount++
+                continue
+            }
+            visibleCount++
+            val r = (px ushr 16) and 0xFF
+            val g = (px ushr 8) and 0xFF
+            val b = px and 0xFF
+            val spread = maxOf(r, g, b) - minOf(r, g, b)
+            if (spread <= 36) {
+                monochromeCount++
+            }
+        }
+        if (visibleCount == 0) return false
+        val hasTransparentBg = transparentCount * 100 / pixels.size >= 15
+        val mostlyMonochrome = monochromeCount * 100 / visibleCount >= 85
+        return hasTransparentBg && mostlyMonochrome
+    }
 }

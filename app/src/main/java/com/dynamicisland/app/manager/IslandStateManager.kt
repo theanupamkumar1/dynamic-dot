@@ -90,6 +90,14 @@ class IslandStateManager private constructor() {
         activeTasks.any { it is CallTask || it.id.startsWith("call_") }
     }
 
+    fun hasActiveCallOrNotificationRecorder(): Boolean = synchronized(activeTasks) {
+        activeTasks.any {
+            it is CallTask ||
+                it.id.startsWith("call_") ||
+                (it is VoiceRecordingTask && it.id.startsWith("rec_"))
+        }
+    }
+
     fun findTask(id: String): IslandTask? = synchronized(activeTasks) {
         activeTasks.firstOrNull { it.id == id }
     }
@@ -110,8 +118,8 @@ class IslandStateManager private constructor() {
     var onTorchTurnOff: (() -> Unit)? = null
     var onHotspotTurnOff: (() -> Unit)? = null
     var onHotspotNotificationTurnOff: (() -> Boolean)? = null
-    var onRecordingStop: (() -> Unit)? = null
-    var onRecordingToggle: (() -> Unit)? = null
+    var onRecordingStop: (() -> Boolean)? = null
+    var onRecordingToggle: (() -> Boolean)? = null
     var onTimerToggle: (() -> Unit)? = null
     var onTimerCancel: (() -> Unit)? = null
     var onAppLaunchRequest: ((String) -> Unit)? = null
@@ -148,6 +156,10 @@ class IslandStateManager private constructor() {
                 is TimerTask -> com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_TRIGGER_SIM, arg = "timer")
                 is CallTask -> com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_TRIGGER_SIM, arg = "call_incoming")
                 is NavigationTask -> com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_TRIGGER_SIM, arg = "nav")
+                is DeliveryRideTask -> {
+                    val simArg = if (task.kind == DeliveryRideKind.CAB_RIDE) "ride" else "delivery"
+                    com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_TRIGGER_SIM, arg = simArg)
+                }
                 is NotificationTask -> com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_TRIGGER_SIM, arg = "notification")
                 else -> {}
             }
@@ -333,6 +345,7 @@ class IslandStateManager private constructor() {
         when (current) {
             is MediaTask -> onAppLaunchRequest?.invoke(current.packageName)
             is NavigationTask -> onAppLaunchRequest?.invoke("com.google.android.apps.maps")
+            is DeliveryRideTask -> onAppLaunchRequest?.invoke(current.packageName)
             is CallTask -> onAppLaunchRequest?.invoke("")
             else -> expandIsland()
         }
@@ -493,6 +506,7 @@ class IslandStateManager private constructor() {
             is MediaTask -> task.packageName.isNotEmpty() && task.packageName == fg
             is CallTask -> fg.contains("dialer") || fg.contains("telecom") || fg.contains("phone")
             is NavigationTask -> fg.contains("maps")
+            is DeliveryRideTask -> task.packageName.isNotEmpty() && task.packageName == fg
             is TimerTask -> fg.contains("clock")
             is NotificationTask -> task.packageName.isNotEmpty() && task.packageName == fg
             else -> false
@@ -808,12 +822,14 @@ class IslandStateManager private constructor() {
                 collapseIsland()
                 delay(600)
 
-                // 21. Face Unlock Alert (Minimised)
+                // 21. Face Unlock Alert (Scanning -> Apple Lock Morph to Unlocked)
                 clearAllTasks()
                 collapseIsland()
-                demoCurrentStep.value = "21. Face Unlock (Unlocking...)"
-                postTask(FaceUnlockAlert(isUnlocking = true, autoDismissSeconds = null))
-                delay(2600)
+                demoCurrentStep.value = "21. Face Unlock (Scanning -> Unlocked)"
+                postTask(FaceUnlockAlert(isUnlocking = true, isError = false, autoDismissSeconds = null))
+                delay(750)
+                postTask(FaceUnlockAlert(isUnlocking = false, isError = false, autoDismissSeconds = null))
+                delay(1850)
 
                 // 22. Do Not Disturb (Minimised)
                 clearAllTasks()

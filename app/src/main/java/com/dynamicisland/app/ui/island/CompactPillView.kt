@@ -22,6 +22,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
@@ -214,19 +215,29 @@ fun CompactPillView(
 
             // 4. NAVIGATION / MAPS (Turn Direction + Real Distance / Maps Logo flanking cutout)
             is NavigationTask -> {
-                Icon(
-                    imageVector = when (task.direction) {
-                        NavDirection.TURN_LEFT, NavDirection.TURN_SLIGHT_LEFT -> Icons.Default.TurnLeft
-                        NavDirection.TURN_RIGHT, NavDirection.TURN_SLIGHT_RIGHT -> Icons.Default.TurnRight
-                        NavDirection.U_TURN -> Icons.Default.UTurnLeft
-                        NavDirection.ROUNDABOUT -> Icons.Default.Refresh
-                        NavDirection.DESTINATION -> Icons.Default.Flag
-                        NavDirection.STRAIGHT -> Icons.Default.Straight
-                    },
-                    contentDescription = "Maneuver",
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
+                val maneuverBmp = task.maneuverBitmap
+                if (maneuverBmp != null && !maneuverBmp.isRecycled) {
+                    Image(
+                        bitmap = maneuverBmp.asImageBitmap(),
+                        contentDescription = "Maneuver",
+                        colorFilter = if (task.tintManeuverWhite) ColorFilter.tint(Color.White) else null,
+                        modifier = Modifier.size(19.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = when (task.direction) {
+                            NavDirection.TURN_LEFT, NavDirection.TURN_SLIGHT_LEFT -> Icons.Default.TurnLeft
+                            NavDirection.TURN_RIGHT, NavDirection.TURN_SLIGHT_RIGHT -> Icons.Default.TurnRight
+                            NavDirection.U_TURN -> Icons.Default.UTurnLeft
+                            NavDirection.ROUNDABOUT -> Icons.Default.Refresh
+                            NavDirection.DESTINATION -> Icons.Default.Flag
+                            NavDirection.STRAIGHT -> Icons.Default.Straight
+                        },
+                        contentDescription = "Maneuver",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
@@ -236,7 +247,7 @@ fun CompactPillView(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(18.dp)
+                            .size(16.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF0A84FF).copy(alpha = 0.25f)),
                         contentAlignment = Alignment.Center
@@ -254,7 +265,9 @@ fun CompactPillView(
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
                         )
                     }
                 }
@@ -458,23 +471,23 @@ fun CompactPillView(
                 }
             }
 
-            // 10. FACE UNLOCK (Face Icon + Scan Ring flanking cutout)
+            // 10. FACE UNLOCK (Hardware Cutout Scanner + Apple Animated Padlock flanking cutout)
             is FaceUnlockAlert -> {
-                Icon(
-                    imageVector = Icons.Default.CenterFocusStrong,
-                    contentDescription = "Face Unlock",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
+                CutoutCameraScanner(
+                    isUnlocking = task.isUnlocking,
+                    isError = task.isError,
+                    theme = theme,
+                    sizeDp = 19.dp
                 )
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
-                Canvas(modifier = Modifier.size(16.dp)) {
-                    drawCircle(
-                        color = nothingGreen.copy(alpha = 0.8f),
-                        style = Stroke(1.8.dp.toPx())
-                    )
-                }
+                AnimatedApplePadlock(
+                    isUnlocking = task.isUnlocking,
+                    isError = task.isError,
+                    theme = theme,
+                    sizeDp = 18.dp
+                )
             }
 
             // 11. DO NOT DISTURB (Moon Badge + DoNotDisturb Icon flanking cutout)
@@ -586,6 +599,79 @@ fun CompactPillView(
                             .clip(RoundedCornerShape(4.dp))
                             .background(Color.White.copy(alpha = 0.28f))
                     )
+                }
+            }
+
+            // 16b. LIVE DELIVERY & CAB / RIDE TRACKING (Vehicle/Courier Badge + ETA / Progress flanking cutout)
+            is DeliveryRideTask -> {
+                val accent = deliveryRideAccent(task)
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = deliveryRideIcon(task.kind),
+                        contentDescription = task.appName.ifBlank { "Delivery / Ride" },
+                        tint = accent,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+
+                if (task.etaText.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val pct = task.progressPercent
+                        if (pct != null) {
+                            Canvas(modifier = Modifier.size(13.dp)) {
+                                val strokeW = 1.8.dp.toPx()
+                                drawCircle(color = Color.White.copy(alpha = 0.22f), style = Stroke(strokeW))
+                                drawArc(
+                                    color = accent,
+                                    startAngle = -90f,
+                                    sweepAngle = ((pct / 100f).coerceIn(0f, 1f)) * 360f,
+                                    useCenter = false,
+                                    style = Stroke(strokeW)
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(accent)
+                            )
+                        }
+                        Text(
+                            text = task.etaText,
+                            color = accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = if (theme == IslandTheme.NOTHING) FontFamily.Monospace else FontFamily.Default,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip
+                        )
+                    }
+                } else {
+                    val pct = (task.progressPercent ?: ((task.currentStageIndex + 1) * 25)).coerceIn(0, 100)
+                    Canvas(modifier = Modifier.size(18.dp)) {
+                        val strokeW = 2.dp.toPx()
+                        drawCircle(color = Color.White.copy(alpha = 0.2f), style = Stroke(strokeW))
+                        drawArc(
+                            color = accent,
+                            startAngle = -90f,
+                            sweepAngle = (pct / 100f) * 360f,
+                            useCenter = false,
+                            style = Stroke(strokeW)
+                        )
+                    }
                 }
             }
 
@@ -762,4 +848,32 @@ private fun formatPillClock(totalSeconds: Long): String {
     val mins = safe / 60L
     val secs = safe % 60L
     return String.format("%d:%02d", mins, secs)
+}
+
+internal fun deliveryRideIcon(kind: DeliveryRideKind): androidx.compose.ui.graphics.vector.ImageVector {
+    return when (kind) {
+        DeliveryRideKind.CAB_RIDE -> Icons.Default.LocalTaxi
+        DeliveryRideKind.FOOD_DELIVERY -> Icons.Default.DeliveryDining
+        DeliveryRideKind.GROCERY_DELIVERY -> Icons.Default.ShoppingBag
+        DeliveryRideKind.PARCEL_DELIVERY -> Icons.Default.LocalShipping
+    }
+}
+
+internal fun deliveryRideAccent(task: DeliveryRideTask): Color {
+    return task.accentColor?.let { Color(it) } ?: when (task.kind) {
+        DeliveryRideKind.CAB_RIDE -> Color(0xFF00D26A)
+        DeliveryRideKind.FOOD_DELIVERY -> Color(0xFFFF6B00)
+        DeliveryRideKind.GROCERY_DELIVERY -> Color(0xFF22C55E)
+        DeliveryRideKind.PARCEL_DELIVERY -> Color(0xFF0A84FF)
+    }
+}
+
+internal fun deliveryRideTagLabel(task: DeliveryRideTask): String {
+    val fallbackType = when (task.kind) {
+        DeliveryRideKind.CAB_RIDE -> "LIVE RIDE"
+        DeliveryRideKind.FOOD_DELIVERY -> "FOOD DELIVERY"
+        DeliveryRideKind.GROCERY_DELIVERY -> "EXPRESS ORDER"
+        DeliveryRideKind.PARCEL_DELIVERY -> "PARCEL"
+    }
+    return if (task.appName.isNotBlank()) "${task.appName.uppercase()} · $fallbackType" else fallbackType
 }

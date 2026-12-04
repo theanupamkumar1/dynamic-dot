@@ -312,6 +312,14 @@ internal fun SettingsSheetHost(
                     )
                     FlagshipDivider()
                     FlagshipToggleRow(
+                        title = "Face Unlock Widget",
+                        subtitle = "Show Apple-style lock animation when unlocking with Face ID",
+                        checked = config.enableFaceUnlock,
+                        isNothing = isNothing,
+                        onCheckedChange = { settingsRepo.updateConfig(config.copy(enableFaceUnlock = it)) }
+                    )
+                    FlagshipDivider()
+                    FlagshipToggleRow(
                         title = "Hide Sensitive Content",
                         subtitle = "Mask message text until unlocked",
                         checked = config.hideSensitiveOnLockscreen,

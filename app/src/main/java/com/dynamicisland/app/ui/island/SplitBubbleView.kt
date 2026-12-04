@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,6 +25,7 @@ import com.dynamicisland.app.model.*
 fun SplitBubbleView(
     task: IslandTask?,
     sizeDp: Float,
+    theme: IslandTheme = IslandTheme.REGULAR,
     dynamicWaveColor: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -63,18 +65,29 @@ fun SplitBubbleView(
                 )
             }
             is NavigationTask -> {
-                Icon(
-                    imageVector = when (task.direction) {
-                        NavDirection.TURN_LEFT, NavDirection.TURN_SLIGHT_LEFT -> Icons.Default.TurnLeft
-                        NavDirection.TURN_RIGHT, NavDirection.TURN_SLIGHT_RIGHT -> Icons.Default.TurnRight
-                        NavDirection.U_TURN -> Icons.Default.UTurnLeft
-                        NavDirection.ROUNDABOUT -> Icons.Default.Refresh
-                        else -> Icons.Default.Straight
-                    },
-                    contentDescription = "Nav",
-                    tint = Color(0xFF0A84FF), // iOS Blue
-                    modifier = Modifier.size(16.dp)
-                )
+                val maneuverBmp = task.maneuverBitmap
+                if (maneuverBmp != null && !maneuverBmp.isRecycled) {
+                    Image(
+                        bitmap = maneuverBmp.asImageBitmap(),
+                        contentDescription = "Nav",
+                        colorFilter = if (task.tintManeuverWhite) ColorFilter.tint(Color(0xFF0A84FF)) else null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = when (task.direction) {
+                            NavDirection.TURN_LEFT, NavDirection.TURN_SLIGHT_LEFT -> Icons.Default.TurnLeft
+                            NavDirection.TURN_RIGHT, NavDirection.TURN_SLIGHT_RIGHT -> Icons.Default.TurnRight
+                            NavDirection.U_TURN -> Icons.Default.UTurnLeft
+                            NavDirection.ROUNDABOUT -> Icons.Default.Refresh
+                            NavDirection.DESTINATION -> Icons.Default.Flag
+                            else -> Icons.Default.Straight
+                        },
+                        contentDescription = "Nav",
+                        tint = Color(0xFF0A84FF), // iOS Blue
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
             is CallTask -> {
                 Icon(
@@ -132,6 +145,14 @@ fun SplitBubbleView(
                     modifier = Modifier.size(15.dp)
                 )
             }
+            is DeliveryRideTask -> {
+                Icon(
+                    imageVector = deliveryRideIcon(task.kind),
+                    contentDescription = task.appName.ifBlank { "Delivery / Ride" },
+                    tint = deliveryRideAccent(task),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
             is ProgressTask -> {
                 Text(
                     text = "${task.progressPercent}%",
@@ -155,6 +176,14 @@ fun SplitBubbleView(
                             .background(Color.White)
                     )
                 }
+            }
+            is FaceUnlockAlert -> {
+                AnimatedApplePadlock(
+                    isUnlocking = task.isUnlocking,
+                    isError = task.isError,
+                    theme = theme,
+                    sizeDp = 15.dp
+                )
             }
             is NotificationTask -> {
                 if (task.appIcon != null) {

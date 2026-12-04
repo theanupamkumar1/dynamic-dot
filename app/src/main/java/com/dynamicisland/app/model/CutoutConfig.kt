@@ -63,6 +63,7 @@ data class CutoutConfig(
     val batteryShowFull: Boolean = true,         // Show fully charged (100%)
     val showOnLockscreen: Boolean = true,        // Show island on keyguard/lockscreen
     val hideSensitiveOnLockscreen: Boolean = true, // Mask sensitive message contents on lockscreen
+    val enableFaceUnlock: Boolean = true,        // Show Face Unlock lock->unlock animation on lockscreen
     val pillTimeoutSeconds: Int = 4,             // Compact pill auto-dismiss timeout (0 = never auto-hide)
     val expandedTimeoutSeconds: Int = 4,         // Expanded card auto-collapse timeout (0 = never collapse)
     val singleTapAction: Int = 1,                // 0 = Open App, 1 = Expand Island, 2 = None

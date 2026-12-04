@@ -40,4 +40,18 @@ class NotificationIconHelperTest {
         val whatsappIcon = IntArray(gridSize * gridSize) { argb(255, 37, 211, 102) }
         assertFalse(NotificationIconHelper.areScaledGridsSimilar(contactPhoto, whatsappIcon, gridSize))
     }
+
+    @Test
+    fun transparentMonochromeMask_detectsBlackManeuverArrowAndRejectsOpaqueColorfulBadge() {
+        val gridSize = 16
+        val blackArrowOnTransparent = IntArray(gridSize * gridSize) { idx ->
+            val x = idx % gridSize
+            val y = idx / gridSize
+            if (x in 6..9 && y in 3..12) argb(255, 0, 0, 0) else argb(0, 0, 0, 0)
+        }
+        assertTrue(NotificationIconHelper.isScaledGridTransparentMonochrome(blackArrowOnTransparent))
+
+        val opaqueBlueBadge = IntArray(gridSize * gridSize) { argb(255, 10, 132, 255) }
+        assertFalse(NotificationIconHelper.isScaledGridTransparentMonochrome(opaqueBlueBadge))
+    }
 }

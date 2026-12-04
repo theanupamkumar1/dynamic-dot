@@ -72,6 +72,7 @@ object ConfigJsonMapper {
                 put("batteryShowFull", config.batteryShowFull)
                 put("showOnLockscreen", config.showOnLockscreen)
                 put("hideSensitiveOnLockscreen", config.hideSensitiveOnLockscreen)
+                put("enableFaceUnlock", config.enableFaceUnlock)
                 put("pillTimeoutSeconds", config.pillTimeoutSeconds)
                 put("expandedTimeoutSeconds", config.expandedTimeoutSeconds)
                 put("singleTapAction", config.singleTapAction)
@@ -150,6 +151,7 @@ object ConfigJsonMapper {
                     batteryShowFull = o.optBoolean("batteryShowFull", true),
                     showOnLockscreen = o.optBoolean("showOnLockscreen", true),
                     hideSensitiveOnLockscreen = o.optBoolean("hideSensitiveOnLockscreen", true),
+                    enableFaceUnlock = o.optBoolean("enableFaceUnlock", true),
                     pillTimeoutSeconds = o.optInt("pillTimeoutSeconds", 4),
                     expandedTimeoutSeconds = o.optInt("expandedTimeoutSeconds", 4),
                     singleTapAction = o.optInt("singleTapAction", 1),
@@ -225,6 +227,9 @@ class IslandBridgeProvider : ContentProvider() {
             METHOD_UPDATE_CONFIG -> {
                 val cfg = ConfigJsonMapper.fromJson(extras?.getString(KEY_CONFIG_JSON))
                 repo.updateConfig(cfg)
+                if (!cfg.enableFaceUnlock) {
+                    state.removeTask("face_unlock_alert")
+                }
             }
             METHOD_SET_SERVICE_ACTIVE -> {
                 val active = extras?.getBoolean(KEY_BOOL, true) ?: true
@@ -291,6 +296,8 @@ class IslandBridgeProvider : ContentProvider() {
                     "timer" -> state.postTask(TimerTask(label = "Timer", remainingSeconds = 180, totalSeconds = 300))
                     "call_incoming" -> state.postTask(CallTask(callerName = "Sarah Jenkins", isIncoming = true, isVoip = true, appName = "WhatsApp"))
                     "nav" -> state.postTask(NavigationTask(direction = NavDirection.TURN_RIGHT, distanceText = "150 m", instruction = "Turn right onto Silicon Valley Blvd", etaText = "8 min"))
+                    "delivery" -> state.postTask(DeliveryRideTask.demoFoodDelivery())
+                    "ride" -> state.postTask(DeliveryRideTask.demoCabRide())
                     "split" -> {
                         state.postTask(MediaTask(title = "Blinding Lights", artist = "The Weeknd", isPlaying = true))
                         state.postTask(TimerTask(label = "Oven", remainingSeconds = 125, totalSeconds = 300))

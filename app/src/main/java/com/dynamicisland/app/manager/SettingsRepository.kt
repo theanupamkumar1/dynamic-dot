@@ -130,6 +130,7 @@ class SettingsRepository(context: Context) {
             putBoolean(KEY_BATTERY_FULL, config.batteryShowFull)
             putBoolean(KEY_SHOW_ON_LOCKSCREEN, config.showOnLockscreen)
             putBoolean(KEY_HIDE_SENSITIVE_LOCKSCREEN, config.hideSensitiveOnLockscreen)
+            putBoolean(KEY_ENABLE_FACE_UNLOCK, config.enableFaceUnlock)
             putInt(KEY_PILL_TIMEOUT_SECONDS, config.pillTimeoutSeconds)
             putInt(KEY_EXPANDED_TIMEOUT_SECONDS, config.expandedTimeoutSeconds)
             putInt(KEY_SINGLE_TAP_ACTION, config.singleTapAction)
@@ -390,6 +391,7 @@ class SettingsRepository(context: Context) {
             batteryShowFull = prefs.getBoolean(KEY_BATTERY_FULL, true),
             showOnLockscreen = prefs.getBoolean(KEY_SHOW_ON_LOCKSCREEN, true),
             hideSensitiveOnLockscreen = prefs.getBoolean(KEY_HIDE_SENSITIVE_LOCKSCREEN, true),
+            enableFaceUnlock = prefs.getBoolean(KEY_ENABLE_FACE_UNLOCK, true),
             pillTimeoutSeconds = prefs.getInt(KEY_PILL_TIMEOUT_SECONDS, 4),
             expandedTimeoutSeconds = prefs.getInt(KEY_EXPANDED_TIMEOUT_SECONDS, 4),
             singleTapAction = prefs.getInt(KEY_SINGLE_TAP_ACTION, 1),
@@ -438,6 +440,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_BATTERY_FULL = "battery_show_full"
         private const val KEY_SHOW_ON_LOCKSCREEN = "show_on_lockscreen"
         private const val KEY_HIDE_SENSITIVE_LOCKSCREEN = "hide_sensitive_lockscreen"
+        private const val KEY_ENABLE_FACE_UNLOCK = "enable_face_unlock"
         private const val KEY_PILL_TIMEOUT_SECONDS = "pill_timeout_seconds"
         private const val KEY_EXPANDED_TIMEOUT_SECONDS = "expanded_timeout_seconds"
         private const val KEY_SINGLE_TAP_ACTION = "single_tap_action"

@@ -117,6 +117,14 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
                     stateManager.clearAllTasks()
                     stateManager.postTask(com.dynamicisland.app.model.ProgressTask(title = "Sharing via QuickShare", progressPercent = 68, speedText = "32 MB/s", autoDismissSeconds = null))
                 }
+                "delivery" -> {
+                    stateManager.clearAllTasks()
+                    stateManager.postTask(com.dynamicisland.app.model.DeliveryRideTask.demoFoodDelivery())
+                }
+                "ride" -> {
+                    stateManager.clearAllTasks()
+                    stateManager.postTask(com.dynamicisland.app.model.DeliveryRideTask.demoCabRide())
+                }
                 "notification" -> {
                     stateManager.clearAllTasks()
                     stateManager.postTask(com.dynamicisland.app.model.NotificationTask(id = "msg_1", title = "Liam Vance", message = "See you at the coffee shop in 10 mins!", packageName = "com.whatsapp", appName = "WhatsApp", autoDismissSeconds = null))

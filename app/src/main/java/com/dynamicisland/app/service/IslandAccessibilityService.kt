@@ -141,6 +141,12 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                 if (pkg != packageName) {
                     stateManager.setForegroundPackage(pkg)
                 }
+                if (pkg != "com.android.systemui" && keyguardManager?.isKeyguardLocked == false) {
+                    hardwareReceiver?.onFastKeyguardDismissed(this)
+                    if (!isVisibleAndUnlocked) {
+                        updateOverlayVisibility(true)
+                    }
+                }
             }
         }
     }
@@ -289,6 +295,14 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                 "progress" -> {
                     stateManager.clearAllTasks()
                     stateManager.postTask(com.dynamicisland.app.model.ProgressTask(title = "Sharing via QuickShare", progressPercent = 68, speedText = "32 MB/s", autoDismissSeconds = null))
+                }
+                "delivery" -> {
+                    stateManager.clearAllTasks()
+                    stateManager.postTask(com.dynamicisland.app.model.DeliveryRideTask.demoFoodDelivery())
+                }
+                "ride" -> {
+                    stateManager.clearAllTasks()
+                    stateManager.postTask(com.dynamicisland.app.model.DeliveryRideTask.demoCabRide())
                 }
                 "notification" -> {
                     stateManager.clearAllTasks()

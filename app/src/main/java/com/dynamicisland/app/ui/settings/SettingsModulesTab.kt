@@ -205,7 +205,7 @@ internal fun SettingsModulesTabContent(
     val gesturesOn = config.singleTapAction != 2 || config.enableSwipeDismiss || config.enableHaptics
     val batteryOn = config.batteryShowCharging || config.batteryShowWattage ||
         config.batteryShowLow || config.batteryShowFull
-    val privacyOn = config.showOnLockscreen || config.ignoreDnd || config.hideInForeground
+    val privacyOn = config.showOnLockscreen || config.enableFaceUnlock || config.ignoreDnd || config.hideInForeground
 
     val tapLabel = when (config.singleTapAction) {
         0 -> "Open App"
@@ -277,7 +277,7 @@ internal fun SettingsModulesTabContent(
         MasterModuleCard(
             title = "Lockscreen & Privacy",
             summary = if (privacyOn) {
-                "${if (config.showOnLockscreen) "Visible on lock" else "Hidden on lock"} • ${if (config.ignoreDnd) "Respect DND" else "All alerts"}"
+                "${if (config.showOnLockscreen) "Visible on lock" else "Hidden on lock"} • ${if (config.enableFaceUnlock) "Face ID widget on" else "Face ID widget off"}"
             } else {
                 "Module disabled"
             },
@@ -289,6 +289,7 @@ internal fun SettingsModulesTabContent(
                 settingsRepo.updateConfig(
                     config.copy(
                         showOnLockscreen = enable,
+                        enableFaceUnlock = enable,
                         ignoreDnd = enable,
                         hideInForeground = enable
                     )

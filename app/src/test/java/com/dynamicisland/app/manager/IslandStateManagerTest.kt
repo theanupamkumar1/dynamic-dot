@@ -452,4 +452,27 @@ class IslandStateManagerTest {
             manager.clearAllTasks()
         }
     }
+
+    @Test
+    fun `hasActiveCallOrNotificationRecorder recognizes call and rec tasks without counting hardware mic task`() = runTest(testDispatcher) {
+        manager.clearAllTasks()
+        try {
+            assertFalse(manager.hasActiveCallOrNotificationRecorder())
+
+            manager.postTask(VoiceRecordingTask(id = "mic_recording_task", durationSeconds = 0L, isRecording = true))
+            assertFalse(manager.hasActiveCallOrNotificationRecorder())
+
+            manager.removeTask("mic_recording_task")
+            manager.postTask(VoiceRecordingTask(id = "rec_4274", durationSeconds = 5L, isRecording = true))
+            assertTrue(manager.hasActiveCallOrNotificationRecorder())
+
+            manager.removeTask("rec_4274")
+            assertFalse(manager.hasActiveCallOrNotificationRecorder())
+
+            manager.postTask(CallTask(id = "call_101", callerName = "Test", durationSeconds = 1L, isIncoming = false))
+            assertTrue(manager.hasActiveCallOrNotificationRecorder())
+        } finally {
+            manager.clearAllTasks()
+        }
+    }
 }

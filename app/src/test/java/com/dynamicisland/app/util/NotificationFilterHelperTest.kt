@@ -1,5 +1,6 @@
 package com.dynamicisland.app.util
 
+import com.dynamicisland.app.model.NavDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -467,5 +468,71 @@ class NotificationFilterHelperTest {
                 hasMediaSession = false
             )
         )
+        assertTrue(
+            NotificationFilterHelper.isSystemLiveActivity(
+                pkg = "in.swiggy.android",
+                category = null,
+                channelId = "live_order",
+                title = "Order on the way",
+                text = "Arriving in 6 mins",
+                hasMediaSession = false,
+                isOngoing = true
+            )
+        )
+        assertFalse(
+            NotificationFilterHelper.isSystemLiveActivity(
+                pkg = "in.swiggy.android",
+                category = "promo",
+                channelId = "promos",
+                title = "60% OFF!",
+                text = "Use coupon SWIGGYIT",
+                hasMediaSession = false,
+                isOngoing = false
+            )
+        )
+    }
+
+    @Test
+    fun parseNavigationData_parsesLiveGoogleMapsWithoutSpoofingDestinationFromSubText() {
+        // Real Google Maps ProgressStyle payload: text is null and subText is "Arrive 2:53 am"
+        val straight = NotificationFilterHelper.parseNavigationData(
+            rawTitle = "Head towards Wazidpur Rd",
+            rawBody = "",
+            rawSubText = "Arrive 2:53 am"
+        )
+        assertEquals(NavDirection.STRAIGHT, straight.direction)
+        assertEquals("", straight.distanceText)
+        assertEquals("Head towards Wazidpur Rd", straight.instruction)
+        assertEquals("Arrive 2:53 am", straight.etaText)
+
+        // Real Google Maps turn-right payload: distance + instruction in title, ETA in subText
+        val turnRight = NotificationFilterHelper.parseNavigationData(
+            rawTitle = "230 m · Turn right onto Wazidpur Rd",
+            rawBody = "",
+            rawSubText = "Arrive 2:53 am"
+        )
+        assertEquals(NavDirection.TURN_RIGHT, turnRight.direction)
+        assertEquals("230 m", turnRight.distanceText)
+        assertEquals("Turn right onto Wazidpur Rd", turnRight.instruction)
+        assertEquals("Arrive 2:53 am", turnRight.etaText)
+
+        // Split title + body format
+        val split = NotificationFilterHelper.parseNavigationData(
+            rawTitle = "350 m",
+            rawBody = "Turn left onto MG Road",
+            rawSubText = "12 min (4.1 km)"
+        )
+        assertEquals(NavDirection.TURN_LEFT, split.direction)
+        assertEquals("350 m", split.distanceText)
+        assertEquals("Turn left onto MG Road", split.instruction)
+        assertEquals("12 min (4.1 km)", split.etaText)
+
+        // Explicit arrival text in instruction IS DESTINATION
+        val arrived = NotificationFilterHelper.parseNavigationData(
+            rawTitle = "You have arrived at India Gate",
+            rawBody = "",
+            rawSubText = ""
+        )
+        assertEquals(NavDirection.DESTINATION, arrived.direction)
     }
 }

@@ -3,12 +3,15 @@ package com.dynamicisland.app.ui.island
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -39,6 +42,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import com.dynamicisland.app.manager.IslandStateManager
 import com.dynamicisland.app.manager.SettingsRepository
@@ -47,6 +51,7 @@ import com.dynamicisland.app.model.BluetoothAlert
 import com.dynamicisland.app.model.CalibrationTask
 import com.dynamicisland.app.model.CallTask
 import com.dynamicisland.app.model.ChargingAlert
+import com.dynamicisland.app.model.DeliveryRideTask
 import com.dynamicisland.app.model.DndAlert
 import com.dynamicisland.app.model.EarbudsTask
 import com.dynamicisland.app.model.FaceUnlockAlert
@@ -100,16 +105,75 @@ fun DynamicIslandOverlay(
     }
 
     val currentTaskSnapshot = primaryTask
+    val isNavWithDistance = (currentTaskSnapshot as? NavigationTask)?.distanceText?.isNotBlank() == true
+    val isDeliveryWithEta = (currentTaskSnapshot as? DeliveryRideTask)?.etaText?.isNotBlank() == true
+    val faceUnlockTask = currentTaskSnapshot as? FaceUnlockAlert
     val hasCompactTimerText = (currentTaskSnapshot is TimerTask) ||
         (currentTaskSnapshot is VoiceRecordingTask) ||
         ((currentTaskSnapshot as? CallTask)?.isIncoming == false) ||
-        ((currentTaskSnapshot as? NavigationTask)?.distanceText?.isNotBlank() == true)
+        isNavWithDistance
+
+    // Face Unlock choreographed micro-compression bounce, unlock halo burst, and error shake
+    var faceMicroCompress by remember { mutableStateOf(false) }
+    val faceHaloAlpha = remember { Animatable(0f) }
+    val faceShakeOffsetDp = remember { Animatable(0f) }
+    LaunchedEffect(faceUnlockTask?.isUnlocking, faceUnlockTask?.isError, faceUnlockTask?.timestamp) {
+        if (faceUnlockTask == null) {
+            faceMicroCompress = false
+            faceHaloAlpha.snapTo(0f)
+            faceShakeOffsetDp.snapTo(0f)
+            return@LaunchedEffect
+        }
+        if (faceUnlockTask.isError) {
+            faceMicroCompress = false
+            faceHaloAlpha.snapTo(0f)
+            faceShakeOffsetDp.animateTo(
+                targetValue = 0f,
+                animationSpec = keyframes {
+                    durationMillis = 280
+                    0f at 0
+                    -7f at 50
+                    7f at 100
+                    -4f at 150
+                    4f at 200
+                    0f at 280
+                }
+            )
+        } else if (!faceUnlockTask.isUnlocking) {
+            faceShakeOffsetDp.snapTo(0f)
+            faceMicroCompress = true
+            delay(65L)
+            faceMicroCompress = false
+            faceHaloAlpha.snapTo(0.85f)
+            faceHaloAlpha.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
+            )
+        } else {
+            faceMicroCompress = false
+            faceHaloAlpha.snapTo(0f)
+            faceShakeOffsetDp.snapTo(0f)
+        }
+    }
+    val pillScale by animateFloatAsState(
+        targetValue = if (faceMicroCompress) 0.93f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "face_micro_compress"
+    )
 
     // Animated dimensions based on mode:
     // Every compact pill keeps the camera cutout gap centered and flanks it cleanly with left/right icons or live counters.
     val targetWidth = when {
         mode == IslandMode.EXPANDED -> config.expandedWidth.dp
         mode == IslandMode.AMBIENT -> (config.cutoutGap + 16f).dp
+        faceUnlockTask != null -> {
+            val extra = if (!faceUnlockTask.isUnlocking && !faceUnlockTask.isError) 84f else 72f
+            maxOf(config.pillWidth, config.cutoutGap + extra).dp
+        }
+        isNavWithDistance || isDeliveryWithEta -> maxOf(config.pillWidth, config.cutoutGap + 116f).dp
         hasCompactTimerText -> maxOf(config.pillWidth, config.cutoutGap + 88f).dp
         else -> maxOf(config.pillWidth, config.cutoutGap + 60f).dp
     }
@@ -125,6 +189,8 @@ fun DynamicIslandOverlay(
             (config.expandedHeight + textExtra + imageExtra + controlsExtra)
                 .coerceIn(config.expandedHeight, 336f).dp
         }
+        mode == IslandMode.EXPANDED && currentTaskSnapshot is DeliveryRideTask ->
+            maxOf(config.expandedHeight, 162f).dp
         mode == IslandMode.EXPANDED && currentTaskSnapshot is CallTask && currentTaskSnapshot.isIncoming ->
             106.dp
         mode == IslandMode.EXPANDED && currentTaskSnapshot is CallTask && !currentTaskSnapshot.isIncoming ->
@@ -438,6 +504,9 @@ fun DynamicIslandOverlay(
                     .then(innerPillConsumeModifier)
                     .graphicsLayer {
                         transformOrigin = TransformOrigin(0.5f, 0f)
+                        scaleX = pillScale
+                        scaleY = pillScale
+                        translationX = faceShakeOffsetDp.value * densityPx
                     }
                     .shadow(
                         elevation = if (mode == IslandMode.EXPANDED) 24.dp else 6.dp,
@@ -453,6 +522,22 @@ fun DynamicIslandOverlay(
                             isCalibrating -> Modifier.border(
                                 width = 1.5.dp,
                                 color = Color(0xFF007AFF),
+                                shape = RoundedCornerShape(animatedRadius)
+                            )
+                            faceUnlockTask != null && faceUnlockTask.isError -> Modifier.border(
+                                width = 1.4.dp,
+                                color = Color(0xFFD71921),
+                                shape = RoundedCornerShape(animatedRadius)
+                            )
+                            faceUnlockTask != null && faceHaloAlpha.value > 0.01f -> Modifier.border(
+                                width = (1.2f + faceHaloAlpha.value * 1.4f).dp,
+                                color = (if (config.theme == IslandTheme.NOTHING) Color.White else Color(0xFF10B981))
+                                    .copy(alpha = (0.35f + faceHaloAlpha.value * 0.65f).coerceIn(0f, 1f)),
+                                shape = RoundedCornerShape(animatedRadius)
+                            )
+                            faceUnlockTask != null && faceUnlockTask.isUnlocking -> Modifier.border(
+                                width = 1.1.dp,
+                                color = if (config.theme == IslandTheme.NOTHING) Color(0xFFD71921).copy(alpha = 0.7f) else Color(0xFF60A5FA).copy(alpha = 0.55f),
                                 shape = RoundedCornerShape(animatedRadius)
                             )
                             config.theme == IslandTheme.NOTHING -> Modifier.border(
@@ -520,6 +605,7 @@ fun DynamicIslandOverlay(
                 SplitBubbleView(
                     task = secondaryTask,
                     sizeDp = config.secondarySize,
+                    theme = config.theme,
                     dynamicWaveColor = config.dynamicWaveColor,
                     onClick = {
                         if (config.enableHaptics) {

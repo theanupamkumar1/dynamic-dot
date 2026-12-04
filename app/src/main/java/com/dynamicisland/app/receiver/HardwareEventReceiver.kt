@@ -30,12 +30,16 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
+import android.util.Log
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.dynamicisland.app.manager.IslandStateManager
+import com.dynamicisland.app.manager.SettingsRepository
 import com.dynamicisland.app.model.BluetoothAlert
 import com.dynamicisland.app.model.CallTask
 import com.dynamicisland.app.model.ChargingAlert
@@ -49,6 +53,7 @@ import com.dynamicisland.app.model.RingerAlert
 import com.dynamicisland.app.model.RingerState
 import com.dynamicisland.app.model.VoiceRecordingTask
 import com.dynamicisland.app.model.WifiAlert
+import com.dynamicisland.app.util.FaceUnlockTracker
 
 class HardwareEventReceiver(
     private val stateManager: IslandStateManager,
@@ -67,7 +72,8 @@ class HardwareEventReceiver(
     private val torchStateByCamera = mutableMapOf<String, Boolean>()
     private val frontCameraIds = mutableSetOf<String>()
     private val initialFrontCameraReported = mutableSetOf<String>()
-    @Volatile private var lastFrontCameraScanMs: Long = 0L
+    private val faceUnlockTracker = FaceUnlockTracker()
+    private val faceCheckToken = Any()
     @Volatile private var activeTorchCameraId: String? = null
     @Volatile private var lastCallState: Int = TelephonyManager.CALL_STATE_IDLE
 
@@ -79,8 +85,8 @@ class HardwareEventReceiver(
             try {
                 val cb = object : AudioManager.AudioRecordingCallback() {
                     override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
-                        val hasCallActive = stateManager.hasActiveCall()
-                        val active = !configs.isNullOrEmpty() && !hasCallActive
+                        val hasCallOrRec = stateManager.hasActiveCallOrNotificationRecorder()
+                        val active = !configs.isNullOrEmpty() && !hasCallOrRec
                         if (active) {
                             if (activeMicRecording.compareAndSet(false, true)) {
                                 stateManager.postTask(
@@ -147,6 +153,8 @@ class HardwareEventReceiver(
             } catch (_: Exception) {}
             cameraAvailabilityCallback = null
         }
+        mainHandler.removeCallbacksAndMessages(faceCheckToken)
+        faceUnlockTracker.reset()
         unregisterCallStateMonitor(appContext)
     }
 
@@ -315,10 +323,73 @@ class HardwareEventReceiver(
         } catch (_: Exception) {}
     }
 
+    private fun isFaceUnlockWidgetEnabled(context: Context): Boolean {
+        return try {
+            SettingsRepository.getInstance(context.applicationContext).configFlow.value.enableFaceUnlock
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    fun onFastKeyguardDismissed(context: Context) {
+        mainHandler.removeCallbacksAndMessages(faceCheckToken)
+        if (!isFaceUnlockWidgetEnabled(context)) {
+            faceUnlockTracker.reset()
+            stateManager.removeTask("face_unlock_alert")
+            return
+        }
+        applyFaceUnlockAction(faceUnlockTracker.onKeyguardDismissed())
+    }
+
+    private fun applyFaceUnlockAction(action: FaceUnlockTracker.Action) {
+        when (action) {
+            FaceUnlockTracker.Action.SHOW_SCANNING -> {
+                onScreenLockStateChanged(true)
+                if (shouldEmit("face_scan", 900L)) {
+                    stateManager.postTask(
+                        FaceUnlockAlert(
+                            isUnlocking = true,
+                            isError = false,
+                            autoDismissSeconds = 4L
+                        )
+                    )
+                }
+            }
+            FaceUnlockTracker.Action.SHOW_UNLOCKED -> {
+                if (shouldEmit("face_unlocked", 900L)) {
+                    stateManager.postTask(
+                        FaceUnlockAlert(
+                            isUnlocking = false,
+                            isError = false,
+                            autoDismissSeconds = 2L
+                        )
+                    )
+                }
+            }
+            FaceUnlockTracker.Action.SHOW_ERROR -> {
+                if (shouldEmit("face_error", 900L)) {
+                    stateManager.postTask(
+                        FaceUnlockAlert(
+                            isUnlocking = false,
+                            isError = true,
+                            autoDismissSeconds = 2L
+                        )
+                    )
+                }
+            }
+            FaceUnlockTracker.Action.DISMISS -> {
+                stateManager.removeTask("face_unlock_alert")
+            }
+            FaceUnlockTracker.Action.NONE -> {}
+        }
+    }
+
     private fun registerFaceUnlockMonitor(context: Context) {
         try {
-            val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
-            val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return
+            val appContext = context.applicationContext
+            val cm = appContext.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
+            val km = appContext.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return
+            val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
             frontCameraIds.clear()
             initialFrontCameraReported.clear()
             cm.cameraIdList.forEach { id ->
@@ -334,20 +405,49 @@ class HardwareEventReceiver(
             val cb = object : CameraManager.AvailabilityCallback() {
                 override fun onCameraUnavailable(cameraId: String) {
                     if (!frontCameraIds.contains(cameraId)) return
-                    if (!initialFrontCameraReported.add(cameraId)) {
-                        // First sticky callback can report idle/active state; still allow if explicitly locked
-                    }
-                    if (km.isKeyguardLocked) {
-                        lastFrontCameraScanMs = System.currentTimeMillis()
-                        if (shouldEmit("face_scan", 1500L)) {
-                            stateManager.postTask(FaceUnlockAlert(isUnlocking = true, autoDismissSeconds = 2L))
-                        }
-                    }
+                    initialFrontCameraReported.add(cameraId)
+                    if (!isFaceUnlockWidgetEnabled(appContext)) return
+                    mainHandler.removeCallbacksAndMessages(faceCheckToken)
+                    val interactive = pm?.isInteractive ?: true
+                    val action = faceUnlockTracker.onFrontCameraUnavailable(
+                        nowMs = System.currentTimeMillis(),
+                        isKeyguardLocked = km.isKeyguardLocked,
+                        isInteractive = interactive
+                    )
+                    applyFaceUnlockAction(action)
                 }
 
                 override fun onCameraAvailable(cameraId: String) {
-                    if (frontCameraIds.contains(cameraId)) {
-                        initialFrontCameraReported.add(cameraId)
+                    if (!frontCameraIds.contains(cameraId)) return
+                    initialFrontCameraReported.add(cameraId)
+                    if (!isFaceUnlockWidgetEnabled(appContext)) return
+                    mainHandler.removeCallbacksAndMessages(faceCheckToken)
+                    val immediateAction = faceUnlockTracker.onFrontCameraAvailable(
+                        nowMs = System.currentTimeMillis(),
+                        isKeyguardLocked = km.isKeyguardLocked,
+                        isInteractive = pm?.isInteractive ?: true
+                    )
+                    if (immediateAction != FaceUnlockTracker.Action.NONE) {
+                        applyFaceUnlockAction(immediateAction)
+                        return
+                    }
+                    // Poll briefly at 180ms & 340ms to distinguish Skip-lockscreen unlock, Stay-on-lockscreen success, and slow Reject/Timeout.
+                    val checkDelays = longArrayOf(
+                        FaceUnlockTracker.FAST_SETTLE_MS,
+                        FaceUnlockTracker.SLOW_ERROR_SETTLE_MS
+                    )
+                    for (delayMs in checkDelays) {
+                        mainHandler.postAtTime({
+                            val action = faceUnlockTracker.onPostCloseCheck(
+                                nowMs = System.currentTimeMillis(),
+                                isKeyguardLocked = km.isKeyguardLocked,
+                                isInteractive = pm?.isInteractive ?: true
+                            )
+                            if (action != FaceUnlockTracker.Action.NONE) {
+                                mainHandler.removeCallbacksAndMessages(faceCheckToken)
+                                applyFaceUnlockAction(action)
+                            }
+                        }, faceCheckToken, android.os.SystemClock.uptimeMillis() + delayMs)
                     }
                 }
             }
@@ -358,48 +458,86 @@ class HardwareEventReceiver(
 
     private fun registerHotspotTurnOffControl(context: Context) {
         stateManager.onHotspotTurnOff = {
-            var disabled = stateManager.onHotspotNotificationTurnOff?.invoke() == true
-            if (!disabled) {
+            var syncHandled = stateManager.onHotspotNotificationTurnOff?.invoke() == true
+            var securityDenied = false
+
+            if (!syncHandled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 try {
-                    val connMgr = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                    @SuppressLint("WrongConstant")
+                    val tm = context.applicationContext.getSystemService("tethering")
+                    if (tm != null) {
+                        val stopMethod = tm.javaClass.getMethod("stopTethering", Int::class.javaPrimitiveType)
+                        stopMethod.invoke(tm, 0)
+                        Log.i("DynamicIsland", "TetheringManager.stopTethering(0) requested")
+                    }
+                } catch (t: Throwable) {
+                    val cause = t.cause ?: t
+                    if (cause is SecurityException) securityDenied = true
+                    Log.w("DynamicIsland", "TetheringManager.stopTethering(0) failed: ${cause.javaClass.simpleName}: ${cause.message}")
+                }
+            }
+
+            if (!syncHandled) {
+                try {
+                    val connMgr = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
                     val stopMethod = connMgr?.javaClass?.getMethod("stopTethering", Int::class.javaPrimitiveType)
                     stopMethod?.invoke(connMgr, 0)
-                    disabled = true
-                } catch (_: Exception) {}
+                    Log.i("DynamicIsland", "ConnectivityManager.stopTethering(0) requested")
+                } catch (t: Throwable) {
+                    val cause = t.cause ?: t
+                    if (cause is SecurityException) securityDenied = true
+                    Log.w("DynamicIsland", "ConnectivityManager.stopTethering(0) failed: ${cause.javaClass.simpleName}: ${cause.message}")
+                }
             }
-            if (!disabled) {
+
+            if (!syncHandled) {
                 try {
                     val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
                     val stopSoftAp = wm?.javaClass?.getMethod("stopSoftAp")
                     val res = stopSoftAp?.invoke(wm) as? Boolean
-                    if (res == true) disabled = true
-                } catch (_: Exception) {}
+                    if (res == true) {
+                        syncHandled = true
+                        Log.i("DynamicIsland", "WifiManager.stopSoftAp() succeeded")
+                    }
+                } catch (t: Throwable) {
+                    val cause = t.cause ?: t
+                    if (cause is SecurityException) securityDenied = true
+                    Log.w("DynamicIsland", "WifiManager.stopSoftAp() failed: ${cause.javaClass.simpleName}: ${cause.message}")
+                }
             }
 
-            // Re-check whether hotspot actually turned off; on unprivileged Android 11+, open Hotspot settings directly
+            if (!syncHandled) {
+                try {
+                    val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                    val wifiCfgClass = Class.forName("android.net.wifi.WifiConfiguration")
+                    val setAp = wm?.javaClass?.getMethod("setWifiApEnabled", wifiCfgClass, Boolean::class.javaPrimitiveType)
+                    val res = setAp?.invoke(wm, null, false) as? Boolean
+                    if (res == true) {
+                        syncHandled = true
+                        Log.i("DynamicIsland", "WifiManager.setWifiApEnabled(null, false) succeeded")
+                    }
+                } catch (t: Throwable) {
+                    val cause = t.cause ?: t
+                    if (cause is SecurityException) securityDenied = true
+                    Log.w("DynamicIsland", "WifiManager.setWifiApEnabled failed: ${cause.javaClass.simpleName}: ${cause.message}")
+                }
+            }
+
+            // Re-check whether hotspot actually turned off; never silently redirect into Settings
             mainHandler.postDelayed({
                 val stillOn = isHotspotCurrentlyEnabled(context)
                 if (!stillOn) {
                     lastHotspotEnabled = false
                     stateManager.removeTask("hotspot_task")
                 } else {
-                    try {
-                        val settingsIntent = Intent("android.settings.TETHER_SETTINGS").apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        if (Build.VERSION.SDK_INT >= 34) {
-                            val opts = ActivityOptions.makeBasic().apply {
-                                setPendingIntentBackgroundActivityStartMode(
-                                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-                                )
-                            }.toBundle()
-                            context.startActivity(settingsIntent, opts)
-                        } else {
-                            context.startActivity(settingsIntent)
-                        }
-                    } catch (_: Exception) {}
+                    Log.w("DynamicIsland", "Hotspot still active after turn-off attempt (securityDenied=$securityDenied)")
+                    Toast.makeText(
+                        context.applicationContext,
+                        "Android restricts apps from turning off Hotspot directly",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
-            }, 180L)
+            }, 350L)
         }
     }
 
@@ -667,6 +805,8 @@ class HardwareEventReceiver(
                 }
             }
             Intent.ACTION_SCREEN_OFF -> {
+                mainHandler.removeCallbacksAndMessages(faceCheckToken)
+                applyFaceUnlockAction(faceUnlockTracker.onScreenOff())
                 onScreenLockStateChanged(false)
             }
             Intent.ACTION_SCREEN_ON -> {
@@ -676,13 +816,7 @@ class HardwareEventReceiver(
             }
             Intent.ACTION_USER_PRESENT -> {
                 onScreenLockStateChanged(true)
-                val now = System.currentTimeMillis()
-                if (lastFrontCameraScanMs > 0L && (now - lastFrontCameraScanMs) <= 5000L) {
-                    lastFrontCameraScanMs = 0L
-                    if (shouldEmit("face_unlocked", 1500L)) {
-                        stateManager.postTask(FaceUnlockAlert(isUnlocking = false, autoDismissSeconds = 3L))
-                    }
-                }
+                onFastKeyguardDismissed(context)
             }
         }
     }

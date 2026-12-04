@@ -36,8 +36,9 @@ enum class TaskPriority(val value: Int) {
     NAVIGATION(70),       // Turn-by-turn navigation prompt
     TIMER(60),            // Countdown timer or stopwatch
     NOTIFICATION(55),     // Incoming app message or real-time alert (preempts background media briefly)
+    DELIVERY_RIDE(52),    // Live food/grocery delivery & cab/ride tracking
     MEDIA(50),            // Spotify, Apple Music, YouTube Music
-    PROGRESS(40)          // File download, QuickShare, ride ETA
+    PROGRESS(40)          // File download, QuickShare, generic transfer progress
 }
 
 /**
@@ -161,7 +162,9 @@ data class NavigationTask(
     val instruction: String = "",
     val etaText: String = "",
     val progressPercent: Int? = null,
-    val appName: String = "Maps"
+    val appName: String = "Maps",
+    val maneuverBitmap: Bitmap? = null,
+    val tintManeuverWhite: Boolean = false
 ) : IslandTask
 
 /**
@@ -191,6 +194,75 @@ data class ProgressTask(
     val progressPercent: Int = 0,
     val speedText: String = ""
 ) : IslandTask
+
+/**
+ * Live Delivery & Cab / Ride Tracking Category
+ */
+enum class DeliveryRideKind {
+    FOOD_DELIVERY,
+    GROCERY_DELIVERY,
+    CAB_RIDE,
+    PARCEL_DELIVERY
+}
+
+/**
+ * Live Delivery (Swiggy, Zomato, Blinkit, Zepto, Amazon) & Cab/Ride (Uber, Ola, Rapido) Activity
+ */
+data class DeliveryRideTask(
+    override val id: String = "delivery_ride_task",
+    override val priority: TaskPriority = TaskPriority.DELIVERY_RIDE,
+    override val timestamp: Long = System.currentTimeMillis(),
+    override val autoDismissSeconds: Long? = null,
+    val kind: DeliveryRideKind = DeliveryRideKind.FOOD_DELIVERY,
+    val packageName: String = "",
+    val appName: String = "",
+    val title: String = "",
+    val statusText: String = "",
+    val etaText: String = "",
+    val otpOrCodeText: String = "",
+    val progressPercent: Int? = null,
+    val currentStageIndex: Int = 1,
+    val stageLabels: List<String> = emptyList(),
+    val isCompleted: Boolean = false,
+    val accentColor: Long? = null,
+    val appIcon: Bitmap? = null,
+    val contentIntent: android.app.PendingIntent? = null,
+    val actionTitle: String = "",
+    val actionIntent: android.app.PendingIntent? = null
+) : IslandTask {
+    companion object {
+        fun demoFoodDelivery(): DeliveryRideTask = DeliveryRideTask(
+            id = "delivery_demo_food",
+            kind = DeliveryRideKind.FOOD_DELIVERY,
+            packageName = "in.swiggy.android",
+            appName = "Swiggy",
+            title = "Order on the way",
+            statusText = "Rohan picked up your order · Biryani Blues",
+            etaText = "6 min",
+            progressPercent = 72,
+            currentStageIndex = 2,
+            stageLabels = listOf("Confirmed", "Preparing", "On Way", "Arriving"),
+            accentColor = 0xFFFF6B00L,
+            actionTitle = "Track"
+        )
+
+        fun demoCabRide(): DeliveryRideTask = DeliveryRideTask(
+            id = "delivery_demo_ride",
+            kind = DeliveryRideKind.CAB_RIDE,
+            packageName = "com.ubercab",
+            appName = "Uber",
+            title = "White Dzire arriving",
+            statusText = "Ramesh · 4.9★",
+            etaText = "3 min",
+            otpOrCodeText = "PIN 4829",
+            progressPercent = 54,
+            currentStageIndex = 1,
+            stageLabels = listOf("Booked", "Arriving", "At Pickup", "On Trip"),
+            accentColor = 0xFF00D26AL,
+            actionTitle = "Call driver"
+        )
+    }
+}
 
 /**
  * Inline action item for notifications
@@ -300,7 +372,8 @@ data class FaceUnlockAlert(
     override val priority: TaskPriority = TaskPriority.TRANSIENT_ALERT,
     override val timestamp: Long = System.currentTimeMillis(),
     override val autoDismissSeconds: Long? = 3L,
-    val isUnlocking: Boolean = true
+    val isUnlocking: Boolean = true,
+    val isError: Boolean = false
 ) : IslandTask
 
 /**

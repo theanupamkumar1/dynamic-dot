@@ -3,11 +3,20 @@ package com.dynamicisland.app.util
 /**
  * Pure filtering and swipe-dismiss decision helpers for notifications & island pills.
  */
+import com.dynamicisland.app.model.NavDirection
+
 enum class ClockNotificationKind {
     NONE,
     TIMER,
     STOPWATCH
 }
+
+data class NavigationParsedData(
+    val direction: NavDirection,
+    val distanceText: String,
+    val instruction: String,
+    val etaText: String
+)
 
 object NotificationFilterHelper {
 
@@ -84,15 +93,32 @@ object NotificationFilterHelper {
         text: String,
         hasMediaSession: Boolean,
         hasProgress: Boolean = false,
-        actionTitles: List<String> = emptyList()
+        actionTitles: List<String> = emptyList(),
+        isOngoing: Boolean = false,
+        subText: String = "",
+        extraTexts: List<String> = emptyList(),
+        shortCriticalText: String = ""
     ): Boolean {
         val lowerPkg = pkg.lowercase()
         val lowerChannel = channelId?.lowercase().orEmpty()
         val combined = "$title $text".lowercase()
         val lowerActions = actionTitles.map { it.lowercase() }
         if (isAiVoiceAssistantPackage(pkg, title, text) && !hasMediaSession) return false
+        val isDeliveryOrRide = DeliveryRideParser.isDeliveryOrRideNotification(
+            pkg = pkg,
+            channelId = channelId,
+            category = category,
+            isOngoing = isOngoing,
+            hasProgress = hasProgress,
+            title = title,
+            text = text,
+            subText = subText,
+            extraTexts = extraTexts,
+            shortCriticalText = shortCriticalText
+        )
         return hasMediaSession ||
             hasProgress ||
+            isDeliveryOrRide ||
             category == "call" ||
             category == "navigation" ||
             category == "alarm" ||
@@ -328,5 +354,93 @@ object NotificationFilterHelper {
             lowerChannel.contains("turn") ||
             lowerActions.any { it.contains("exit") || it.contains("stop navigation") || it.contains("end route") } ||
             Regex("""\b\d+(\.\d+)?\s*(m|km|ft|mi|min|hr)\b""").containsMatchIn(combined)
+    }
+
+    /**
+     * Parses live turn-by-turn navigation notification fields without ever leaking
+     * [rawSubText] (e.g. "Arrive 2:53 am") into [rawBody] or direction detection.
+     */
+    fun parseNavigationData(
+        rawTitle: String,
+        rawBody: String,
+        rawSubText: String,
+        shortCriticalText: String = ""
+    ): NavigationParsedData {
+        val distanceRegex = Regex(
+            """\b(\d+(?:[.,]\d+)?\s*(?:m|km|ft|mi|yd|yards|meters))\b""",
+            RegexOption.IGNORE_CASE
+        )
+        val distanceText = listOf(shortCriticalText, rawTitle, rawBody)
+            .firstNotNullOfOrNull { source ->
+                distanceRegex.find(source)?.value?.replace(Regex("""\s+"""), " ")?.trim()
+            }
+            .orEmpty()
+
+        val etaText = when {
+            rawSubText.isNotBlank() -> rawSubText.trim()
+            else -> Regex(
+                """\b(\d+\s*(?:min|hr|h)\b(?:\s*\d+\s*min)?(?:\s*[·•]\s*[^·•\n]+)?|arrive\s+[^\n·•]+)""",
+                RegexOption.IGNORE_CASE
+            ).find(rawBody)?.value?.trim().orEmpty()
+        }
+
+        val direction = detectNavDirection(rawTitle = rawTitle, rawBody = rawBody)
+
+        val cleanTitle = stripNavDistanceAndEta(rawTitle, distanceText, etaText)
+        val cleanBody = stripNavDistanceAndEta(rawBody, distanceText, etaText)
+        val instruction = when {
+            cleanBody.isNotBlank() && cleanTitle.isNotBlank() -> {
+                when {
+                    cleanTitle.equals(cleanBody, ignoreCase = true) -> cleanTitle
+                    cleanTitle.contains(cleanBody, ignoreCase = true) -> cleanTitle
+                    cleanBody.contains(cleanTitle, ignoreCase = true) -> cleanBody
+                    cleanBody.length >= 4 && cleanTitle.length >= 4 -> "$cleanTitle · $cleanBody"
+                    else -> if (cleanBody.length >= cleanTitle.length) cleanBody else cleanTitle
+                }
+            }
+            cleanBody.isNotBlank() -> cleanBody
+            cleanTitle.isNotBlank() -> cleanTitle
+            else -> rawTitle.ifBlank { rawBody }.trim()
+        }
+
+        val finalEta = if (etaText.equals(instruction, ignoreCase = true)) "" else etaText
+        return NavigationParsedData(
+            direction = direction,
+            distanceText = distanceText,
+            instruction = instruction,
+            etaText = finalEta
+        )
+    }
+
+    internal fun detectNavDirection(rawTitle: String, rawBody: String): NavDirection {
+        // Never inspect subText ("Arrive 2:53 am") here so ETA arrival times cannot spoof DESTINATION.
+        val combined = "$rawTitle $rawBody".lowercase()
+        return when {
+            Regex("""\b(u-turn|u turn|make a u-turn)\b""").containsMatchIn(combined) -> NavDirection.U_TURN
+            Regex("""\b(roundabout|rotary|traffic circle)\b""").containsMatchIn(combined) -> NavDirection.ROUNDABOUT
+            Regex("""\b(slight left|bear left|keep left)\b""").containsMatchIn(combined) -> NavDirection.TURN_SLIGHT_LEFT
+            Regex("""\b(slight right|bear right|keep right)\b""").containsMatchIn(combined) -> NavDirection.TURN_SLIGHT_RIGHT
+            Regex("""\b(turn left|sharp left|left onto|left toward|left towards|left)\b""").containsMatchIn(combined) -> NavDirection.TURN_LEFT
+            Regex("""\b(turn right|sharp right|right onto|right toward|right towards|right)\b""").containsMatchIn(combined) -> NavDirection.TURN_RIGHT
+            Regex("""\b(you have arrived|you(?:'|’)ve arrived|arrived|approaching destination|destination (?:is|will be|ahead|on)|reach(?:ed)? destination|arrive at)\b""")
+                .containsMatchIn(combined) -> NavDirection.DESTINATION
+            else -> NavDirection.STRAIGHT
+        }
+    }
+
+    private fun stripNavDistanceAndEta(text: String, distanceText: String, etaText: String): String {
+        var result = text.trim()
+        if (result.isEmpty()) return ""
+        if (etaText.isNotBlank() && result.equals(etaText, ignoreCase = true)) return ""
+        if (distanceText.isNotBlank()) {
+            val distEsc = Regex.escape(distanceText)
+            result = result.replace(Regex("""^$distEsc(?:\s*[·•\-–:,]\s*|\s+)?""", RegexOption.IGNORE_CASE), "").trim()
+            if (result.equals(distanceText, ignoreCase = true)) return ""
+        }
+        if (etaText.isNotBlank()) {
+            val etaEsc = Regex.escape(etaText)
+            result = result.replace(Regex("""(?:\s*[·•\-–]\s*)?$etaEsc$""", RegexOption.IGNORE_CASE), "").trim()
+        }
+        return result.trim('·', '•', '-', '–', ':', ' ')
     }
 }

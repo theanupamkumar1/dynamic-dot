@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Person
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -20,6 +21,8 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -30,11 +33,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Chronometer
 import android.widget.FrameLayout
+import android.widget.ProgressBar
+import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.dynamicisland.app.manager.IslandStateManager
 import com.dynamicisland.app.model.*
 import com.dynamicisland.app.util.ClockNotificationKind
+import com.dynamicisland.app.util.DeliveryRideParser
 import com.dynamicisland.app.util.NotificationFilterHelper
 import kotlinx.coroutines.*
 import java.util.concurrent.ConcurrentHashMap
@@ -84,16 +90,32 @@ class IslandNotificationListener : NotificationListenerService() {
             // and record existing notifications so old shade notifications don't pop up as new alerts.
             activeNotifications?.forEach { sbn ->
                 val cat = sbn.notification?.category
+                val extras = sbn.notification?.extras
+                val t = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
+                val m = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
+                val sub = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString() ?: ""
+                val shortCrit = extras?.getCharSequence("android.shortCriticalText")?.toString() ?: ""
+                val maxProg = extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0
+                val isOngoingNotif = ((sbn.notification?.flags ?: 0) and Notification.FLAG_ONGOING_EVENT) != 0
+                val isLiveDelivery = DeliveryRideParser.isDeliveryOrRideNotification(
+                    pkg = sbn.packageName,
+                    channelId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) sbn.notification?.channelId else null,
+                    category = cat,
+                    isOngoing = isOngoingNotif,
+                    hasProgress = maxProg > 0 || cat == Notification.CATEGORY_PROGRESS,
+                    title = t,
+                    text = m,
+                    subText = sub,
+                    shortCriticalText = shortCrit
+                )
                 if (cat == Notification.CATEGORY_CALL ||
                     cat == Notification.CATEGORY_NAVIGATION ||
                     cat == Notification.CATEGORY_ALARM ||
-                    cat == Notification.CATEGORY_TRANSPORT
+                    cat == Notification.CATEGORY_TRANSPORT ||
+                    isLiveDelivery
                 ) {
                     onNotificationPosted(sbn)
                 } else if (sbn.key != null) {
-                    val extras = sbn.notification?.extras
-                    val t = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
-                    val m = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
                     seenNotificationSignatures[sbn.key] = "${sbn.postTime}|$t|$m"
                 }
             }
@@ -140,18 +162,24 @@ class IslandNotificationListener : NotificationListenerService() {
         var rawTitle = extractNotificationTitle(extras)
         var rawText = extractNotificationText(extras)
         val rawSubText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim() ?: ""
+        val shortCriticalText = extras.getCharSequence("android.shortCriticalText")?.toString()?.trim().orEmpty()
         val isOngoingFlag = (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
         val hasChronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
         val actionTitlesList = notification.actions?.mapNotNull { it.title?.toString() }.orEmpty()
         val maxProgress = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
-        val hasProgress = maxProgress > 0 || category == Notification.CATEGORY_PROGRESS
+        val hasProgress = maxProgress > 0 ||
+            category == Notification.CATEGORY_PROGRESS ||
+            extras.containsKey("android.progressSegments")
 
-        // Inspect custom RemoteViews (used by Google Clock Timer/Stopwatch & OEM Screen/Voice Recorders)
+        // Inspect custom RemoteViews (used by Clock, OEM Recorders, Nav, and Delivery/Ride live trackers)
         val shouldInspectRemoteViews = (pkg.contains("clock", ignoreCase = true) ||
             pkg.contains("deskclock", ignoreCase = true) ||
             pkg.contains("recorder", ignoreCase = true) ||
-            pkg == "com.android.systemui") &&
-            (notification.contentView != null || notification.bigContentView != null)
+            pkg == "com.android.systemui" ||
+            pkg == "com.google.android.apps.maps" ||
+            pkg == "com.waze" ||
+            DeliveryRideParser.isDeliveryOrRidePackage(pkg)) &&
+            (notification.contentView != null || notification.bigContentView != null || notification.headsUpContentView != null)
         val remoteSnap = if (shouldInspectRemoteViews) {
             extractRemoteViewsSnapshot(pkg, notification)
         } else {
@@ -197,8 +225,12 @@ class IslandNotificationListener : NotificationListenerService() {
             title = rawTitle,
             text = rawText,
             hasMediaSession = mediaSessionToken != null,
-            hasProgress = hasProgress,
-            actionTitles = actionTitlesList
+            hasProgress = hasProgress || (remoteSnap.progressPercent != null),
+            actionTitles = actionTitlesList,
+            isOngoing = isOngoingFlag,
+            subText = rawSubText,
+            extraTexts = remoteSnap.texts,
+            shortCriticalText = shortCriticalText
         )
 
         // dynamicSpot prefAppSelect: Filter app notifications to allowed apps,
@@ -411,35 +443,57 @@ class IslandNotificationListener : NotificationListenerService() {
         }
 
         // 2. Navigation Notification (only active turn-by-turn navigation; normal Maps alerts fall through as NotificationTask)
+        val navBody = extractNotificationBodyWithoutSubText(extras).ifEmpty {
+            if (pkg == "com.google.android.apps.maps" || pkg == "com.waze") {
+                remoteSnap.texts.drop(1).joinToString(" · ")
+            } else {
+                ""
+            }
+        }
         if (NotificationFilterHelper.isActiveNavigationNotification(
                 pkg = pkg,
                 category = category,
                 channelId = channelId,
                 isOngoing = isOngoingFlag,
                 title = rawTitle,
-                text = rawText,
+                text = navBody,
                 subText = rawSubText,
                 actionTitles = actionTitlesList
             )
         ) {
-            val direction = detectNavDirection(rawText, rawTitle)
+            val parsedNav = NotificationFilterHelper.parseNavigationData(
+                rawTitle = rawTitle,
+                rawBody = navBody,
+                rawSubText = rawSubText,
+                shortCriticalText = shortCriticalText
+            )
             val navTaskId = "nav_${sbn.id}"
             trackedKeyToTaskId[sbn.key] = navTaskId
             taskIdToNotificationKey[navTaskId] = sbn.key
-            val distance = parseDistance(rawText, rawTitle)
-            val eta = extractEtaText(rawSubText, rawText)
             val maxProg = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
             val curProg = extras.getInt(Notification.EXTRA_PROGRESS, 0)
             val progressPct = if (maxProg > 0) ((curProg * 100) / maxProg).coerceIn(0, 100) else null
+            val rawLargeNavIcon = extractLargeAvatarBitmap(notification, extras)
+            val appIcon = extractAppIconBitmap(pkg, notification)
+            val maneuverBitmap = if (rawLargeNavIcon != null &&
+                !com.dynamicisland.app.util.NotificationIconHelper.areBitmapsVisuallySimilar(rawLargeNavIcon, appIcon)
+            ) {
+                rawLargeNavIcon
+            } else {
+                null
+            }
+            val tintManeuverWhite = com.dynamicisland.app.util.NotificationIconHelper.isTransparentMonochromeMask(maneuverBitmap)
             stateManager.postTask(
                 NavigationTask(
                     id = navTaskId,
-                    direction = direction,
-                    distanceText = distance,
-                    instruction = text.ifEmpty { title },
-                    etaText = eta,
+                    direction = parsedNav.direction,
+                    distanceText = parsedNav.distanceText,
+                    instruction = parsedNav.instruction,
+                    etaText = parsedNav.etaText,
                     progressPercent = progressPct,
-                    appName = getAppName(pkg)
+                    appName = getAppName(pkg),
+                    maneuverBitmap = maneuverBitmap,
+                    tintManeuverWhite = tintManeuverWhite
                 )
             )
             return
@@ -577,6 +631,10 @@ class IslandNotificationListener : NotificationListenerService() {
 
         // 3b. Voice / Screen Recording Notification (Voice Recorder, Nothing Recorder, Screen Recorder)
         val combinedRecText = (listOf(title, text, rawSubText, remoteSnap.chronometerText.orEmpty()) + remoteSnap.texts).joinToString(" ")
+        val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+        val isSavedGroup = sbn.groupKey?.contains("saved", ignoreCase = true) == true ||
+            sbn.tag?.contains("saved", ignoreCase = true) == true
+        val isOngoingOrFgs = (notification.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE)) != 0
         val isRecorderPkg = pkg.contains("recorder", ignoreCase = true) ||
             pkg.contains("screenrecord", ignoreCase = true) ||
             (pkg == "com.android.systemui" &&
@@ -586,14 +644,26 @@ class IslandNotificationListener : NotificationListenerService() {
         val isCompletedNotice = combinedRecText.contains("saved", ignoreCase = true) ||
             combinedRecText.contains("tap to view", ignoreCase = true) ||
             combinedRecText.contains("ready to view", ignoreCase = true)
-        if (isRecorderPkg && !isCompletedNotice) {
+        if (isRecorderPkg && (isCompletedNotice || isGroupSummary || isSavedGroup)) {
+            if (sbn.id == activeRecordingNotification?.id || sbn.key == activeRecordingNotification?.key) {
+                activeRecordingNotification = null
+                stateManager.removeTask("rec_${sbn.id}")
+            }
+        }
+        val canTrackSystemUiRec = pkg != "com.android.systemui" || isOngoingOrFgs ||
+            actionTitlesList.any { it.contains("stop", ignoreCase = true) }
+        if (isRecorderPkg && !isCompletedNotice && !isGroupSummary && !isSavedGroup && canTrackSystemUiRec) {
             activeRecordingNotification = sbn
             val recTaskId = "rec_${sbn.id}"
             trackedKeyToTaskId[sbn.key] = recTaskId
             taskIdToNotificationKey[recTaskId] = sbn.key
+            stateManager.removeTask("mic_recording_task")
             val elapsedRt = SystemClock.elapsedRealtime()
+            val hasVisibleResume = remoteSnap.visibleViewNames.any { it.contains("resume", ignoreCase = true) }
+            val hasVisiblePause = remoteSnap.visibleViewNames.any { it.contains("pause", ignoreCase = true) }
             val isPaused = (actionTitlesList.any { it.contains("resume", ignoreCase = true) } &&
                 actionTitlesList.none { it.contains("pause", ignoreCase = true) }) ||
+                (hasVisibleResume && !hasVisiblePause) ||
                 combinedRecText.contains("paused", ignoreCase = true)
             val elapsed = when {
                 !isPaused && remoteSnap.chronometerBaseMs != null && remoteSnap.chronometerBaseMs in 1L..elapsedRt ->
@@ -612,12 +682,82 @@ class IslandNotificationListener : NotificationListenerService() {
             return
         }
 
-        // 4. Progress Notification (Downloads, QuickShare, Play Store, Uber/Swiggy delivery)
+        // 3b. Live Delivery & Cab / Ride Tracking (Swiggy, Zomato, Blinkit, Zepto, Uber, Ola, Rapido, Amazon)
         val currentProgress = extras.getInt(Notification.EXTRA_PROGRESS, 0)
         val isGroupSummaryProgress = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
-        if (maxProgress > 0 && !isGroupSummaryProgress) {
-            val pct = ((currentProgress * 100) / maxProgress).coerceIn(0, 100)
-            val isCompleted = currentProgress >= maxProgress
+        val effectiveProgPct: Int? = when {
+            maxProgress > 0 -> ((currentProgress * 100) / maxProgress).coerceIn(0, 100)
+            remoteSnap.progressPercent != null -> remoteSnap.progressPercent
+            else -> null
+        }
+        val isDeliveryOrRide = !isGroupSummaryProgress && DeliveryRideParser.isDeliveryOrRideNotification(
+            pkg = pkg,
+            channelId = channelId,
+            category = category,
+            isOngoing = isOngoingFlag,
+            hasProgress = hasProgress || effectiveProgPct != null,
+            title = title,
+            text = text,
+            subText = rawSubText,
+            extraTexts = remoteSnap.texts,
+            shortCriticalText = shortCriticalText
+        )
+        if (isDeliveryOrRide) {
+            val deliveryTaskId = "delivery_${sbn.id}"
+            trackedKeyToTaskId[sbn.key] = deliveryTaskId
+            taskIdToNotificationKey[deliveryTaskId] = sbn.key
+            val appName = getAppName(pkg)
+            val appIcon = extractAppIconBitmap(pkg, notification)
+            val parsed = DeliveryRideParser.parseDeliveryRide(
+                pkg = pkg,
+                appName = appName,
+                rawTitle = title,
+                rawBody = text,
+                rawSubText = rawSubText,
+                extraTexts = remoteSnap.texts,
+                shortCriticalText = shortCriticalText,
+                rawProgressPercent = effectiveProgPct
+            )
+            val notifAccent = extractNotificationAccentColor(notification, appIcon)
+            val finalAccent = notifAccent ?: parsed.accentColorHex
+            val primaryAction = notification.actions?.firstOrNull { act ->
+                val actTitle = act.title?.toString()?.trim().orEmpty()
+                act.actionIntent != null &&
+                    actTitle.isNotEmpty() &&
+                    !actTitle.contains("dismiss", ignoreCase = true) &&
+                    !actTitle.contains("mute", ignoreCase = true) &&
+                    !actTitle.contains("mark as read", ignoreCase = true) &&
+                    (act.remoteInputs == null || act.remoteInputs.isEmpty())
+            }
+            stateManager.postTask(
+                DeliveryRideTask(
+                    id = deliveryTaskId,
+                    kind = parsed.kind,
+                    packageName = pkg,
+                    appName = appName,
+                    title = parsed.title,
+                    statusText = parsed.statusText,
+                    etaText = parsed.etaText,
+                    otpOrCodeText = parsed.otpOrCodeText,
+                    progressPercent = parsed.progressPercent,
+                    currentStageIndex = parsed.currentStageIndex,
+                    stageLabels = parsed.stageLabels,
+                    isCompleted = parsed.isCompleted,
+                    accentColor = finalAccent,
+                    appIcon = appIcon,
+                    contentIntent = notification.contentIntent,
+                    actionTitle = primaryAction?.title?.toString()?.trim().orEmpty(),
+                    actionIntent = primaryAction?.actionIntent,
+                    autoDismissSeconds = if (parsed.isCompleted) 5L else null
+                )
+            )
+            return
+        }
+
+        // 4. Generic Progress Notification (Downloads, QuickShare, Play Store, file transfers)
+        if ((maxProgress > 0 || remoteSnap.progressPercent != null) && !isGroupSummaryProgress) {
+            val pct = effectiveProgPct ?: 0
+            val isCompleted = pct >= 100
             val progressTaskId = "progress_${sbn.id}"
             trackedKeyToTaskId[sbn.key] = progressTaskId
             taskIdToNotificationKey[progressTaskId] = sbn.key
@@ -768,6 +908,7 @@ class IslandNotificationListener : NotificationListenerService() {
         stateManager.removeTask("nav_$id")
         stateManager.removeTask("timer_$id")
         stateManager.removeTask("rec_$id")
+        stateManager.removeTask("delivery_$id")
         stateManager.removeTask("progress_$id")
         stateManager.removeTask("msg_$id")
         stateManager.removeTask("msg_${sbn.key.hashCode()}")
@@ -1197,28 +1338,111 @@ class IslandNotificationListener : NotificationListenerService() {
         }
 
         stateManager.onRecordingStop = {
-            activeRecordingNotification?.let { sbn ->
-                val stopAction = sbn.notification?.actions?.firstOrNull { action ->
+            var handled = false
+            val sbn = resolveActiveRecordingNotification()
+            if (sbn != null) {
+                val notification = sbn.notification
+                val stopKeywords = listOf("stop", "save_record", "save", "finish", "done", "end")
+                val stopExclude = listOf("start", "resume", "pause")
+                val stopAction = notification?.actions?.firstOrNull { action ->
                     val t = action.title?.toString()?.lowercase() ?: ""
                     (t.contains("stop") || t.contains("save") || t.contains("finish") || t.contains("done") || t.contains("end")) &&
                         !t.contains("start")
                 }
-                stopAction?.actionIntent?.let { sendPendingIntentCompat(it) }
-                try {
-                    cancelNotification(sbn.key)
-                } catch (_: Exception) {}
-                stateManager.removeTask("rec_${sbn.id}")
+                if (stopAction?.actionIntent != null && sendPendingIntentCompat(stopAction.actionIntent)) {
+                    Log.d("DynamicIsland", "onRecordingStop dispatched standard action=${stopAction.title} for ${sbn.packageName}")
+                    handled = true
+                }
+                if (!handled && notification != null) {
+                    handled = triggerRemoteViewsButton(
+                        pkg = sbn.packageName,
+                        notification = notification,
+                        matchKeywords = stopKeywords,
+                        excludeKeywords = stopExclude
+                    )
+                }
+                if (!handled && sbn.packageName == "com.nothing.ntessentialrecorder") {
+                    handled = sendBroadcastActionFallback(sbn.packageName, "com.nothing.ntessentialrecorder.ACTION_RECORD_STOP")
+                }
+                // Recorders such as Nothing SoundRecorder only reveal "Save" in RemoteViews after pausing.
+                if (!handled && notification != null) {
+                    val pausedFirst = triggerRemoteViewsButton(
+                        pkg = sbn.packageName,
+                        notification = notification,
+                        matchKeywords = listOf("pause_record", "pause"),
+                        excludeKeywords = listOf("stop", "save", "resume")
+                    )
+                    if (pausedFirst) {
+                        handled = true
+                        val targetKey = sbn.key
+                        val targetPkg = sbn.packageName
+                        scope.launch {
+                            var saved = false
+                            for (attempt in 0 until 2) {
+                                delay(350L)
+                                val updatedSbn = runCatching { activeNotifications }.getOrNull()
+                                    ?.firstOrNull { it.key == targetKey }
+                                    ?: activeRecordingNotification?.takeIf { it.key == targetKey }
+                                val updatedNotif = updatedSbn?.notification ?: continue
+                                saved = triggerRemoteViewsButton(
+                                    pkg = targetPkg,
+                                    notification = updatedNotif,
+                                    matchKeywords = stopKeywords,
+                                    excludeKeywords = stopExclude
+                                )
+                                if (saved) {
+                                    Log.d("DynamicIsland", "onRecordingStop completed two-step pause->save on attempt=${attempt + 1} for $targetPkg")
+                                    break
+                                }
+                            }
+                            if (!saved) {
+                                Log.w("DynamicIsland", "onRecordingStop paused $targetPkg but save/stop button did not appear")
+                            }
+                        }
+                    }
+                }
+                if (!handled) {
+                    Log.w("DynamicIsland", "onRecordingStop found no stop action for pkg=${sbn.packageName} id=${sbn.id}")
+                }
             }
+            handled
         }
 
         stateManager.onRecordingToggle = {
-            activeRecordingNotification?.let { sbn ->
-                val toggleAction = sbn.notification?.actions?.firstOrNull { action ->
+            var handled = false
+            val sbn = resolveActiveRecordingNotification()
+            if (sbn != null) {
+                val notification = sbn.notification
+                val toggleAction = notification?.actions?.firstOrNull { action ->
                     val t = action.title?.toString()?.lowercase() ?: ""
                     t.contains("pause") || t.contains("resume")
                 }
-                toggleAction?.actionIntent?.let { sendPendingIntentCompat(it) }
+                if (toggleAction?.actionIntent != null && sendPendingIntentCompat(toggleAction.actionIntent)) {
+                    Log.d("DynamicIsland", "onRecordingToggle dispatched standard action=${toggleAction.title} for ${sbn.packageName}")
+                    handled = true
+                }
+                if (!handled && notification != null) {
+                    handled = triggerRemoteViewsButton(
+                        pkg = sbn.packageName,
+                        notification = notification,
+                        matchKeywords = listOf("pause_record", "resume_record", "pause", "resume"),
+                        excludeKeywords = listOf("stop", "save", "delete", "cancel")
+                    )
+                }
+                if (!handled && sbn.packageName == "com.nothing.ntessentialrecorder") {
+                    val recTask = stateManager.findTask("rec_${sbn.id}") as? VoiceRecordingTask
+                    val broadcastAction = if (recTask?.isRecording != false) {
+                        "com.nothing.ntessentialrecorder.ACTION_RECORD_PAUSE"
+                    } else {
+                        "com.nothing.ntessentialrecorder.ACTION_RECORD_RESUME"
+                    }
+                    handled = sendBroadcastActionFallback(sbn.packageName, broadcastAction)
+                }
+                if (!handled) {
+                    Log.w("DynamicIsland", "onRecordingToggle found no pause/resume action for pkg=${sbn.packageName} id=${sbn.id}")
+                }
             }
+            handled
         }
 
         stateManager.onHotspotNotificationTurnOff = {
@@ -1307,7 +1531,7 @@ class IslandNotificationListener : NotificationListenerService() {
             ?: ""
     }
 
-    private fun extractNotificationText(extras: Bundle): String {
+    private fun extractNotificationBodyWithoutSubText(extras: Bundle): String {
         try {
             val messages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 extras.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java)
@@ -1319,18 +1543,25 @@ class IslandNotificationListener : NotificationListenerService() {
             if (!latestMsg.isNullOrEmpty()) return latestMsg
         } catch (_: Exception) {}
 
-        try {
-            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-
-            val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-            val lastLine = lines?.lastOrNull { !it.isNullOrBlank() }?.toString()?.trim()
-            if (!lastLine.isNullOrEmpty()) return lastLine
-
-            return extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim() ?: ""
+        return try {
+            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                    ?.lastOrNull { !it.isNullOrBlank() }?.toString()?.trim().orEmpty()
         } catch (_: Exception) {
-            return ""
+            ""
         }
+    }
+
+    private fun extractNotificationText(extras: Bundle): String {
+        return extractNotificationBodyWithoutSubText(extras)
+            .ifEmpty {
+                try {
+                    extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim() ?: ""
+                } catch (_: Exception) {
+                    ""
+                }
+            }
     }
 
     private fun extractLargeAvatarBitmap(notification: Notification, extras: Bundle): Bitmap? {
@@ -1426,20 +1657,6 @@ class IslandNotificationListener : NotificationListenerService() {
         }
     }
 
-    private fun detectNavDirection(text: String, title: String): NavDirection {
-        val combined = "$text $title".lowercase()
-        return when {
-            combined.contains("slight left") -> NavDirection.TURN_SLIGHT_LEFT
-            combined.contains("slight right") -> NavDirection.TURN_SLIGHT_RIGHT
-            combined.contains("left") -> NavDirection.TURN_LEFT
-            combined.contains("right") -> NavDirection.TURN_RIGHT
-            combined.contains("roundabout") -> NavDirection.ROUNDABOUT
-            combined.contains("u-turn") -> NavDirection.U_TURN
-            combined.contains("arrive") || combined.contains("destination") -> NavDirection.DESTINATION
-            else -> NavDirection.STRAIGHT
-        }
-    }
-
     private fun sendPendingIntentCompat(pi: PendingIntent): Boolean {
         return try {
             if (Build.VERSION.SDK_INT >= 34) {
@@ -1469,20 +1686,6 @@ class IslandNotificationListener : NotificationListenerService() {
         }
     }
 
-    private fun parseDistance(text: String, title: String): String {
-        val regex = Regex("""\b(\d+(?:\.\d+)?\s*(?:m|km|ft|mi|yd|yards|meters))\b""", RegexOption.IGNORE_CASE)
-        val match = regex.find("$title $text")
-        return match?.value?.trim() ?: ""
-    }
-
-    private fun extractEtaText(subText: String, text: String): String {
-        if (subText.isNotEmpty()) {
-            return subText
-        }
-        val etaMatch = Regex("""\b(\d+\s*(?:min|hr|h)\b(?:\s*\d+\s*min)?(?:\s*·[^·\n]+)?)""", RegexOption.IGNORE_CASE).find(text)
-        return etaMatch?.value?.trim() ?: ""
-    }
-
     private fun parseRemainingSecondsOrZero(text: String): Long {
         val colonMatch = Regex("""(\d+):(\d{2})(?::(\d{2}))?""").find(text)
         if (colonMatch != null) {
@@ -1507,22 +1710,38 @@ class IslandNotificationListener : NotificationListenerService() {
         val texts: List<String> = emptyList(),
         val chronometerBaseMs: Long? = null,
         val chronometerIsCountDown: Boolean? = null,
-        val chronometerText: String? = null
+        val chronometerText: String? = null,
+        val visibleViewNames: Set<String> = emptySet(),
+        val progressPercent: Int? = null
     )
 
     private fun extractRemoteViewsSnapshot(pkg: String, notification: Notification): RemoteViewsSnapshot {
-        val rv = notification.bigContentView ?: notification.contentView ?: return RemoteViewsSnapshot()
+        val rv = notification.bigContentView
+            ?: notification.contentView
+            ?: notification.headsUpContentView
+            ?: return RemoteViewsSnapshot()
         return try {
             val pkgContext = createPackageContext(pkg, Context.CONTEXT_IGNORE_SECURITY)
             val root = rv.apply(pkgContext, FrameLayout(this))
             val texts = mutableListOf<String>()
+            val visibleViewNames = mutableSetOf<String>()
             var chronoBase: Long? = null
             var chronoCountDown: Boolean? = null
             var chronoText: String? = null
-            val queue = ArrayDeque<View>()
-            queue.add(root)
+            var progressPct: Int? = null
+            val queue = ArrayDeque<Pair<View, Boolean>>()
+            queue.add(root to (root.visibility == View.VISIBLE))
             while (queue.isNotEmpty()) {
-                val v = queue.removeFirst()
+                val (v, parentVisible) = queue.removeFirst()
+                val effVisible = parentVisible && v.visibility == View.VISIBLE
+                if (effVisible && v.id != View.NO_ID) {
+                    val entryName = runCatching {
+                        pkgContext.resources.getResourceEntryName(v.id)
+                    }.getOrNull()
+                    if (!entryName.isNullOrBlank()) {
+                        visibleViewNames.add(entryName)
+                    }
+                }
                 when (v) {
                     is Chronometer -> {
                         chronoBase = v.base
@@ -1532,8 +1751,13 @@ class IslandNotificationListener : NotificationListenerService() {
                         val t = v.text?.toString()?.trim()
                         if (!t.isNullOrEmpty()) chronoText = t
                     }
+                    is ProgressBar -> {
+                        if (effVisible && !v.isIndeterminate && v.max > 0) {
+                            progressPct = ((v.progress * 100) / v.max).coerceIn(0, 100)
+                        }
+                    }
                     is TextView -> {
-                        if (v.visibility == View.VISIBLE) {
+                        if (effVisible) {
                             val t = v.text?.toString()?.trim()
                             if (!t.isNullOrEmpty() && !texts.contains(t)) {
                                 texts.add(t)
@@ -1542,7 +1766,8 @@ class IslandNotificationListener : NotificationListenerService() {
                     }
                     is ViewGroup -> {
                         for (i in 0 until v.childCount) {
-                            queue.addLast(v.getChildAt(i))
+                            val child = v.getChildAt(i)
+                            queue.addLast(child to effVisible)
                         }
                     }
                 }
@@ -1551,11 +1776,231 @@ class IslandNotificationListener : NotificationListenerService() {
                 texts = texts,
                 chronometerBaseMs = chronoBase,
                 chronometerIsCountDown = chronoCountDown,
-                chronometerText = chronoText
+                chronometerText = chronoText,
+                visibleViewNames = visibleViewNames,
+                progressPercent = progressPct
             )
         } catch (_: Exception) {
             RemoteViewsSnapshot()
         }
+    }
+
+    private fun resolveActiveRecordingNotification(): StatusBarNotification? {
+        val current = activeRecordingNotification
+        val livePanel = runCatching { activeNotifications }.getOrNull()
+        if (current != null) {
+            val refreshed = livePanel?.firstOrNull { it.key == current.key }
+            if (refreshed != null) {
+                activeRecordingNotification = refreshed
+                return refreshed
+            }
+            return current
+        }
+        val trackedRecKey = trackedKeyToTaskId.entries
+            .firstOrNull { it.value.startsWith("rec_") }
+            ?.key
+        val fromPanel = livePanel?.firstOrNull { sbn ->
+            sbn.key == trackedRecKey ||
+                taskIdToNotificationKey.entries.any { it.key.startsWith("rec_") && it.value == sbn.key }
+        }
+        if (fromPanel != null) {
+            activeRecordingNotification = fromPanel
+        }
+        return fromPanel
+    }
+
+    private fun sendBroadcastActionFallback(pkg: String, actionName: String): Boolean {
+        return try {
+            val intent = Intent(actionName).setPackage(pkg)
+            sendBroadcast(intent)
+            Log.d("DynamicIsland", "Sent broadcast fallback action=$actionName to $pkg")
+            true
+        } catch (e: Exception) {
+            Log.w("DynamicIsland", "Broadcast fallback failed action=$actionName pkg=$pkg", e)
+            false
+        }
+    }
+
+    private fun triggerRemoteViewsButton(
+        pkg: String,
+        notification: Notification,
+        matchKeywords: List<String>,
+        excludeKeywords: List<String> = emptyList()
+    ): Boolean {
+        val remoteViewsList = listOfNotNull(
+            notification.bigContentView,
+            notification.contentView,
+            notification.headsUpContentView
+        ).distinct()
+        if (remoteViewsList.isEmpty()) return false
+
+        val pkgContext = runCatching {
+            createPackageContext(pkg, Context.CONTEXT_IGNORE_SECURITY)
+        }.getOrNull() ?: return false
+
+        data class ViewNode(
+            val view: View,
+            val effectivelyVisible: Boolean,
+            val clickableTarget: View?
+        )
+
+        data class MatchCandidate(
+            val view: View,
+            val clickableTarget: View?,
+            val resEntryName: String,
+            val pendingIntent: PendingIntent?,
+            val effectivelyVisible: Boolean,
+            val keywordIndex: Int
+        )
+
+        for (rv in remoteViewsList) {
+            val clickIntents = extractClickPendingIntents(rv)
+            val root = runCatching { rv.apply(pkgContext, FrameLayout(this)) }.getOrNull()
+            if (root != null) {
+                val candidates = mutableListOf<MatchCandidate>()
+                val queue = ArrayDeque<ViewNode>()
+                val rootClickable = if (root.hasOnClickListeners() || root.isClickable || clickIntents.containsKey(root.id)) root else null
+                queue.add(ViewNode(root, root.visibility == View.VISIBLE, rootClickable))
+
+                while (queue.isNotEmpty()) {
+                    val node = queue.removeFirst()
+                    val v = node.view
+                    val entryName = if (v.id != View.NO_ID) {
+                        runCatching { pkgContext.resources.getResourceEntryName(v.id).lowercase() }.getOrDefault("")
+                    } else ""
+                    val desc = v.contentDescription?.toString()?.lowercase()?.trim().orEmpty()
+                    val text = if (v is TextView) v.text?.toString()?.lowercase()?.trim().orEmpty() else ""
+                    val signals = listOf(entryName, desc, text).filter { it.isNotEmpty() }
+
+                    if (signals.isNotEmpty()) {
+                        val excluded = excludeKeywords.any { ex -> signals.any { it.contains(ex) } }
+                        if (!excluded) {
+                            val kwIdx = matchKeywords.indexOfFirst { kw -> signals.any { it.contains(kw) } }
+                            if (kwIdx >= 0) {
+                                val target = node.clickableTarget ?: v
+                                val pi = clickIntents[v.id] ?: clickIntents[target.id]
+                                candidates.add(
+                                    MatchCandidate(
+                                        view = v,
+                                        clickableTarget = target,
+                                        resEntryName = entryName,
+                                        pendingIntent = pi,
+                                        effectivelyVisible = node.effectivelyVisible,
+                                        keywordIndex = kwIdx
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    if (v is ViewGroup) {
+                        for (i in 0 until v.childCount) {
+                            val child = v.getChildAt(i)
+                            val childVis = node.effectivelyVisible && child.visibility == View.VISIBLE
+                            val childClickable = if (child.hasOnClickListeners() || child.isClickable || clickIntents.containsKey(child.id)) {
+                                child
+                            } else {
+                                node.clickableTarget
+                            }
+                            queue.addLast(ViewNode(child, childVis, childClickable))
+                        }
+                    }
+                }
+
+                // Only pick effectively visible views if any visible view matches cleanly
+                val visibleMatches = candidates.filter { it.effectivelyVisible }
+                val pool = if (visibleMatches.isNotEmpty()) visibleMatches else candidates
+                val best = pool.sortedWith(
+                    compareByDescending<MatchCandidate> { it.pendingIntent != null }
+                        .thenByDescending { it.clickableTarget?.hasOnClickListeners() == true || it.clickableTarget?.isClickable == true }
+                        .thenBy { it.keywordIndex }
+                ).firstOrNull()
+
+                if (best != null) {
+                    best.pendingIntent?.let { pi ->
+                        if (sendPendingIntentCompat(pi)) {
+                            Log.d("DynamicIsland", "RemoteViews click sent PendingIntent for pkg=$pkg view=${best.resEntryName}")
+                            return true
+                        }
+                    }
+                    val targetView = best.clickableTarget ?: best.view
+                    if (performClickOnMain(targetView)) {
+                        Log.d("DynamicIsland", "RemoteViews click invoked performClick for pkg=$pkg view=${best.resEntryName}")
+                        return true
+                    }
+                }
+            } else if (clickIntents.isNotEmpty()) {
+                for (kw in matchKeywords) {
+                    val match = clickIntents.entries.firstOrNull { (viewId, _) ->
+                        val name = runCatching { pkgContext.resources.getResourceEntryName(viewId).lowercase() }.getOrDefault("")
+                        name.contains(kw) && excludeKeywords.none { ex -> name.contains(ex) }
+                    }
+                    if (match != null && sendPendingIntentCompat(match.value)) {
+                        Log.d("DynamicIsland", "RemoteViews fallback PendingIntent sent for pkg=$pkg kw=$kw")
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    private fun performClickOnMain(view: View): Boolean {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return runCatching { view.performClick() }.getOrDefault(false)
+        }
+        val mainHandler = Handler(Looper.getMainLooper())
+        return runCatching {
+            mainHandler.post { runCatching { view.performClick() } }
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun extractClickPendingIntents(rv: RemoteViews): Map<Int, PendingIntent> {
+        val result = mutableMapOf<Int, PendingIntent>()
+        return try {
+            val actions = readFieldHierarchy(rv, "mActions") as? List<*> ?: return result
+            for (action in actions) {
+                if (action == null) continue
+                val viewId = (readFieldHierarchy(action, "viewId")
+                    ?: readFieldHierarchy(action, "mViewId")) as? Int ?: continue
+                val directPi = (readFieldHierarchy(action, "pendingIntent")
+                    ?: readFieldHierarchy(action, "mPendingIntent")) as? PendingIntent
+                if (directPi != null) {
+                    result[viewId] = directPi
+                    continue
+                }
+                val response = readFieldHierarchy(action, "mResponse")
+                    ?: readFieldHierarchy(action, "response")
+                if (response != null) {
+                    val respPi = (readFieldHierarchy(response, "mPendingIntent")
+                        ?: readFieldHierarchy(response, "pendingIntent")) as? PendingIntent
+                    if (respPi != null) {
+                        result[viewId] = respPi
+                    }
+                }
+            }
+            result
+        } catch (e: Exception) {
+            Log.d("DynamicIsland", "extractClickPendingIntents unavailable: ${e.javaClass.simpleName}")
+            result
+        }
+    }
+
+    private fun readFieldHierarchy(target: Any, fieldName: String): Any? {
+        var cls: Class<*>? = target.javaClass
+        while (cls != null && cls != Any::class.java) {
+            try {
+                val field = cls.getDeclaredField(fieldName)
+                field.isAccessible = true
+                return field.get(target)
+            } catch (_: NoSuchFieldException) {
+                cls = cls.superclass
+            } catch (_: Throwable) {
+                return null
+            }
+        }
+        return null
     }
 
     private fun extractSortKeyClockText(sortKey: String): String {
