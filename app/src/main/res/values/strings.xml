@@ -3,5 +3,5 @@
     <string name="app_name">Dynamic Island</string>
     <string name="service_notification_title">Dynamic Island Active</string>
     <string name="service_notification_desc">Running 24/7 with zero battery drain</string>
-    <string name="accessibility_desc">Enables pixel-perfect status bar priority and fluid tap and hold gestures for Dynamic Island</string>
+    <string name="accessibility_desc">Displays the Dynamic Island overlay above the status bar. Does not read screen text, passwords, or payment content.</string>
 </resources>

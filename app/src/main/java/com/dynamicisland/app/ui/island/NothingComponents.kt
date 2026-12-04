@@ -48,8 +48,9 @@ fun NothingDotRing(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            if (size.minDimension <= 2f) return@Canvas
             val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = (size.minDimension / 2f) - 4.dp.toPx()
+            val radius = ((size.minDimension / 2f) - 4.dp.toPx()).coerceAtLeast(2f)
             val dotRadius = 1.8.dp.toPx()
             val activeIndex = (dotCount * progress.coerceIn(0f, 1f)).toInt()
 
@@ -116,8 +117,9 @@ fun NothingDotScrubber(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val totalW = size.width
             val centerY = size.height / 2f
-            val dotSpacing = 7.dp.toPx()
-            val dotCount = (totalW / dotSpacing).toInt().coerceAtLeast(10)
+            if (totalW <= 2f || size.height <= 2f) return@Canvas
+            val dotSpacing = 7.dp.toPx().coerceAtLeast(4f)
+            val dotCount = (totalW / dotSpacing).toInt().coerceIn(10, 80)
             val dotRadius = 1.6.dp.toPx()
             val activeIndex = (dotCount * progress).toInt()
 

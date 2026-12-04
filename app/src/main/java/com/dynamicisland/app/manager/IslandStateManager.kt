@@ -10,6 +10,17 @@ class IslandStateManager private constructor() {
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val activeTasks = mutableListOf<IslandTask>()
+    private var ipcContext: android.content.Context? = null
+    private var remoteDemoPollJob: Job? = null
+
+    fun attachIpcContext(context: android.content.Context) {
+        val appCtx = context.applicationContext
+        if (!com.dynamicisland.app.bridge.ProcessUtil.isMainProcess(appCtx)) {
+            ipcContext = appCtx
+        }
+    }
+
+    private fun isRemoteUiProcess(): Boolean = ipcContext != null
 
     private val _primaryTask = MutableStateFlow<IslandTask?>(null)
     val primaryTask: StateFlow<IslandTask?> = _primaryTask.asStateFlow()
@@ -29,6 +40,60 @@ class IslandStateManager private constructor() {
     private val _isNotificationPanelOpen = MutableStateFlow(false)
     val isNotificationPanelOpen: StateFlow<Boolean> = _isNotificationPanelOpen.asStateFlow()
 
+    private val _isKeyboardInputActive = MutableStateFlow(false)
+    val isKeyboardInputActive: StateFlow<Boolean> = _isKeyboardInputActive.asStateFlow()
+
+    fun setKeyboardInputActive(active: Boolean) {
+        _isKeyboardInputActive.value = active
+        if (active) {
+            expandJob?.cancel()
+            expandJob = null
+        } else if (_islandMode.value == IslandMode.EXPANDED) {
+            scheduleExpandTimeout()
+        }
+    }
+
+    /**
+     * Resets the expanded card auto-collapse deadline on any user touch, scroll, click, or typing
+     * interaction so the expanded card never shrinks while the user is actively interacting.
+     */
+    fun notifyExpandedInteraction() {
+        if (_islandMode.value == IslandMode.EXPANDED && !_isKeyboardInputActive.value) {
+            scheduleExpandTimeout()
+        }
+    }
+
+    // Call audio routing & hardware action states
+    private val _isEarphoneConnected = MutableStateFlow(false)
+    val isEarphoneConnected: StateFlow<Boolean> = _isEarphoneConnected.asStateFlow()
+
+    private val _isCallMuted = MutableStateFlow(false)
+    val isCallMuted: StateFlow<Boolean> = _isCallMuted.asStateFlow()
+
+    private val _isCallSpeakerOn = MutableStateFlow(false)
+    val isCallSpeakerOn: StateFlow<Boolean> = _isCallSpeakerOn.asStateFlow()
+
+    private val _isCallOnEarphone = MutableStateFlow(false)
+    val isCallOnEarphone: StateFlow<Boolean> = _isCallOnEarphone.asStateFlow()
+
+    fun setEarphoneConnected(connected: Boolean) {
+        _isEarphoneConnected.value = connected
+    }
+
+    fun setCallAudioState(muted: Boolean, speakerOn: Boolean, onEarphone: Boolean) {
+        _isCallMuted.value = muted
+        _isCallSpeakerOn.value = speakerOn
+        _isCallOnEarphone.value = onEarphone
+    }
+
+    fun hasActiveCall(): Boolean = synchronized(activeTasks) {
+        activeTasks.any { it is CallTask || it.id.startsWith("call_") }
+    }
+
+    fun findTask(id: String): IslandTask? = synchronized(activeTasks) {
+        activeTasks.firstOrNull { it.id == id }
+    }
+
     // Listener callbacks for system interactions
     var onMediaPlayPauseToggle: (() -> Unit)? = null
     var onMediaNext: (() -> Unit)? = null
@@ -39,8 +104,18 @@ class IslandStateManager private constructor() {
     var onCallAnswer: (() -> Unit)? = null
     var onCallMuteToggle: (() -> Unit)? = null
     var onCallSpeakerToggle: (() -> Unit)? = null
+    var onCallBluetoothRouteToggle: (() -> Unit)? = null
+    var onCallNotificationMute: (() -> Boolean)? = null
+    var onCallNotificationSpeaker: (() -> Boolean)? = null
+    var onTorchTurnOff: (() -> Unit)? = null
+    var onHotspotTurnOff: (() -> Unit)? = null
+    var onHotspotNotificationTurnOff: (() -> Boolean)? = null
+    var onRecordingStop: (() -> Unit)? = null
+    var onRecordingToggle: (() -> Unit)? = null
+    var onTimerToggle: (() -> Unit)? = null
     var onTimerCancel: (() -> Unit)? = null
     var onAppLaunchRequest: ((String) -> Unit)? = null
+    var onTaskDismissedByUser: ((IslandTask) -> Unit)? = null
 
     init {
         recomputeMode()
@@ -52,22 +127,81 @@ class IslandStateManager private constructor() {
      * Submit or update an active task in the island
      */
     fun postTask(task: IslandTask) {
+        ipcContext?.let { ctx ->
+            when (task) {
+                is CalibrationTask -> {
+                    val b = android.os.Bundle().apply { putBoolean(com.dynamicisland.app.bridge.IslandBridgeProvider.KEY_BOOL, task.showSplit) }
+                    com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_POST_CALIBRATION, extras = b)
+                }
+                is SecondaryCalibrationTask -> {
+                    // Handled together with CalibrationTask(showSplit = true)
+                }
+                is ChargingAlert -> com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_TRIGGER_SIM, arg = "charging")
+                is MediaTask -> {
+                    val simArg = when {
+                        task.title.contains("Blinding", ignoreCase = true) -> "music_blinding"
+                        task.title.contains("Spotify", ignoreCase = true) -> "music_spotify"
+                        else -> "music"
+                    }
+                    com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_TRIGGER_SIM, arg = simArg)
+                }
+                is TimerTask -> com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_TRIGGER_SIM, arg = "timer")
+                is CallTask -> com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_TRIGGER_SIM, arg = "call_incoming")
+                is NavigationTask -> com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_TRIGGER_SIM, arg = "nav")
+                is NotificationTask -> com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_TRIGGER_SIM, arg = "notification")
+                else -> {}
+            }
+            // Still update local _primaryTask if calibration so UI button flips to "Hide Alignment Notch"
+            if (task is CalibrationTask) {
+                _primaryTask.value = task
+            }
+            return
+        }
         android.util.Log.d("DynamicIsland", "postTask: ${task.id}, priority: ${task.priority}")
         synchronized(activeTasks) {
+            val previousPrimaryId = _primaryTask.value?.id
             val existingIndex = activeTasks.indexOfFirst { it.id == task.id }
+            val isNewNotification = task is NotificationTask && (existingIndex < 0 || activeTasks[existingIndex] != task)
             if (existingIndex >= 0) {
                 activeTasks[existingIndex] = task
             } else {
                 activeTasks.add(task)
             }
+            // Whenever a new real-time notification arrives while another task was expanded,
+            // return to default compact pill position unless the user is actively typing a reply.
+            if (isNewNotification &&
+                _islandMode.value == IslandMode.EXPANDED &&
+                !_isKeyboardInputActive.value &&
+                previousPrimaryId != task.id
+            ) {
+                currentExpandTimeoutSeconds = null
+                expandJob?.cancel()
+                expandJob = null
+                _islandMode.value = IslandMode.COLLAPSED_SINGLE
+            }
             sortAndRecomputeState()
         }
 
-        // Schedule auto-dismiss for transient alerts independently per taskId
+        // Schedule auto-dismiss for transient alerts independently per taskId.
+        // Never remove a task while it is expanded or while the user is typing a reply.
         task.autoDismissSeconds?.let { seconds ->
             autoDismissJobs[task.id]?.cancel()
             autoDismissJobs[task.id] = scope.launch {
-                delay(seconds * 1000)
+                var waitMs = seconds * 1000L
+                while (true) {
+                    delay(waitMs)
+                    val pinnedByExpandedOrTyping = _isKeyboardInputActive.value ||
+                        (_islandMode.value == IslandMode.EXPANDED && _primaryTask.value?.id == task.id)
+                    if (!pinnedByExpandedOrTyping) {
+                        break
+                    }
+                    while (_isKeyboardInputActive.value ||
+                        (_islandMode.value == IslandMode.EXPANDED && _primaryTask.value?.id == task.id)
+                    ) {
+                        delay(400L)
+                    }
+                    waitMs = minOf(seconds * 1000L, 2500L)
+                }
                 removeTask(task.id)
                 autoDismissJobs.remove(task.id)
             }
@@ -78,6 +212,15 @@ class IslandStateManager private constructor() {
      * Remove a task from the island
      */
     fun removeTask(taskId: String) {
+        ipcContext?.let { ctx ->
+            if (taskId == "calibration_task") {
+                com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_REMOVE_CALIBRATION)
+                if (_primaryTask.value is CalibrationTask) {
+                    _primaryTask.value = null
+                }
+            }
+            return
+        }
         autoDismissJobs.remove(taskId)?.cancel()
         synchronized(activeTasks) {
             activeTasks.removeAll { it.id == taskId }
@@ -89,6 +232,13 @@ class IslandStateManager private constructor() {
      * Clear all active tasks from the island
      */
     fun clearAllTasks() {
+        ipcContext?.let { ctx ->
+            com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_CLEAR_ALL)
+            _primaryTask.value = null
+            return
+        }
+        liveTickerJob?.cancel()
+        liveTickerJob = null
         autoDismissJobs.values.forEach { it.cancel() }
         autoDismissJobs.clear()
         synchronized(activeTasks) {
@@ -98,11 +248,28 @@ class IslandStateManager private constructor() {
     }
 
     /**
+     * Dismisses a task because the user explicitly swiped/cleared it from the pill.
+     */
+    fun dismissTaskByUser(taskId: String) {
+        val dismissedTask = synchronized(activeTasks) {
+            activeTasks.firstOrNull { it.id == taskId }
+        }
+        if (dismissedTask != null) {
+            onTaskDismissedByUser?.invoke(dismissedTask)
+        }
+        removeTask(taskId)
+        if (_islandMode.value == IslandMode.EXPANDED && _primaryTask.value == null) {
+            collapseIsland()
+        }
+    }
+
+    /**
      * Stops the active task/activity and dismisses it from the island
-     * (e.g. on left swipe of expanded card)
+     * (e.g. on swipe of expanded card)
      */
     fun stopAndDismissActiveTask() {
         val task = _primaryTask.value ?: return
+        onTaskDismissedByUser?.invoke(task)
         when (task) {
             is MediaTask -> {
                 onMediaStop?.invoke()
@@ -172,8 +339,18 @@ class IslandStateManager private constructor() {
     }
 
     private fun sortAndRecomputeState() {
-        // Sort descending by priority: highest priority comes first
-        activeTasks.sortByDescending { it.priority.value }
+        // Keep the active reply card pinned at primary index while typing so new alerts stack behind
+        val pinnedPrimaryId = if (_islandMode.value == IslandMode.EXPANDED && _isKeyboardInputActive.value) {
+            _primaryTask.value?.id
+        } else {
+            null
+        }
+        // Sort descending by priority, then newest timestamp first so real-time notifications lead
+        activeTasks.sortWith(
+            compareByDescending<IslandTask> { it.id == pinnedPrimaryId }
+                .thenByDescending { it.priority.value }
+                .thenByDescending { it.timestamp }
+        )
         recomputeStateWithoutSorting()
     }
 
@@ -187,6 +364,104 @@ class IslandStateManager private constructor() {
 
         if (_islandMode.value != IslandMode.EXPANDED) {
             recomputeMode()
+        }
+        syncLiveTickerLocked()
+    }
+
+    fun removeAllCallTasks() {
+        synchronized(activeTasks) {
+            val removed = activeTasks.removeAll { it is CallTask || it.id.startsWith("call_") }
+            if (removed) {
+                sortAndRecomputeState()
+                if (_islandMode.value == IslandMode.EXPANDED && _primaryTask.value == null) {
+                    collapseIsland()
+                }
+            }
+        }
+    }
+
+    fun markActiveCallsAnswered() {
+        synchronized(activeTasks) {
+            var changed = false
+            for (i in activeTasks.indices) {
+                val t = activeTasks[i]
+                if (t is CallTask && t.isIncoming) {
+                    activeTasks[i] = t.copy(isIncoming = false, durationSeconds = 0L)
+                    changed = true
+                }
+            }
+            if (changed) {
+                sortAndRecomputeState()
+            }
+        }
+    }
+
+    private var liveTickerJob: Job? = null
+
+    private fun hasTickableTaskLocked(): Boolean {
+        return activeTasks.any { task ->
+            (task is TimerTask && task.isRunning && (task.isStopwatch || task.remainingSeconds > 0L)) ||
+                (task is CallTask && !task.isIncoming) ||
+                (task is VoiceRecordingTask && task.isRecording)
+        }
+    }
+
+    private fun syncLiveTickerLocked() {
+        if (isRemoteUiProcess()) return
+        val needsTicker = hasTickableTaskLocked()
+        if (!needsTicker) {
+            liveTickerJob?.cancel()
+            liveTickerJob = null
+            return
+        }
+        if (liveTickerJob?.isActive == true) return
+        liveTickerJob = scope.launch {
+            while (isActive) {
+                delay(1000L)
+                var shouldContinue = false
+                var changed = false
+                synchronized(activeTasks) {
+                    for (i in activeTasks.indices) {
+                        when (val t = activeTasks[i]) {
+                            is TimerTask -> {
+                                if (t.isRunning) {
+                                    if (t.isStopwatch) {
+                                        activeTasks[i] = t.copy(remainingSeconds = t.remainingSeconds + 1L)
+                                        changed = true
+                                        shouldContinue = true
+                                    } else if (t.remainingSeconds > 0L) {
+                                        activeTasks[i] = t.copy(remainingSeconds = t.remainingSeconds - 1L)
+                                        changed = true
+                                        if (t.remainingSeconds - 1L > 0L) shouldContinue = true
+                                    }
+                                }
+                            }
+                            is CallTask -> {
+                                if (!t.isIncoming) {
+                                    activeTasks[i] = t.copy(durationSeconds = t.durationSeconds + 1L)
+                                    changed = true
+                                    shouldContinue = true
+                                }
+                            }
+                            is VoiceRecordingTask -> {
+                                if (t.isRecording) {
+                                    activeTasks[i] = t.copy(durationSeconds = t.durationSeconds + 1L)
+                                    changed = true
+                                    shouldContinue = true
+                                }
+                            }
+                            else -> {}
+                        }
+                    }
+                    if (changed) {
+                        _primaryTask.value = activeTasks.getOrNull(0)
+                        _secondaryTask.value = activeTasks.getOrNull(1)
+                        _tertiaryTask.value = activeTasks.getOrNull(2)
+                    }
+                }
+                if (!shouldContinue) break
+            }
+            liveTickerJob = null
         }
     }
 
@@ -225,23 +500,40 @@ class IslandStateManager private constructor() {
         isForegroundAppMatching.value = matches
     }
 
-    var alwaysShowAmbient: Boolean = true
+    var alwaysShowAmbient: Boolean = false
 
     private var expandJob: Job? = null
+    private var currentExpandTimeoutSeconds: Int? = null
 
     fun expandIsland(autoCollapseSeconds: Int? = null) {
         _islandMode.value = IslandMode.EXPANDED
+        currentExpandTimeoutSeconds = autoCollapseSeconds
+        if (!_isKeyboardInputActive.value) {
+            scheduleExpandTimeout()
+        } else {
+            expandJob?.cancel()
+            expandJob = null
+        }
+    }
+
+    private fun scheduleExpandTimeout() {
         expandJob?.cancel()
-        if (autoCollapseSeconds != null && autoCollapseSeconds > 0) {
+        val seconds = currentExpandTimeoutSeconds
+        if (seconds != null && seconds > 0) {
             expandJob = scope.launch {
-                delay(autoCollapseSeconds * 1000L)
-                collapseIsland()
+                delay(seconds * 1000L)
+                if (_islandMode.value == IslandMode.EXPANDED && !_isKeyboardInputActive.value) {
+                    collapseIsland()
+                }
             }
         }
     }
 
     fun collapseIsland() {
+        currentExpandTimeoutSeconds = null
         expandJob?.cancel()
+        expandJob = null
+        _isKeyboardInputActive.value = false
         recomputeMode()
     }
 
@@ -300,6 +592,23 @@ class IslandStateManager private constructor() {
     val demoCurrentStep = MutableStateFlow("")
 
     fun startAutomatedDemo() {
+        ipcContext?.let { ctx ->
+            com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_START_DEMO)
+            isDemoRunning.value = true
+            remoteDemoPollJob?.cancel()
+            remoteDemoPollJob = scope.launch {
+                while (isActive) {
+                    val res = com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_GET_STATE)
+                    val running = res?.getBoolean(com.dynamicisland.app.bridge.IslandBridgeProvider.KEY_DEMO_RUNNING, false) ?: false
+                    val step = res?.getString(com.dynamicisland.app.bridge.IslandBridgeProvider.KEY_DEMO_STEP) ?: ""
+                    isDemoRunning.value = running
+                    demoCurrentStep.value = step
+                    if (!running) break
+                    delay(400)
+                }
+            }
+            return
+        }
         demoJob?.cancel()
         demoJob = scope.launch {
             isDemoRunning.value = true
@@ -570,6 +879,13 @@ class IslandStateManager private constructor() {
     }
 
     fun stopAutomatedDemo() {
+        ipcContext?.let { ctx ->
+            remoteDemoPollJob?.cancel()
+            com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_STOP_DEMO)
+            isDemoRunning.value = false
+            demoCurrentStep.value = ""
+            return
+        }
         demoJob?.cancel()
         demoJob = null
         isDemoRunning.value = false

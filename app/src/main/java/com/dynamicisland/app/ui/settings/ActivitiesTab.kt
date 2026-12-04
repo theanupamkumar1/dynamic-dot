@@ -1,0 +1,522 @@
+package com.dynamicisland.app.ui.settings
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dynamicisland.app.manager.SettingsRepository
+import com.dynamicisland.app.model.CutoutConfig
+import com.dynamicisland.app.util.NativeHeadsUpHelper
+import kotlinx.coroutines.launch
+
+private data class SourceBadge(val label: String, val color: Color)
+
+private val SOURCE_BADGES = listOf(
+    SourceBadge("WA", Color(0xFF25D366)),
+    SourceBadge("SP", Color(0xFF1DB954)),
+    SourceBadge("GM", Color(0xFFEA4335)),
+    SourceBadge("UB", Color(0xFFA1A1AA)),
+    SourceBadge("TM", Color(0xFFF59E0B))
+)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ActivitiesTabContent(
+    context: Context,
+    config: CutoutConfig,
+    isNothing: Boolean,
+    hasSecureHeadsUpPermission: Boolean,
+    nativeHeadsUpEnabled: Boolean,
+    settingsRepo: SettingsRepository,
+    onNativeHeadsUpChanged: (Boolean) -> Unit,
+    onOpenAppsSheet: () -> Unit
+) {
+    // 1. Exclusive Features (Carousel Demo + Toggles)
+    FlagshipSectionLabel(text = "Exclusive Features", isNothing = isNothing)
+    Spacer(modifier = Modifier.height(10.dp))
+
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    val scope = rememberCoroutineScope()
+
+    FlagshipCard(isNothing = isNothing) {
+        // Feature selector pills above sample animation carousel
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(FlagshipColors.segmentedBg(isNothing))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("Dual Split", "Triple Stack").forEachIndexed { index, label ->
+                val selected = pagerState.currentPage == index
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(11.dp))
+                        .then(
+                            if (selected) Modifier.background(FlagshipColors.primaryBrush(isNothing))
+                            else Modifier
+                        )
+                        .clickable { scope.launch { pagerState.animateScrollToPage(index) } }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) Color.White else Color(0xFFA1A1AA),
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        fontFamily = if (selected && isNothing) FontFamily.Monospace else FontFamily.Default
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Animated sample carousel showing each Exclusive Feature in action
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (isNothing) Color(0xFF0A0A0A) else Color.Black.copy(alpha = 0.38f))
+                .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+        ) { page ->
+            when (page) {
+                0 -> DualSplitSampleAnimation(isNothing = isNothing)
+                else -> TripleStackSampleAnimation(isNothing = isNothing)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Carousel dot indicators
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            repeat(2) { idx ->
+                val active = pagerState.currentPage == idx
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 3.dp)
+                        .width(if (active) 16.dp else 6.dp)
+                        .height(5.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (active) FlagshipColors.accentPrimary(isNothing)
+                            else Color.White.copy(alpha = 0.2f)
+                        )
+                )
+            }
+        }
+
+        FlagshipDivider()
+
+        FlagshipToggleRow(
+            title = "Dual-Island Split",
+            subtitle = "Detach secondary bubble for 2 live activities",
+            checked = config.enableAutoSplit,
+            isNothing = isNothing,
+            onCheckedChange = { settingsRepo.updateConfig(config.copy(enableAutoSplit = it)) }
+        )
+        FlagshipDivider()
+        FlagshipToggleRow(
+            title = "Triple-Stack Multitasking",
+            subtitle = "Swipe pill left/right to cycle 3+ active tasks",
+            checked = config.enableTrippleStack,
+            isNothing = isNothing,
+            onCheckedChange = { settingsRepo.updateConfig(config.copy(enableTrippleStack = it)) }
+        )
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // 2. Preferences Section (Native Pop-ups & Landscape Position)
+    FlagshipSectionLabel(text = "Preferences", isNothing = isNothing)
+    Spacer(modifier = Modifier.height(10.dp))
+
+    FlagshipCard(isNothing = isNothing) {
+        FlagshipToggleRow(
+            title = "Hide Native Android Pop-Ups",
+            subtitle = NativeHeadsUpHelper.resolveSummary(
+                hideNativePopups = config.blockNativeHeadsUp,
+                hasSecurePermission = hasSecureHeadsUpPermission,
+                nativeHeadsUpCurrentlyEnabled = nativeHeadsUpEnabled
+            ),
+            checked = config.blockNativeHeadsUp,
+            isNothing = isNothing,
+            onCheckedChange = { checked ->
+                settingsRepo.updateConfig(config.copy(blockNativeHeadsUp = checked))
+                if (hasSecureHeadsUpPermission) {
+                    NativeHeadsUpHelper.applyNativeHeadsUpChoice(context, checked)
+                }
+                onNativeHeadsUpChanged(NativeHeadsUpHelper.isNativeHeadsUpEnabled(context))
+            }
+        )
+        if (config.blockNativeHeadsUp && !hasSecureHeadsUpPermission) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(
+                            ClipData.newPlainText("ADB Command", NativeHeadsUpHelper.ADB_GRANT_COMMAND)
+                        )
+                        Toast.makeText(
+                            context,
+                            "ADB command copied! Run once via ADB.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    },
+                    modifier = Modifier.weight(1f),
+                    border = BorderStroke(1.dp, FlagshipColors.accentPrimary(isNothing).copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Copy ADB Grant", fontSize = 11.sp, color = FlagshipColors.accentText(isNothing))
+                }
+                OutlinedButton(
+                    onClick = { NativeHeadsUpHelper.openSystemNotificationSettings(context) },
+                    modifier = Modifier.weight(1f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("App Pop-Up Settings", fontSize = 11.sp, color = Color.White)
+                }
+            }
+        }
+
+        FlagshipDivider()
+
+        Text(
+            text = "Landscape Island Position",
+            color = Color.White,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = "Place island at top center or lock onto camera cutout in landscape",
+            color = Color(0xFFA1A1AA),
+            fontSize = 11.5.sp
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        FlagshipSegmentedControl(
+            options = listOf("Top Center", "At Camera"),
+            selectedIndex = if (config.landscapePosition == "camera") 1 else 0,
+            isNothing = isNothing,
+            onSelect = { idx ->
+                val mode = if (idx == 1) "camera" else "top"
+                settingsRepo.updateConfig(config.copy(landscapePosition = mode))
+            }
+        )
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // 3. Interactive Messages & Media
+    FlagshipSectionLabel(text = "Interactive Messages & Media", isNothing = isNothing)
+    Spacer(modifier = Modifier.height(10.dp))
+
+    FlagshipCard(isNothing = isNothing) {
+        FlagshipToggleRow(
+            title = "Inline Quick Reply",
+            subtitle = "Reply to chats directly inside expanded card",
+            checked = config.enableInlineReply,
+            isNothing = isNothing,
+            onCheckedChange = { settingsRepo.updateConfig(config.copy(enableInlineReply = it)) }
+        )
+        FlagshipDivider()
+        FlagshipToggleRow(
+            title = "Inline Media Previews",
+            subtitle = "Show photo attachments in expanded card",
+            checked = config.showNotificationImages,
+            isNothing = isNothing,
+            onCheckedChange = { settingsRepo.updateConfig(config.copy(showNotificationImages = it)) }
+        )
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // 4. Compact Notification Sources Bar
+    FlagshipSectionLabel(text = "Notification Sources", isNothing = isNothing)
+    Spacer(modifier = Modifier.height(10.dp))
+
+    FlagshipCard(isNothing = isNothing) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpenAppsSheet() },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SOURCE_BADGES.forEach { b ->
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isNothing) Color(0xFF202020) else b.color.copy(alpha = 0.16f))
+                            .border(
+                                1.dp,
+                                if (isNothing) Color(0xFF303030) else b.color.copy(alpha = 0.35f),
+                                RoundedCornerShape(10.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = b.label,
+                            color = if (isNothing) Color.White else b.color,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .height(28.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isNothing) Color(0xFF202020) else Color.White.copy(alpha = 0.07f))
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (config.allowedPackages.isEmpty()) "All" else "${config.allowedPackages.size}",
+                        color = Color(0xFFD4D4D8),
+                        fontSize = if (isNothing) 9.5.sp else 11.sp,
+                        fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Manage",
+                    color = Color(0xFFA1A1AA),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.width(2.dp))
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = "Manage Notification Sources",
+                    tint = Color(0xFFA1A1AA),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DualSplitSampleAnimation(isNothing: Boolean) {
+    val transition = rememberInfiniteTransition(label = "split_sample")
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "split_gap"
+    )
+    val bubbleOffsetDp = (18f + progress * 14f).dp
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp, horizontal = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            // Main pill stays centered
+            Row(
+                modifier = Modifier
+                    .height(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black)
+                    .border(
+                        1.dp,
+                        if (isNothing) Color(0xFF2C2C2C) else Color.White.copy(alpha = 0.16f),
+                        CircleShape
+                    )
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (isNothing) FlagshipColors.NothingRed else Color(0xFF22C55E))
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Music • 02:14",
+                    color = Color(0xFFE4E4E7),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            // Detached bubble slides cleanly outward while Main stays centered
+            Box(
+                modifier = Modifier
+                    .offset(x = 68.dp + bubbleOffsetDp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black)
+                    .border(
+                        1.dp,
+                        if (isNothing) FlagshipColors.NothingRed.copy(alpha = 0.6f)
+                        else Color(0xFF60A5FA).copy(alpha = 0.55f),
+                        CircleShape
+                    )
+                    .alpha(0.35f + progress * 0.65f),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.HourglassEmpty,
+                    contentDescription = null,
+                    tint = Color(0xFFFF9F0A),
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Detaches 2nd activity bubble beside your camera pill",
+            color = Color(0xFF8E8E93),
+            fontSize = 10.5.sp
+        )
+    }
+}
+
+@Composable
+private fun TripleStackSampleAnimation(isNothing: Boolean) {
+    val transition = rememberInfiniteTransition(label = "triple_sample")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "stack_phase"
+    )
+    val activeIdx = phase.toInt().coerceIn(0, 2)
+    val labels = listOf("Music • Playing", "Timer • 03:24", "Maps • 150 m")
+    val colors = listOf(Color(0xFF22C55E), Color(0xFFFF9F0A), Color(0xFF3B82F6))
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp, horizontal = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .height(34.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(156.dp)
+                    .height(32.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black)
+                    .border(
+                        1.dp,
+                        if (isNothing) Color(0xFF2C2C2C) else Color.White.copy(alpha = 0.16f),
+                        CircleShape
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (isNothing) FlagshipColors.NothingRed else colors[activeIdx])
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = labels[activeIdx],
+                        color = Color(0xFFE4E4E7),
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(3) { dotIdx ->
+                        Box(
+                            modifier = Modifier
+                                .size(if (dotIdx == activeIdx) 4.dp else 3.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (dotIdx == activeIdx) Color.White else Color.White.copy(alpha = 0.25f)
+                                )
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Swipe left or right to flip through 3+ live tasks",
+            color = Color(0xFF8E8E93),
+            fontSize = 10.5.sp
+        )
+    }
+}

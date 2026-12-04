@@ -1,11 +1,18 @@
 package com.dynamicisland.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import com.dynamicisland.app.manager.IslandStateManager
 import com.dynamicisland.app.manager.SettingsRepository
 import com.dynamicisland.app.service.IslandOverlayService
@@ -15,10 +22,25 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var settingsRepo: SettingsRepository
     private val stateManager = IslandStateManager.instance
+    private var requestedRuntimePermsThisSession = false
+
+    private val runtimePermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            if (results.values.any { it } && settingsRepo.isServiceActiveFlow.value && Settings.canDrawOverlays(this)) {
+                // Restart/notify overlay service so newly granted Telephony / Bluetooth monitors attach immediately
+                startOverlayService()
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
+        stateManager.attachIpcContext(applicationContext)
         settingsRepo = SettingsRepository.getInstance(this)
+        requestMissingHardwareAndCallPermissionsOnce()
 
         if (settingsRepo.isServiceActiveFlow.value && Settings.canDrawOverlays(this)) {
             startOverlayService()
@@ -28,14 +50,38 @@ class MainActivity : ComponentActivity() {
             SettingsScreen(
                 settingsRepo = settingsRepo,
                 stateManager = stateManager,
-                onStartService = { startOverlayService() },
+                onStartService = {
+                    requestMissingHardwareAndCallPermissionsOnce()
+                    startOverlayService()
+                },
                 onStopService = { stopOverlayService() }
             )
         }
     }
 
+    private fun requestMissingHardwareAndCallPermissionsOnce() {
+        if (requestedRuntimePermsThisSession) return
+        val needed = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+            add(Manifest.permission.READ_PHONE_STATE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                add(Manifest.permission.ANSWER_PHONE_CALLS)
+            }
+        }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+
+        if (needed.isNotEmpty()) {
+            requestedRuntimePermsThisSession = true
+            try {
+                runtimePermissionLauncher.launch(needed.toTypedArray())
+            } catch (_: Exception) {}
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        settingsRepo.syncFromBridge()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 val component = android.content.ComponentName(this, com.dynamicisland.app.service.IslandNotificationListener::class.java)

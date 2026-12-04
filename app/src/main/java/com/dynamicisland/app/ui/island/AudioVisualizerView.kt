@@ -84,13 +84,16 @@ fun AudioVisualizerView(
     ) {
         val totalWidth = size.width
         val totalHeight = size.height
-        val barWidth = totalWidth / (barCount * 1.8f)
-        val spacing = (totalWidth - (barWidth * barCount)) / (barCount - 1).coerceAtLeast(1)
+        if (totalWidth <= 2f || totalHeight <= 2f || barCount <= 0) return@Canvas
+        val barWidth = (totalWidth / (barCount * 1.8f)).coerceAtLeast(1.5f)
+        val spacing = if (barCount > 1) {
+            ((totalWidth - (barWidth * barCount)) / (barCount - 1)).coerceAtLeast(0.5f)
+        } else 0f
 
         if (theme == IslandTheme.NOTHING) {
-            // Nothing OS Glyph Equalizer: Matrix segments with Nothing Red peak dot
+            // Nothing OS Glyph Equalizer: Bounded matrix dot bars respecting barColor
             val dotSize = barWidth
-            val maxDots = (totalHeight / (dotSize * 1.5f)).toInt().coerceAtLeast(3)
+            val maxDots = (totalHeight / (dotSize * 1.5f)).toInt().coerceIn(3, 12)
 
             for (i in 0 until barCount) {
                 val hFactor = heights[i % heights.size]
@@ -98,11 +101,11 @@ fun AudioVisualizerView(
                 val left = i * (barWidth + spacing)
 
                 for (d in 0 until activeDots) {
-                    val isPeak = d == activeDots - 1 && isPlaying
-                    val dotColor = if (isPeak) nothingRed else Color.White
+                    val isPeak = d == activeDots - 1 && isPlaying && barColor == nothingRed
+                    val dotColor = if (isPeak) nothingRed else barColor
                     val dotTop = totalHeight - ((d + 1) * dotSize * 1.4f)
                     drawCircle(
-                        color = dotColor.copy(alpha = if (isPlaying) 1f else 0.45f),
+                        color = dotColor.copy(alpha = if (isPlaying) 1f else 0.50f),
                         radius = dotSize / 2.2f,
                         center = Offset(left + dotSize / 2f, dotTop + dotSize / 2f)
                     )

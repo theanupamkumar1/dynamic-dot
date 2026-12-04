@@ -11,9 +11,14 @@ import android.content.IntentFilter
 import android.util.Log
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.Point
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.provider.Settings
 import android.view.Display
 import android.view.Gravity
 import android.view.Surface
@@ -58,6 +63,7 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
     private var windowLayoutParams: WindowManager.LayoutParams? = null
 
     private var hardwareReceiver: HardwareEventReceiver? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
     private val testReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent?) {
             val type = intent?.getStringExtra("type") ?: return
@@ -171,6 +177,13 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
 
     override fun onDestroy() {
         super.onDestroy()
+        displayListener?.let {
+            try {
+                val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+                dm?.unregisterDisplayListener(it)
+            } catch (_: Exception) {}
+            displayListener = null
+        }
         serviceScope.cancel()
         unregisterHardwareListeners()
         try {
@@ -268,11 +281,40 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
         }
     }
 
+    private fun isAccessibilityConfiguredInSettings(): Boolean {
+        return try {
+            Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+                ?.contains(packageName) == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun setupOverlayWindow() {
         if (IslandAccessibilityService.isRunning || isAccessibilityEnabled()) {
             removeOverlay()
             return
         }
+        if (isAccessibilityConfiguredInSettings()) {
+            // Accessibility is enabled in Settings and may still be binding after cold start/restart.
+            // Wait briefly so we never flash or stick a TYPE_APPLICATION_OVERLAY underneath the status bar.
+            serviceScope.launch {
+                delay(1500)
+                if (!IslandAccessibilityService.isRunning && !isAccessibilityEnabled() && composeView == null) {
+                    attachFallbackOverlayWindow()
+                }
+            }
+            return
+        }
+        attachFallbackOverlayWindow()
+    }
+
+    private fun attachFallbackOverlayWindow() {
+        if (IslandAccessibilityService.isRunning || isAccessibilityEnabled() || composeView != null) {
+            return
+        }
+        val allowOnLock = settingsRepo.configFlow.value.showOnLockscreen
+        val lockFlag = if (allowOnLock) WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED else 0
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -283,14 +325,17 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
                 WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                    lockFlag,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = 0
             y = 0
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
         windowLayoutParams = params
@@ -317,32 +362,71 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
         serviceScope.launch {
             kotlinx.coroutines.flow.combine(
                 stateManager.islandMode,
-                settingsRepo.configFlow
-            ) { mode, config -> Pair(mode, config) }
-                .collectLatest { (mode, config) ->
-                    if (IslandAccessibilityService.isRunning || isAccessibilityEnabled()) {
-                        removeOverlay()
-                        return@collectLatest
-                    }
-                    composeView?.visibility = View.VISIBLE
-                    applyWindowLayout(mode, config)
+                settingsRepo.configFlow,
+                stateManager.isKeyboardInputActive,
+                IslandAccessibilityService.isRunningFlow
+            ) { mode, config, keyboardActive, accRunning ->
+                QuadState(mode, config, keyboardActive, accRunning)
+            }.collectLatest { (mode, config, keyboardActive, accRunning) ->
+                if (accRunning || IslandAccessibilityService.isRunning || isAccessibilityEnabled()) {
+                    removeOverlay()
+                    return@collectLatest
                 }
+                if (composeView == null && Settings.canDrawOverlays(this@IslandOverlayService)) {
+                    attachFallbackOverlayWindow()
+                }
+                composeView?.visibility = View.VISIBLE
+                applyWindowLayout(mode, config, keyboardActive)
+            }
         }
     }
 
-    private fun applyWindowLayout(mode: IslandMode, config: CutoutConfig) {
+    private data class QuadState(
+        val mode: IslandMode,
+        val config: CutoutConfig,
+        val keyboardActive: Boolean,
+        val accRunning: Boolean
+    )
+
+    private fun getAccurateScreenSize(display: Display?): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val b = windowManager.maximumWindowMetrics.bounds
+                if (b.width() > 0 && b.height() > 0) {
+                    return Pair(b.width(), b.height())
+                }
+            } catch (_: Exception) {}
+        }
+        if (display != null) {
+            try {
+                val p = Point()
+                @Suppress("DEPRECATION")
+                display.getRealSize(p)
+                if (p.x > 0 && p.y > 0) {
+                    return Pair(p.x, p.y)
+                }
+            } catch (_: Exception) {}
+        }
+        val m = resources.displayMetrics
+        return Pair(m.widthPixels, m.heightPixels)
+    }
+
+    private fun applyWindowLayout(
+        mode: IslandMode,
+        config: CutoutConfig,
+        isKeyboardActive: Boolean = stateManager.isKeyboardInputActive.value
+    ) {
         val params = windowLayoutParams ?: return
         val view = composeView ?: return
         val density = resources.displayMetrics.density
-        val screenMetrics = resources.displayMetrics
-        val screenW = screenMetrics.widthPixels
-        val screenH = screenMetrics.heightPixels
-
-        stateManager.alwaysShowAmbient = config.alwaysShowAmbientPill
-
         val display = getSafeDisplay()
+        val (screenW, screenH) = getAccurateScreenSize(display)
+
+        stateManager.alwaysShowAmbient = false
+
         val rotation = display?.rotation ?: Surface.ROTATION_0
         val isExpanded = mode == IslandMode.EXPANDED
+        val lockFlag = if (config.showOnLockscreen) WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED else 0
 
         if (mode == IslandMode.HIDDEN) {
             params.width = 1
@@ -352,7 +436,8 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
             params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                    lockFlag
         } else {
             val bounds = OrientationHelper.calculateWindowBounds(
                 rotation = rotation,
@@ -367,15 +452,18 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
             params.height = bounds.height
             params.x = bounds.x
             params.y = bounds.y
+            val focusFlag = if (isExpanded && isKeyboardActive) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             params.flags = if (isExpanded) {
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                focusFlag or
                         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                         WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                        WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                        WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                        lockFlag
             } else {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                        lockFlag
             }
         }
 
@@ -454,11 +542,31 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
             }
         }
         val filter = HardwareEventReceiver.createIntentFilter()
-        safeRegisterReceiver(hardwareReceiver, filter, exported = false)
+        safeRegisterReceiver(hardwareReceiver, filter, exported = true)
+        hardwareReceiver?.registerExtraMonitors(this)
+
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        if (dm != null) {
+            displayListener = object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(displayId: Int) {}
+                override fun onDisplayRemoved(displayId: Int) {}
+                override fun onDisplayChanged(displayId: Int) {
+                    if (displayId == Display.DEFAULT_DISPLAY && !IslandAccessibilityService.isRunning) {
+                        applyWindowLayout(
+                            stateManager.islandMode.value,
+                            settingsRepo.configFlow.value,
+                            stateManager.isKeyboardInputActive.value
+                        )
+                    }
+                }
+            }
+            dm.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
+        }
     }
 
     private fun unregisterHardwareListeners() {
         hardwareReceiver?.let {
+            it.unregisterExtraMonitors(this)
             try {
                 unregisterReceiver(it)
             } catch (_: Exception) {}

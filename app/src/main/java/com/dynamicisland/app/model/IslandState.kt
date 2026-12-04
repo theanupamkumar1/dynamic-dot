@@ -35,9 +35,9 @@ enum class TaskPriority(val value: Int) {
     ONGOING_CALL(80),     // Active telephone or VoIP call
     NAVIGATION(70),       // Turn-by-turn navigation prompt
     TIMER(60),            // Countdown timer or stopwatch
+    NOTIFICATION(55),     // Incoming app message or real-time alert (preempts background media briefly)
     MEDIA(50),            // Spotify, Apple Music, YouTube Music
-    PROGRESS(40),         // File download, QuickShare, ride ETA
-    NOTIFICATION(30)      // Normal app message or alert
+    PROGRESS(40)          // File download, QuickShare, ride ETA
 }
 
 /**
@@ -94,6 +94,15 @@ data class FlashlightAlert(
     val isEnabled: Boolean
 ) : IslandTask
 
+data class WifiAlert(
+    override val id: String = "wifi_alert",
+    override val priority: TaskPriority = TaskPriority.TRANSIENT_ALERT,
+    override val timestamp: Long = System.currentTimeMillis(),
+    override val autoDismissSeconds: Long? = 3L,
+    val isConnected: Boolean,
+    val label: String = if (isConnected) "Wi-Fi Connected" else "Wi-Fi Off"
+) : IslandTask
+
 /**
  * Now Playing Media Playback
  */
@@ -103,8 +112,8 @@ data class MediaTask(
     override val timestamp: Long = System.currentTimeMillis(),
     override val autoDismissSeconds: Long? = null,
     val packageName: String = "",
-    val title: String = "No Title",
-    val artist: String = "Unknown Artist",
+    val title: String = "",
+    val artist: String = "",
     val isPlaying: Boolean = false,
     val playbackPositionMs: Long = 0L,
     val trackDurationMs: Long = 0L,
@@ -120,6 +129,7 @@ data class CallTask(
     override val id: String = "call_task",
     val callerName: String = "Caller",
     val callerNumber: String = "",
+    val callerPhoto: Bitmap? = null,
     val isIncoming: Boolean = false,
     val isVoip: Boolean = false,
     val appName: String = "Phone",
@@ -146,11 +156,12 @@ data class NavigationTask(
     override val priority: TaskPriority = TaskPriority.NAVIGATION,
     override val timestamp: Long = System.currentTimeMillis(),
     override val autoDismissSeconds: Long? = null,
-    val direction: NavDirection = NavDirection.TURN_RIGHT,
-    val distanceText: String = "200 m",
-    val instruction: String = "Turn right onto Grand Avenue",
-    val etaText: String = "12 min",
-    val appName: String = "Google Maps"
+    val direction: NavDirection = NavDirection.STRAIGHT,
+    val distanceText: String = "",
+    val instruction: String = "",
+    val etaText: String = "",
+    val progressPercent: Int? = null,
+    val appName: String = "Maps"
 ) : IslandTask
 
 /**
@@ -162,9 +173,10 @@ data class TimerTask(
     override val timestamp: Long = System.currentTimeMillis(),
     override val autoDismissSeconds: Long? = null,
     val label: String = "Timer",
-    val remainingSeconds: Long = 180L,
-    val totalSeconds: Long = 300L,
-    val isRunning: Boolean = true
+    val remainingSeconds: Long = 0L,
+    val totalSeconds: Long = 0L,
+    val isRunning: Boolean = true,
+    val isStopwatch: Boolean = false
 ) : IslandTask
 
 /**
@@ -175,9 +187,9 @@ data class ProgressTask(
     override val priority: TaskPriority = TaskPriority.PROGRESS,
     override val timestamp: Long = System.currentTimeMillis(),
     override val autoDismissSeconds: Long? = 5L,
-    val title: String = "Sharing via QuickShare",
-    val progressPercent: Int = 45,
-    val speedText: String = "24 MB/s"
+    val title: String = "",
+    val progressPercent: Int = 0,
+    val speedText: String = ""
 ) : IslandTask
 
 /**
@@ -201,6 +213,7 @@ data class NotificationTask(
     val packageName: String,
     val appName: String,
     val accentColor: Long? = null,
+    val appIcon: Bitmap? = null,
     val largeIcon: Bitmap? = null,
     val bigPicture: Bitmap? = null,
     val contentIntent: android.app.PendingIntent? = null,
@@ -247,22 +260,23 @@ data class VoiceRecordingTask(
     override val priority: TaskPriority = TaskPriority.TIMER,
     override val timestamp: Long = System.currentTimeMillis(),
     override val autoDismissSeconds: Long? = null,
-    val durationSeconds: Long = 12L,
+    val durationSeconds: Long = 0L,
     val isRecording: Boolean = true
 ) : IslandTask
 
 /**
- * Nothing Earbuds (Nothing Ear (2)) Connected
+ * Earbuds / Wireless Audio Device Connected
  */
 data class EarbudsTask(
     override val id: String = "earbuds_task",
     override val priority: TaskPriority = TaskPriority.TRANSIENT_ALERT,
     override val timestamp: Long = System.currentTimeMillis(),
     override val autoDismissSeconds: Long? = 5L,
-    val deviceName: String = "Nothing Ear (2)",
-    val leftBattery: Int = 90,
-    val rightBattery: Int = 80,
-    val caseBattery: Int = 60,
+    val deviceName: String = "Earbuds",
+    val leftBattery: Int? = null,
+    val rightBattery: Int? = null,
+    val caseBattery: Int? = null,
+    val overallBattery: Int? = null,
     val isConnected: Boolean = true
 ) : IslandTask
 
@@ -274,7 +288,7 @@ data class HotspotTask(
     override val priority: TaskPriority = TaskPriority.PROGRESS,
     override val timestamp: Long = System.currentTimeMillis(),
     override val autoDismissSeconds: Long? = null,
-    val connectedDevices: Int = 1,
+    val connectedDevices: Int? = null,
     val isEnabled: Boolean = true
 ) : IslandTask
 

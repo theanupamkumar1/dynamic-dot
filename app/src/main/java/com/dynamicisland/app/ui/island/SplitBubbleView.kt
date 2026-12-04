@@ -1,5 +1,6 @@
 package com.dynamicisland.app.ui.island
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,6 +24,7 @@ import com.dynamicisland.app.model.*
 fun SplitBubbleView(
     task: IslandTask?,
     sizeDp: Float,
+    dynamicWaveColor: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -47,9 +50,14 @@ fun SplitBubbleView(
                 )
             }
             is MediaTask -> {
+                val waveColor = if (dynamicWaveColor && task.accentColor != null) {
+                    Color(task.accentColor)
+                } else {
+                    Color(0xFF22C55E)
+                }
                 AudioVisualizerView(
                     isPlaying = task.isPlaying,
-                    barColor = Color(0xFF30D158),
+                    barColor = waveColor,
                     width = 14.dp,
                     height = 12.dp
                 )
@@ -86,10 +94,42 @@ fun SplitBubbleView(
             }
             is BluetoothAlert -> {
                 Icon(
-                    imageVector = Icons.Default.Headphones,
+                    imageVector = Icons.Default.Bluetooth,
                     contentDescription = "Bluetooth",
                     tint = Color(0xFF0A84FF),
                     modifier = Modifier.size(16.dp)
+                )
+            }
+            is EarbudsTask -> {
+                Icon(
+                    imageVector = Icons.Default.Headphones,
+                    contentDescription = "Earbuds",
+                    tint = Color(0xFF30D158),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            is FlashlightAlert -> {
+                Icon(
+                    imageVector = if (task.isEnabled) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
+                    contentDescription = "Flashlight",
+                    tint = Color(0xFFFFD60A),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            is HotspotTask -> {
+                Icon(
+                    imageVector = Icons.Default.WifiTethering,
+                    contentDescription = "Hotspot",
+                    tint = Color(0xFF30D158),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            is WifiAlert -> {
+                Icon(
+                    imageVector = if (task.isConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
+                    contentDescription = "Wi-Fi",
+                    tint = if (task.isConnected) Color(0xFF22C55E) else Color(0xFF71717A),
+                    modifier = Modifier.size(15.dp)
                 )
             }
             is ProgressTask -> {
@@ -113,6 +153,24 @@ fun SplitBubbleView(
                             .size(5.dp)
                             .clip(CircleShape)
                             .background(Color.White)
+                    )
+                }
+            }
+            is NotificationTask -> {
+                if (task.appIcon != null) {
+                    Image(
+                        bitmap = task.appIcon.asImageBitmap(),
+                        contentDescription = task.appName,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Notifications,
+                        contentDescription = task.appName,
+                        tint = task.accentColor?.let { Color(it) } ?: Color.White,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }

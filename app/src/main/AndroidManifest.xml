@@ -10,12 +10,19 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS" />
 
-    <!-- Bluetooth & Hardware Events -->
+    <!-- Bluetooth, Phone & Hardware Events -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
 
     <application
@@ -30,12 +37,19 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:process=":ui"
             android:theme="@style/Theme.DynamicIsland">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Cross-process IPC Bridge so closing/killing the Settings UI never drops the Island overlay -->
+        <provider
+            android:name=".bridge.IslandBridgeProvider"
+            android:authorities="${applicationId}.bridge"
+            android:exported="false" />
 
         <!-- Dynamic Island Overlay Window Service -->
         <service
@@ -54,6 +68,7 @@
             android:name=".service.IslandNotificationListener"
             android:enabled="true"
             android:exported="true"
+            android:stopWithTask="false"
             android:label="Dynamic Island Notification Listener"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>

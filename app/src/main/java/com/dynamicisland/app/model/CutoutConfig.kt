@@ -44,39 +44,34 @@ data class CutoutConfig(
     val enableAutoSplit: Boolean = true,
     val enableTrippleStack: Boolean = true,
     val enableSwipeDismiss: Boolean = true,
-    val enableLiquidGlow: Boolean = true,
-    val alwaysShowAmbientPill: Boolean = true, // Always keep camera notch covered like built-in hardware
     val showCalibrationPreview: Boolean = false, // Live calibration test pill
     val expandedWidth: Float = 364f,
     val expandedHeight: Float = 175f,
     val theme: IslandTheme = IslandTheme.REGULAR,
     val activePresetName: String? = null,
-    val hideInForeground: Boolean = true,       // dynamicSpot Feature: Auto-hide island when the active app is open on screen
-    val enableGlowRing: Boolean = true,         // dynamicSpot Feature: Pulsing camera cutout glow ring for notifications & charging
-    val colorizeFromArtwork: Boolean = true,    // dynamicSpot Feature: Dynamic accent color extracted from album art or app icons
-    val ignoreDnd: Boolean = true,              // dynamicSpot Feature: Do not show notifications during Do Not Disturb
-    val ignoreOngoing: Boolean = true,          // dynamicSpot Feature: Ignore persistent/ongoing notifications (downloads, services)
-    val autoExpandNotifications: Boolean = false, // dynamicSpot Feature: Automatically expand notification card on receive
-    val touchOutsideCollapse: Boolean = true,   // dynamicSpot Feature: Tap outside expanded island to collapse
-    // --- Additional Reverse-Engineered dynamicSpot Features ---
-    val allowedPackages: Set<String> = emptySet(), // prefAppSelect: Filter notifications to only allowed apps (empty = all allowed)
-    val batteryShowCharging: Boolean = true,     // prefBatSelect: Show island on power connect
-    val batteryShowWattage: Boolean = true,      // prefBatSelect: Show fast charging wattage
-    val batteryShowLow: Boolean = true,          // prefBatSelect: Show low battery warning (<15%)
-    val batteryShowFull: Boolean = true,         // prefBatSelect: Show fully charged (100%)
-    val showOnLockscreen: Boolean = true,        // prefPopupLockscreen: Show island on keyguard/lockscreen
-    val hideSensitiveOnLockscreen: Boolean = true, // prefIgnoreSensitive: Mask sensitive message contents on lockscreen
-    val pillTimeoutSeconds: Int = 4,             // seekSpotTimeout: Compact pill auto-dismiss timeout (0 = never auto-hide)
-    val expandedTimeoutSeconds: Int = 4,         // seekPopupTimeoutNew: Expanded card auto-collapse timeout (0 = never collapse)
-    val singleTapAction: Int = 1,                // prefPopupInterSingle: 0 = Open App, 1 = Expand Island, 2 = None
-    val longPressAction: Int = 0,                // prefPopupInterLong: 0 = Open App, 1 = Expand Island, 2 = Dismiss
-    val enableInlineReply: Boolean = true,       // prefActionReply: Quick reply text box in expanded notification card
-    val maxNotificationLines: Int = 6,           // seekPopupLines: Maximum text lines for notification body
-    val showNotificationImages: Boolean = true,  // prefPopupImages: Show inline picture attachments in expanded card
-    val blockNativeHeadsUp: Boolean = false,     // prefBlockPopupNew: Suppress system floating heads-up notifications
-    val fastAnimations: Boolean = false,         // prefPopupFast: Fast low-latency spring animations
-    val glowChargingColor: Long = 0xFF10B981L,   // prefGlowBatteryColor: Emerald green for charging
-    val glowLowBatteryColor: Long = 0xFFEF4444L, // prefGlowBatteryColor: Crimson red for low battery
-    val glowFullBatteryColor: Long = 0xFF3B82F6L,// prefGlowBatteryColor: Electric blue for full battery
-    val glowNotificationColor: Long = 0xFF8B5CF6L // prefGlowAppColor: Purple accent for notifications
+    val hideInForeground: Boolean = true,       // Auto-hide island when the active app is open on screen
+    val dynamicWaveColor: Boolean = true,       // Dynamic music equalizer color from artwork (Green when off)
+    val ignoreDnd: Boolean = true,              // Respect Do Not Disturb
+    val ignoreOngoing: Boolean = true,          // Ignore persistent/ongoing background notifications
+    val autoExpandNotifications: Boolean = false, // Automatically expand notification card on receive
+    val autoExpandAllApps: Boolean = true,      // Auto-expand for all apps vs selected autoExpandPackages
+    val autoExpandPackages: Set<String> = emptySet(),
+    val allowedPackages: Set<String> = emptySet(), // Filter notifications to allowed apps (empty = all allowed)
+    val batteryShowCharging: Boolean = true,     // Show island on power connect
+    val batteryShowWattage: Boolean = true,      // Show fast charging wattage
+    val batteryShowLow: Boolean = true,          // Show low battery warning (<15%)
+    val batteryShowFull: Boolean = true,         // Show fully charged (100%)
+    val showOnLockscreen: Boolean = true,        // Show island on keyguard/lockscreen
+    val hideSensitiveOnLockscreen: Boolean = true, // Mask sensitive message contents on lockscreen
+    val pillTimeoutSeconds: Int = 4,             // Compact pill auto-dismiss timeout (0 = never auto-hide)
+    val expandedTimeoutSeconds: Int = 4,         // Expanded card auto-collapse timeout (0 = never collapse)
+    val singleTapAction: Int = 1,                // 0 = Open App, 1 = Expand Island, 2 = None
+    val longPressAction: Int = 0,                // 0 = Open App, 1 = Expand Island, 2 = Dismiss
+    val enableInlineReply: Boolean = true,       // Quick reply text box in expanded notification card
+    val maxNotificationLines: Int = 6,           // Maximum text lines for notification body
+    val showNotificationImages: Boolean = true,  // Show inline picture attachments in expanded card
+    val blockNativeHeadsUp: Boolean = false,     // Suppress system floating heads-up notifications
+    val animationStyle: String = "spring",       // "spring" (bouncy) | "expand" (clean geometric center expand)
+    val landscapePosition: String = "top",       // "top" (center-top) | "camera" (follow cutout hole)
+    val experienceMode: String = "balanced"      // balanced | minimal | expressive
 )

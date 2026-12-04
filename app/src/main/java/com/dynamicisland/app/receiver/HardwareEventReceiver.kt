@@ -1,18 +1,54 @@
 package com.dynamicisland.app.receiver
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.ActivityOptions
 import android.app.KeyguardManager
+import android.app.NotificationManager
+import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
+import android.net.ConnectivityManager
+import android.net.NetworkInfo
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.telephony.PhoneStateListener
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyManager
+import androidx.core.content.ContextCompat
 import com.dynamicisland.app.manager.IslandStateManager
 import com.dynamicisland.app.model.BluetoothAlert
+import com.dynamicisland.app.model.CallTask
 import com.dynamicisland.app.model.ChargingAlert
+import com.dynamicisland.app.model.DndAlert
+import com.dynamicisland.app.model.EarbudsTask
+import com.dynamicisland.app.model.FaceUnlockAlert
+import com.dynamicisland.app.model.FlashlightAlert
+import com.dynamicisland.app.model.FlightModeAlert
+import com.dynamicisland.app.model.HotspotTask
 import com.dynamicisland.app.model.RingerAlert
 import com.dynamicisland.app.model.RingerState
+import com.dynamicisland.app.model.VoiceRecordingTask
+import com.dynamicisland.app.model.WifiAlert
 
 class HardwareEventReceiver(
     private val stateManager: IslandStateManager,
@@ -21,6 +57,540 @@ class HardwareEventReceiver(
 
     private var lastBatteryLevel = -1
     private var lastChargingState = false
+    private var audioRecordingCallback: AudioManager.AudioRecordingCallback? = null
+    private var audioDeviceCallback: AudioDeviceCallback? = null
+    private var torchCallback: CameraManager.TorchCallback? = null
+    private var cameraAvailabilityCallback: CameraManager.AvailabilityCallback? = null
+    private var telephonyCallback: Any? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val knownAudioDeviceIds = mutableSetOf<Int>()
+    private val torchStateByCamera = mutableMapOf<String, Boolean>()
+    private val frontCameraIds = mutableSetOf<String>()
+    private val initialFrontCameraReported = mutableSetOf<String>()
+    @Volatile private var lastFrontCameraScanMs: Long = 0L
+    @Volatile private var activeTorchCameraId: String? = null
+    @Volatile private var lastCallState: Int = TelephonyManager.CALL_STATE_IDLE
+
+    fun registerExtraMonitors(context: Context) {
+        val appContext = context.applicationContext
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && am != null) {
+            try {
+                val cb = object : AudioManager.AudioRecordingCallback() {
+                    override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
+                        val hasCallActive = stateManager.hasActiveCall()
+                        val active = !configs.isNullOrEmpty() && !hasCallActive
+                        if (active) {
+                            if (activeMicRecording.compareAndSet(false, true)) {
+                                stateManager.postTask(
+                                    VoiceRecordingTask(
+                                        id = "mic_recording_task",
+                                        durationSeconds = 0L,
+                                        isRecording = true,
+                                        autoDismissSeconds = null
+                                    )
+                                )
+                            }
+                        } else if (activeMicRecording.compareAndSet(true, false)) {
+                            stateManager.removeTask("mic_recording_task")
+                        }
+                    }
+                }
+                audioRecordingCallback = cb
+                am.registerAudioRecordingCallback(cb, mainHandler)
+            } catch (_: Exception) {}
+        }
+
+        if (am != null) {
+            registerAudioDeviceMonitor(appContext, am)
+            registerCallAudioControls(appContext, am)
+        }
+        registerTorchMonitor(appContext)
+        registerFaceUnlockMonitor(appContext)
+        registerCallStateMonitor(appContext, am)
+        registerHotspotTurnOffControl(appContext)
+
+        // Sync initial hotspot state safely
+        checkInitialHotspotState(appContext)
+    }
+
+    fun unregisterExtraMonitors(context: Context) {
+        val appContext = context.applicationContext
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            audioRecordingCallback?.let { cb ->
+                try {
+                    am?.unregisterAudioRecordingCallback(cb)
+                } catch (_: Exception) {}
+                audioRecordingCallback = null
+            }
+        }
+        audioDeviceCallback?.let { cb ->
+            try {
+                am?.unregisterAudioDeviceCallback(cb)
+            } catch (_: Exception) {}
+            audioDeviceCallback = null
+        }
+        torchCallback?.let { cb ->
+            try {
+                val cm = appContext.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+                cm?.unregisterTorchCallback(cb)
+            } catch (_: Exception) {}
+            torchCallback = null
+        }
+        cameraAvailabilityCallback?.let { cb ->
+            try {
+                val cm = appContext.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+                cm?.unregisterAvailabilityCallback(cb)
+            } catch (_: Exception) {}
+            cameraAvailabilityCallback = null
+        }
+        unregisterCallStateMonitor(appContext)
+    }
+
+    private fun registerAudioDeviceMonitor(context: Context, am: AudioManager) {
+        try {
+            val initialOutputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            knownAudioDeviceIds.clear()
+            val initialEarphones = initialOutputs.filter { isEarphoneAudioDevice(it) }
+            initialEarphones.forEach { knownAudioDeviceIds.add(it.id) }
+            stateManager.setEarphoneConnected(initialEarphones.isNotEmpty())
+            syncCallAudioState(am)
+
+            val cb = object : AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+                    val currentEarphones = try {
+                        am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { isEarphoneAudioDevice(it) }
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    stateManager.setEarphoneConnected(currentEarphones.isNotEmpty())
+                    syncCallAudioState(am)
+
+                    val newlyAdded = addedDevices.filter {
+                        isEarphoneAudioDevice(it) && knownAudioDeviceIds.add(it.id)
+                    }
+                    if (newlyAdded.isNotEmpty()) {
+                        val preferred = newlyAdded.firstOrNull { isBluetoothAudioType(it.type) }
+                            ?: newlyAdded.first()
+                        val rawName = preferred.productName?.toString()?.trim()
+                        val deviceName = if (!rawName.isNullOrBlank() && !rawName.equals(Build.MODEL, ignoreCase = true)) {
+                            rawName
+                        } else if (isBluetoothAudioType(preferred.type)) {
+                            "Earbuds"
+                        } else {
+                            "Wired Earphones"
+                        }
+                        val battery = if (isBluetoothAudioType(preferred.type)) {
+                            findConnectedBluetoothBattery(context, deviceName)
+                        } else {
+                            null
+                        }
+                        if (shouldEmit("audio_ear_$deviceName", 1800L)) {
+                            stateManager.postTask(
+                                EarbudsTask(
+                                    deviceName = deviceName,
+                                    overallBattery = battery,
+                                    isConnected = true
+                                )
+                            )
+                        }
+                    }
+                }
+
+                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+                    var hadEarphoneRemoved = false
+                    removedDevices.forEach { dev ->
+                        if (knownAudioDeviceIds.remove(dev.id) && isEarphoneAudioDevice(dev)) {
+                            hadEarphoneRemoved = true
+                        }
+                    }
+                    val remaining = try {
+                        am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { isEarphoneAudioDevice(it) }
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    stateManager.setEarphoneConnected(remaining.isNotEmpty())
+                    syncCallAudioState(am)
+
+                    if (hadEarphoneRemoved && remaining.isEmpty()) {
+                        stateManager.removeTask("earbuds_task")
+                    }
+                }
+            }
+            audioDeviceCallback = cb
+            am.registerAudioDeviceCallback(cb, mainHandler)
+        } catch (_: Exception) {}
+    }
+
+    private fun isBluetoothAudioType(type: Int): Boolean {
+        if (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+            return true
+        }
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
+    }
+
+    private fun isEarphoneAudioDevice(info: AudioDeviceInfo): Boolean {
+        if (isBluetoothAudioType(info.type)) return true
+        return info.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+            info.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && info.type == AudioDeviceInfo.TYPE_USB_HEADSET) ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && info.type == AudioDeviceInfo.TYPE_HEARING_AID)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun findConnectedBluetoothBattery(context: Context, nameHint: String): Int? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return null
+        }
+        return try {
+            val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            val bonded = bm?.adapter?.bondedDevices ?: return null
+            val match = bonded.firstOrNull { dev ->
+                val n = try { dev.name } catch (_: SecurityException) { null }
+                !n.isNullOrBlank() && (n.equals(nameHint, ignoreCase = true) || n.contains(nameHint, ignoreCase = true) || nameHint.contains(n, ignoreCase = true))
+            }
+            safeBatteryLevel(match)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun registerTorchMonitor(context: Context) {
+        try {
+            val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
+            torchStateByCamera.clear()
+            val cb = object : CameraManager.TorchCallback() {
+                override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                    val hadKnownState = torchStateByCamera.containsKey(cameraId)
+                    val previous = torchStateByCamera.put(cameraId, enabled)
+                    if (!hadKnownState) {
+                        if (enabled) {
+                            activeTorchCameraId = cameraId
+                            stateManager.postTask(FlashlightAlert(isEnabled = true, autoDismissSeconds = null))
+                        }
+                        return
+                    }
+                    if (previous == enabled) return
+                    if (enabled) {
+                        activeTorchCameraId = cameraId
+                        if (shouldEmit("torch_on", 600L)) {
+                            stateManager.postTask(FlashlightAlert(isEnabled = true, autoDismissSeconds = null))
+                        }
+                    } else {
+                        if (activeTorchCameraId == cameraId) {
+                            activeTorchCameraId = null
+                        }
+                        if (torchStateByCamera.values.none { it }) {
+                            stateManager.removeTask("flashlight_alert")
+                        }
+                    }
+                }
+
+                override fun onTorchModeUnavailable(cameraId: String) {
+                    if (torchStateByCamera.put(cameraId, false) == true && torchStateByCamera.values.none { it }) {
+                        stateManager.removeTask("flashlight_alert")
+                    }
+                }
+            }
+            torchCallback = cb
+            cm.registerTorchCallback(cb, mainHandler)
+
+            stateManager.onTorchTurnOff = {
+                try {
+                    val camId = activeTorchCameraId ?: cm.cameraIdList.firstOrNull { id ->
+                        cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                    }
+                    if (camId != null) {
+                        cm.setTorchMode(camId, false)
+                    }
+                } catch (_: Exception) {}
+                stateManager.removeTask("flashlight_alert")
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun registerFaceUnlockMonitor(context: Context) {
+        try {
+            val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
+            val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return
+            frontCameraIds.clear()
+            initialFrontCameraReported.clear()
+            cm.cameraIdList.forEach { id ->
+                try {
+                    val facing = cm.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING)
+                    if (facing == CameraCharacteristics.LENS_FACING_FRONT) {
+                        frontCameraIds.add(id)
+                    }
+                } catch (_: Exception) {}
+            }
+            if (frontCameraIds.isEmpty()) return
+
+            val cb = object : CameraManager.AvailabilityCallback() {
+                override fun onCameraUnavailable(cameraId: String) {
+                    if (!frontCameraIds.contains(cameraId)) return
+                    if (!initialFrontCameraReported.add(cameraId)) {
+                        // First sticky callback can report idle/active state; still allow if explicitly locked
+                    }
+                    if (km.isKeyguardLocked) {
+                        lastFrontCameraScanMs = System.currentTimeMillis()
+                        if (shouldEmit("face_scan", 1500L)) {
+                            stateManager.postTask(FaceUnlockAlert(isUnlocking = true, autoDismissSeconds = 2L))
+                        }
+                    }
+                }
+
+                override fun onCameraAvailable(cameraId: String) {
+                    if (frontCameraIds.contains(cameraId)) {
+                        initialFrontCameraReported.add(cameraId)
+                    }
+                }
+            }
+            cameraAvailabilityCallback = cb
+            cm.registerAvailabilityCallback(cb, mainHandler)
+        } catch (_: Exception) {}
+    }
+
+    private fun registerHotspotTurnOffControl(context: Context) {
+        stateManager.onHotspotTurnOff = {
+            var disabled = stateManager.onHotspotNotificationTurnOff?.invoke() == true
+            if (!disabled) {
+                try {
+                    val connMgr = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                    val stopMethod = connMgr?.javaClass?.getMethod("stopTethering", Int::class.javaPrimitiveType)
+                    stopMethod?.invoke(connMgr, 0)
+                    disabled = true
+                } catch (_: Exception) {}
+            }
+            if (!disabled) {
+                try {
+                    val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                    val stopSoftAp = wm?.javaClass?.getMethod("stopSoftAp")
+                    val res = stopSoftAp?.invoke(wm) as? Boolean
+                    if (res == true) disabled = true
+                } catch (_: Exception) {}
+            }
+
+            // Re-check whether hotspot actually turned off; on unprivileged Android 11+, open Hotspot settings directly
+            mainHandler.postDelayed({
+                val stillOn = isHotspotCurrentlyEnabled(context)
+                if (!stillOn) {
+                    lastHotspotEnabled = false
+                    stateManager.removeTask("hotspot_task")
+                } else {
+                    try {
+                        val settingsIntent = Intent("android.settings.TETHER_SETTINGS").apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        if (Build.VERSION.SDK_INT >= 34) {
+                            val opts = ActivityOptions.makeBasic().apply {
+                                setPendingIntentBackgroundActivityStartMode(
+                                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                                )
+                            }.toBundle()
+                            context.startActivity(settingsIntent, opts)
+                        } else {
+                            context.startActivity(settingsIntent)
+                        }
+                    } catch (_: Exception) {}
+                }
+            }, 180L)
+        }
+    }
+
+    private fun isHotspotCurrentlyEnabled(context: Context): Boolean {
+        return try {
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return false
+            val method = wm.javaClass.getDeclaredMethod("isWifiApEnabled")
+            method.isAccessible = true
+            (method.invoke(wm) as? Boolean) == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun registerCallAudioControls(context: Context, am: AudioManager) {
+        stateManager.onCallSpeakerToggle = {
+            try {
+                val targetSpeaker = !stateManager.isCallSpeakerOn.value
+                val notifHandled = stateManager.onCallNotificationSpeaker?.invoke() == true
+                var audioSwitched = false
+
+                if (!notifHandled) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val devices = am.availableCommunicationDevices
+                        if (targetSpeaker) {
+                            val speaker = devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                            if (speaker != null) {
+                                audioSwitched = am.setCommunicationDevice(speaker)
+                            }
+                        } else {
+                            val preferred = devices.firstOrNull { isEarphoneAudioDevice(it) }
+                                ?: devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+                            if (preferred != null) {
+                                audioSwitched = am.setCommunicationDevice(preferred)
+                            } else {
+                                am.clearCommunicationDevice()
+                                audioSwitched = true
+                            }
+                        }
+                    }
+                    @Suppress("DEPRECATION")
+                    if (!audioSwitched) {
+                        am.isSpeakerphoneOn = targetSpeaker
+                    }
+                }
+
+                stateManager.setCallAudioState(
+                    muted = stateManager.isCallMuted.value,
+                    speakerOn = targetSpeaker,
+                    onEarphone = !targetSpeaker && stateManager.isEarphoneConnected.value
+                )
+            } catch (_: Exception) {}
+        }
+
+        stateManager.onCallBluetoothRouteToggle = {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val devices = am.availableCommunicationDevices
+                    val currentType = am.communicationDevice?.type
+                    val earphoneDev = devices.firstOrNull { isEarphoneAudioDevice(it) }
+                    if (earphoneDev != null && currentType != earphoneDev.type) {
+                        am.setCommunicationDevice(earphoneDev)
+                    } else {
+                        val earpiece = devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+                        if (earpiece != null) am.setCommunicationDevice(earpiece)
+                        else am.clearCommunicationDevice()
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    am.isSpeakerphoneOn = false
+                }
+                syncCallAudioState(am)
+            } catch (_: Exception) {}
+        }
+
+        stateManager.onCallMuteToggle = {
+            try {
+                val targetMute = !stateManager.isCallMuted.value
+                val notifHandled = stateManager.onCallNotificationMute?.invoke() == true
+                if (!notifHandled) {
+                    am.isMicrophoneMute = targetMute
+                } else {
+                    try { am.isMicrophoneMute = targetMute } catch (_: Exception) {}
+                }
+                stateManager.setCallAudioState(
+                    muted = targetMute,
+                    speakerOn = stateManager.isCallSpeakerOn.value,
+                    onEarphone = stateManager.isCallOnEarphone.value
+                )
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun syncCallAudioState(am: AudioManager) {
+        val isSpeaker = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        } else {
+            @Suppress("DEPRECATION")
+            am.isSpeakerphoneOn
+        }
+        val isOnEarphone = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            am.communicationDevice?.let { isEarphoneAudioDevice(it) } == true
+        } else {
+            stateManager.isEarphoneConnected.value && !isSpeaker
+        }
+        stateManager.setCallAudioState(
+            muted = try { am.isMicrophoneMute } catch (_: Exception) { false },
+            speakerOn = isSpeaker,
+            onEarphone = isOnEarphone
+        )
+    }
+
+    private fun registerCallStateMonitor(context: Context, am: AudioManager?) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        try {
+            val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager ?: return
+            lastCallState = tm.callState
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val cb = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+                    override fun onCallStateChanged(state: Int) {
+                        handleTelephonyCallState(state, am)
+                    }
+                }
+                tm.registerTelephonyCallback(context.mainExecutor, cb)
+                telephonyCallback = cb
+            } else {
+                @Suppress("DEPRECATION")
+                val listener = object : PhoneStateListener() {
+                    @Deprecated("Deprecated in Java")
+                    override fun onCallStateChanged(state: Int, phoneNumber: String?) {
+                        handleTelephonyCallState(state, am)
+                    }
+                }
+                @Suppress("DEPRECATION")
+                tm.listen(listener, PhoneStateListener.LISTEN_CALL_STATE)
+                telephonyCallback = listener
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun unregisterCallStateMonitor(context: Context) {
+        val cb = telephonyCallback ?: return
+        try {
+            val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && cb is TelephonyCallback) {
+                tm.unregisterTelephonyCallback(cb)
+            } else if (cb is PhoneStateListener) {
+                @Suppress("DEPRECATION")
+                tm.listen(cb, PhoneStateListener.LISTEN_NONE)
+            }
+        } catch (_: Exception) {}
+        telephonyCallback = null
+    }
+
+    private fun handleTelephonyCallState(state: Int, am: AudioManager?) {
+        val prev = lastCallState
+        lastCallState = state
+        when (state) {
+            TelephonyManager.CALL_STATE_OFFHOOK -> {
+                if (prev == TelephonyManager.CALL_STATE_RINGING || prev == TelephonyManager.CALL_STATE_IDLE) {
+                    stateManager.markActiveCallsAnswered()
+                }
+                am?.let { syncCallAudioState(it) }
+            }
+            TelephonyManager.CALL_STATE_IDLE -> {
+                if (prev != TelephonyManager.CALL_STATE_IDLE) {
+                    stateManager.removeAllCallTasks()
+                    stateManager.setCallAudioState(
+                        muted = false,
+                        speakerOn = false,
+                        onEarphone = stateManager.isEarphoneConnected.value
+                    )
+                }
+            }
+        }
+    }
+
+    private fun checkInitialHotspotState(context: Context) {
+        try {
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+            val method = wm.javaClass.getDeclaredMethod("isWifiApEnabled")
+            method.isAccessible = true
+            val enabled = (method.invoke(wm) as? Boolean) == true
+            lastHotspotEnabled = enabled
+            if (enabled) {
+                stateManager.postTask(HotspotTask(connectedDevices = null, isEnabled = true))
+            }
+        } catch (_: Exception) {}
+    }
 
     override fun onReceive(context: Context, intent: Intent?) {
         when (intent?.action) {
@@ -36,11 +606,65 @@ class HardwareEventReceiver(
             AudioManager.RINGER_MODE_CHANGED_ACTION -> {
                 handleRingerChange(context)
             }
+            BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                handleBluetoothAdapterState(intent)
+            }
             BluetoothDevice.ACTION_ACL_CONNECTED -> {
-                handleBluetoothEvent(intent, isConnected = true)
+                handleBluetoothDeviceEvent(intent, isConnected = true)
             }
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
-                handleBluetoothEvent(intent, isConnected = false)
+                handleBluetoothDeviceEvent(intent, isConnected = false)
+            }
+            BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED,
+            BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> {
+                val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
+                if (state == BluetoothProfile.STATE_CONNECTED) {
+                    handleBluetoothDeviceEvent(intent, isConnected = true, preferEarbuds = true)
+                } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
+                    handleBluetoothDeviceEvent(intent, isConnected = false, preferEarbuds = true)
+                }
+            }
+            ACTION_BATTERY_LEVEL_CHANGED -> {
+                val level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)
+                val device = getParcelableDevice(intent)
+                if (level in 0..100 && device != null) {
+                    val name = safeDeviceName(device)
+                    if (shouldEmit("bt_bat_$name:$level", 3000L)) {
+                        stateManager.postTask(
+                            EarbudsTask(
+                                deviceName = name,
+                                overallBattery = level,
+                                isConnected = true
+                            )
+                        )
+                    }
+                }
+            }
+            WifiManager.WIFI_STATE_CHANGED_ACTION -> {
+                handleWifiState(intent)
+            }
+            WifiManager.NETWORK_STATE_CHANGED_ACTION -> {
+                handleWifiNetworkState(context, intent)
+            }
+            ACTION_WIFI_AP_STATE_CHANGED -> {
+                handleHotspotState(intent)
+            }
+            NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+                val filter = nm.currentInterruptionFilter
+                if (lastInterruptionFilter != -1 && lastInterruptionFilter != filter) {
+                    val enabled = filter != NotificationManager.INTERRUPTION_FILTER_ALL
+                    if (shouldEmit("dnd_$enabled", 1200L)) {
+                        stateManager.postTask(DndAlert(isEnabled = enabled))
+                    }
+                }
+                lastInterruptionFilter = filter
+            }
+            Intent.ACTION_AIRPLANE_MODE_CHANGED -> {
+                val enabled = intent.getBooleanExtra("state", false)
+                if (shouldEmit("flight_$enabled", 1200L)) {
+                    stateManager.postTask(FlightModeAlert(isEnabled = enabled))
+                }
             }
             Intent.ACTION_SCREEN_OFF -> {
                 onScreenLockStateChanged(false)
@@ -52,6 +676,13 @@ class HardwareEventReceiver(
             }
             Intent.ACTION_USER_PRESENT -> {
                 onScreenLockStateChanged(true)
+                val now = System.currentTimeMillis()
+                if (lastFrontCameraScanMs > 0L && (now - lastFrontCameraScanMs) <= 5000L) {
+                    lastFrontCameraScanMs = 0L
+                    if (shouldEmit("face_unlocked", 1500L)) {
+                        stateManager.postTask(FaceUnlockAlert(isUnlocking = false, autoDismissSeconds = 3L))
+                    }
+                }
             }
         }
     }
@@ -67,11 +698,18 @@ class HardwareEventReceiver(
         val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         val plugged = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
 
-        val pct = if (level >= 0 && scale > 0) (level * 100 / scale) else 50
+        if (level < 0 || scale <= 0) return
+        val pct = (level * 100 / scale).coerceIn(0, 100)
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
                 status == BatteryManager.BATTERY_STATUS_FULL || plugged > 0
 
         val isFast = plugged == BatteryManager.BATTERY_PLUGGED_AC && pct < 90
+
+        val maxCurrentUa = batteryIntent?.getIntExtra("max_charging_current", -1) ?: -1
+        val maxVoltageUv = batteryIntent?.getIntExtra("max_charging_voltage", -1) ?: -1
+        val computedWatts = if (maxCurrentUa > 0 && maxVoltageUv > 0) {
+            ((maxCurrentUa.toDouble() / 1_000_000.0) * (maxVoltageUv.toDouble() / 1_000_000.0)).toInt()
+        } else 0
 
         val config = try {
             com.dynamicisland.app.manager.SettingsRepository.getInstance(context).configFlow.value
@@ -80,18 +718,24 @@ class HardwareEventReceiver(
         }
 
         if (isPluggedEvent || (isCharging && !lastChargingState) || (isUnpluggedEvent && lastChargingState)) {
-            if (config.batteryShowCharging) {
+            if (config.batteryShowCharging && shouldEmit("bat_plug_$isCharging", 1000L)) {
+                val chargeLabel = when {
+                    !isCharging -> "Unplugged"
+                    config.batteryShowWattage && computedWatts > 0 -> "${computedWatts}W Charging"
+                    isFast -> "Fast Charging"
+                    else -> "Charging"
+                }
                 stateManager.postTask(
                     ChargingAlert(
                         batteryPercent = pct,
                         isCharging = isCharging,
                         isFastCharging = isFast,
-                        wattage = if (config.batteryShowWattage && isFast) "SuperVOOC / Fast Charge" else if (isCharging) "Charging" else "Unplugged"
+                        wattage = chargeLabel
                     )
                 )
             }
         } else if (pct == 100 && lastBatteryLevel in 0..99 && isCharging) {
-            if (config.batteryShowFull) {
+            if (config.batteryShowFull && shouldEmit("bat_full", 5000L)) {
                 stateManager.postTask(
                     ChargingAlert(
                         batteryPercent = 100,
@@ -102,7 +746,7 @@ class HardwareEventReceiver(
                 )
             }
         } else if (pct in 1..14 && lastBatteryLevel >= 15 && !isCharging) {
-            if (config.batteryShowLow) {
+            if (config.batteryShowLow && shouldEmit("bat_low_$pct", 5000L)) {
                 stateManager.postTask(
                     ChargingAlert(
                         batteryPercent = pct,
@@ -124,40 +768,218 @@ class HardwareEventReceiver(
             AudioManager.RINGER_MODE_VIBRATE -> RingerState.VIBRATE
             else -> RingerState.RING
         }
-        stateManager.postTask(RingerAlert(state = ringerState))
+        if (lastRingerState != null && lastRingerState != ringerState && shouldEmit("ringer_$ringerState", 800L)) {
+            stateManager.postTask(RingerAlert(state = ringerState))
+        }
+        lastRingerState = ringerState
     }
 
-    private fun handleBluetoothEvent(intent: Intent, isConnected: Boolean) {
-        val device: BluetoothDevice? = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+    private fun handleBluetoothAdapterState(intent: Intent) {
+        val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+        val prev = intent.getIntExtra(BluetoothAdapter.EXTRA_PREVIOUS_STATE, BluetoothAdapter.ERROR)
+        if (state == prev) return
+        when (state) {
+            BluetoothAdapter.STATE_ON -> {
+                if (shouldEmit("bt_adapter_on", 1500L)) {
+                    stateManager.postTask(BluetoothAlert(deviceName = "Bluetooth On", isConnected = true))
+                }
+            }
+            BluetoothAdapter.STATE_OFF -> {
+                if (shouldEmit("bt_adapter_off", 1500L)) {
+                    stateManager.removeTask("earbuds_task")
+                    stateManager.postTask(BluetoothAlert(deviceName = "Bluetooth Off", isConnected = false))
+                }
+            }
+        }
+    }
+
+    private fun getParcelableDevice(intent: Intent): BluetoothDevice? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
         }
+    }
 
-        val name = try {
-            device?.name ?: "Bluetooth Device"
+    private fun safeDeviceName(device: BluetoothDevice?): String {
+        return try {
+            device?.name?.takeIf { it.isNotBlank() } ?: "Bluetooth Device"
         } catch (_: SecurityException) {
             "Bluetooth Device"
         }
+    }
 
-        stateManager.postTask(
-            BluetoothAlert(
-                deviceName = name,
-                isConnected = isConnected
+    private fun safeBatteryLevel(device: BluetoothDevice?): Int? {
+        if (device == null) return null
+        return try {
+            val m = device.javaClass.getMethod("getBatteryLevel")
+            val level = m.invoke(device) as? Int ?: -1
+            if (level in 0..100) level else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun isAudioDevice(device: BluetoothDevice?): Boolean {
+        if (device == null) return false
+        return try {
+            val major = device.bluetoothClass?.majorDeviceClass
+            major == BluetoothClass.Device.Major.AUDIO_VIDEO ||
+                major == BluetoothClass.Device.Major.WEARABLE
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    private fun handleBluetoothDeviceEvent(
+        intent: Intent,
+        isConnected: Boolean,
+        preferEarbuds: Boolean = false
+    ) {
+        val device = getParcelableDevice(intent)
+        val name = safeDeviceName(device)
+        if (!isConnected) {
+            if (shouldEmit("bt_disc_$name", 1500L)) {
+                stateManager.removeTask("earbuds_task")
+                stateManager.postTask(BluetoothAlert(deviceName = "$name Disconnected", isConnected = false))
+            }
+            return
+        }
+
+        val battery = safeBatteryLevel(device)
+        val isAudio = preferEarbuds || isAudioDevice(device) ||
+            name.contains("ear", true) || name.contains("pod", true) ||
+            name.contains("bud", true) || name.contains("head", true) || name.contains("tws", true)
+
+        if (isAudio) {
+            if (battery != null || shouldEmit("audio_ear_$name", 2500L)) {
+                stateManager.postTask(
+                    EarbudsTask(
+                        deviceName = if (name == "Bluetooth Device") "Earbuds" else name,
+                        overallBattery = battery,
+                        isConnected = true
+                    )
+                )
+            }
+        } else if (shouldEmit("bt_conn_$name", 1800L)) {
+            stateManager.postTask(
+                BluetoothAlert(
+                    deviceName = name,
+                    batteryPercent = battery,
+                    isConnected = true
+                )
             )
-        )
+        }
+    }
+
+    private fun handleWifiState(intent: Intent) {
+        val state = intent.getIntExtra(WifiManager.EXTRA_WIFI_STATE, WifiManager.WIFI_STATE_UNKNOWN)
+        val prev = intent.getIntExtra(WifiManager.EXTRA_PREVIOUS_WIFI_STATE, WifiManager.WIFI_STATE_UNKNOWN)
+        if (state == prev) return
+        if (lastWifiState == -1) {
+            lastWifiState = state
+            return
+        }
+        lastWifiState = state
+        when (state) {
+            WifiManager.WIFI_STATE_ENABLED -> {
+                if (shouldEmit("wifi_on", 1500L)) {
+                    stateManager.postTask(WifiAlert(isConnected = true, label = "Wi-Fi On"))
+                }
+            }
+            WifiManager.WIFI_STATE_DISABLED -> {
+                if (shouldEmit("wifi_off", 1500L)) {
+                    stateManager.postTask(WifiAlert(isConnected = false, label = "Wi-Fi Off"))
+                }
+            }
+        }
+    }
+
+    private fun handleWifiNetworkState(context: Context, intent: Intent) {
+        @Suppress("DEPRECATION")
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(WifiManager.EXTRA_NETWORK_INFO, NetworkInfo::class.java)
+        } else {
+            intent.getParcelableExtra(WifiManager.EXTRA_NETWORK_INFO)
+        }
+        val connected = info?.isConnected == true
+        if (lastWifiConnected == null) {
+            lastWifiConnected = connected
+            return
+        }
+        if (connected && lastWifiConnected == false) {
+            val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            @Suppress("DEPRECATION")
+            val rawSsid = try {
+                wm?.connectionInfo?.ssid?.trim('"')?.takeIf { it.isNotBlank() && it != "<unknown ssid>" }
+            } catch (_: Exception) {
+                null
+            }
+            val label = rawSsid ?: "Wi-Fi Connected"
+            if (shouldEmit("wifi_conn_$label", 2500L)) {
+                stateManager.postTask(WifiAlert(isConnected = true, label = label))
+            }
+        }
+        lastWifiConnected = connected
+    }
+
+    private fun handleHotspotState(intent: Intent) {
+        val state = intent.getIntExtra("wifi_state", -1)
+        when (state) {
+            13 -> { // WIFI_AP_STATE_ENABLED
+                lastHotspotEnabled = true
+                if (shouldEmit("hotspot_on", 1500L)) {
+                    stateManager.postTask(HotspotTask(connectedDevices = null, isEnabled = true))
+                }
+            }
+            11 -> { // WIFI_AP_STATE_DISABLED
+                if (lastHotspotEnabled) {
+                    lastHotspotEnabled = false
+                    stateManager.removeTask("hotspot_task")
+                }
+            }
+        }
     }
 
     companion object {
+        private const val ACTION_WIFI_AP_STATE_CHANGED = "android.net.wifi.WIFI_AP_STATE_CHANGED"
+        private const val ACTION_BATTERY_LEVEL_CHANGED = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
+        private const val EXTRA_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
+
+        private val recentEvents = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        private val activeMicRecording = java.util.concurrent.atomic.AtomicBoolean(false)
+        @Volatile private var lastRingerState: RingerState? = null
+        @Volatile private var lastWifiState: Int = -1
+        @Volatile private var lastWifiConnected: Boolean? = null
+        @Volatile private var lastHotspotEnabled: Boolean = false
+        @Volatile private var lastInterruptionFilter: Int = -1
+
+        private fun shouldEmit(key: String, windowMs: Long): Boolean {
+            val now = System.currentTimeMillis()
+            val prev = recentEvents[key]
+            if (prev != null && (now - prev) < windowMs) return false
+            recentEvents[key] = now
+            return true
+        }
+
         fun createIntentFilter(): IntentFilter {
             return IntentFilter().apply {
                 addAction(Intent.ACTION_POWER_CONNECTED)
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
                 addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
                 addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
                 addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+                addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
+                addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+                addAction(ACTION_BATTERY_LEVEL_CHANGED)
+                addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+                addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
+                addAction(ACTION_WIFI_AP_STATE_CHANGED)
+                addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
+                addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)

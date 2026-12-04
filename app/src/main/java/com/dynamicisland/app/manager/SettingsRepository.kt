@@ -2,6 +2,11 @@ package com.dynamicisland.app.manager
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Bundle
+import com.dynamicisland.app.bridge.ConfigJsonMapper
+import com.dynamicisland.app.bridge.IslandBridgeClient
+import com.dynamicisland.app.bridge.IslandBridgeProvider
+import com.dynamicisland.app.bridge.ProcessUtil
 import com.dynamicisland.app.model.CustomPreset
 import com.dynamicisland.app.model.CutoutConfig
 import com.dynamicisland.app.model.CutoutPosition
@@ -16,6 +21,7 @@ import java.util.UUID
 class SettingsRepository(context: Context) {
 
     private val appContext = context.applicationContext
+    private val isMain = ProcessUtil.isMainProcess(appContext)
     private val prefs: SharedPreferences = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _configFlow = MutableStateFlow(loadConfig())
@@ -28,6 +34,7 @@ class SettingsRepository(context: Context) {
     val savedPresetsFlow: StateFlow<List<CustomPreset>> = _savedPresetsFlow.asStateFlow()
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (!isMain) return@OnSharedPreferenceChangeListener
         _configFlow.value = loadConfig()
         _isServiceActiveFlow.value = prefs.getBoolean(KEY_SERVICE_ACTIVE, true)
         if (key == KEY_SAVED_PRESETS) {
@@ -36,25 +43,64 @@ class SettingsRepository(context: Context) {
     }
 
     init {
-        prefs.registerOnSharedPreferenceChangeListener(prefListener)
-        // Seed an initial preset if empty so user has an immediate example
-        if (_savedPresetsFlow.value.isEmpty()) {
-            val defaultPreset = CustomPreset(
-                id = "default_preset_1",
-                name = "My Calibrated Notch",
-                offsetX = _configFlow.value.offsetX,
-                offsetY = _configFlow.value.offsetY,
-                pillWidth = _configFlow.value.pillWidth,
-                pillHeight = _configFlow.value.pillHeight,
-                pillRadius = _configFlow.value.pillRadius,
-                cutoutGap = _configFlow.value.cutoutGap,
-                splitSpacing = _configFlow.value.splitSpacing
-            )
-            savePresetsList(listOf(defaultPreset))
+        if (isMain) {
+            prefs.registerOnSharedPreferenceChangeListener(prefListener)
+            // Seed an initial preset if empty so user has an immediate example
+            if (_savedPresetsFlow.value.isEmpty()) {
+                val defaultPreset = CustomPreset(
+                    id = "default_preset_1",
+                    name = "My Calibrated Notch",
+                    offsetX = _configFlow.value.offsetX,
+                    offsetY = _configFlow.value.offsetY,
+                    pillWidth = _configFlow.value.pillWidth,
+                    pillHeight = _configFlow.value.pillHeight,
+                    pillRadius = _configFlow.value.pillRadius,
+                    cutoutGap = _configFlow.value.cutoutGap,
+                    splitSpacing = _configFlow.value.splitSpacing
+                )
+                savePresetsList(listOf(defaultPreset))
+            }
+        } else {
+            syncFromBridge()
+        }
+    }
+
+    fun syncFromBridge() {
+        if (isMain) return
+        val res = IslandBridgeClient.call(appContext, IslandBridgeProvider.METHOD_GET_STATE) ?: return
+        applyBridgeResult(res)
+    }
+
+    private fun applyBridgeResult(res: Bundle) {
+        res.getString(IslandBridgeProvider.KEY_CONFIG_JSON)?.let {
+            _configFlow.value = ConfigJsonMapper.fromJson(it)
+        }
+        if (res.containsKey(IslandBridgeProvider.KEY_SERVICE_ACTIVE)) {
+            _isServiceActiveFlow.value = res.getBoolean(IslandBridgeProvider.KEY_SERVICE_ACTIVE, true)
+        }
+        res.getString(IslandBridgeProvider.KEY_PRESETS_JSON)?.let {
+            _savedPresetsFlow.value = ConfigJsonMapper.presetsFromJson(it)
         }
     }
 
     fun updateConfig(config: CutoutConfig) {
+        val prevBlockNative = _configFlow.value.blockNativeHeadsUp
+        _configFlow.value = config
+        if (config.blockNativeHeadsUp != prevBlockNative &&
+            com.dynamicisland.app.util.NativeHeadsUpHelper.hasWriteSecureSettings(appContext)
+        ) {
+            com.dynamicisland.app.util.NativeHeadsUpHelper.applyNativeHeadsUpChoice(
+                appContext,
+                hideNativePopups = config.blockNativeHeadsUp
+            )
+        }
+        if (!isMain) {
+            val extras = Bundle().apply {
+                putString(IslandBridgeProvider.KEY_CONFIG_JSON, ConfigJsonMapper.toJson(config))
+            }
+            IslandBridgeClient.call(appContext, IslandBridgeProvider.METHOD_UPDATE_CONFIG, extras = extras)
+            return
+        }
         prefs.edit().apply {
             putString(KEY_POSITION, config.position.name)
             putFloat(KEY_OFFSET_X, config.offsetX)
@@ -68,17 +114,15 @@ class SettingsRepository(context: Context) {
             putBoolean(KEY_AUTO_SPLIT, config.enableAutoSplit)
             putBoolean(KEY_TRIPPLE_STACK, config.enableTrippleStack)
             putBoolean(KEY_SWIPE_DISMISS, config.enableSwipeDismiss)
-            putBoolean(KEY_LIQUID_GLOW, config.enableLiquidGlow)
-            putBoolean(KEY_ALWAYS_AMBIENT, config.alwaysShowAmbientPill)
             putString(KEY_THEME, config.theme.name)
             putString(KEY_ACTIVE_PRESET_NAME, config.activePresetName)
             putBoolean(KEY_HIDE_IN_FOREGROUND, config.hideInForeground)
-            putBoolean(KEY_ENABLE_GLOW_RING, config.enableGlowRing)
-            putBoolean(KEY_COLORIZE_ARTWORK, config.colorizeFromArtwork)
+            putBoolean(KEY_DYNAMIC_WAVE_COLOR, config.dynamicWaveColor)
             putBoolean(KEY_IGNORE_DND, config.ignoreDnd)
             putBoolean(KEY_IGNORE_ONGOING, config.ignoreOngoing)
             putBoolean(KEY_AUTO_EXPAND_NOTIFICATIONS, config.autoExpandNotifications)
-            putBoolean(KEY_TOUCH_OUTSIDE_COLLAPSE, config.touchOutsideCollapse)
+            putBoolean(KEY_AUTO_EXPAND_ALL_APPS, config.autoExpandAllApps)
+            putStringSet(KEY_AUTO_EXPAND_PACKAGES, config.autoExpandPackages)
             putStringSet(KEY_ALLOWED_PACKAGES, config.allowedPackages)
             putBoolean(KEY_BATTERY_CHARGING, config.batteryShowCharging)
             putBoolean(KEY_BATTERY_WATTAGE, config.batteryShowWattage)
@@ -94,14 +138,11 @@ class SettingsRepository(context: Context) {
             putInt(KEY_MAX_NOTIFICATION_LINES, config.maxNotificationLines)
             putBoolean(KEY_SHOW_NOTIFICATION_IMAGES, config.showNotificationImages)
             putBoolean(KEY_BLOCK_NATIVE_HEADS_UP, config.blockNativeHeadsUp)
-            putBoolean(KEY_FAST_ANIMATIONS, config.fastAnimations)
-            putLong(KEY_GLOW_CHARGING_COLOR, config.glowChargingColor)
-            putLong(KEY_GLOW_LOW_BATTERY_COLOR, config.glowLowBatteryColor)
-            putLong(KEY_GLOW_FULL_BATTERY_COLOR, config.glowFullBatteryColor)
-            putLong(KEY_GLOW_NOTIFICATION_COLOR, config.glowNotificationColor)
+            putString(KEY_ANIMATION_STYLE, config.animationStyle)
+            putString(KEY_LANDSCAPE_POSITION, config.landscapePosition)
+            putString(KEY_EXPERIENCE_MODE, config.experienceMode)
             apply()
         }
-        _configFlow.value = config
     }
 
     fun toggleAllowedPackage(pkg: String) {
@@ -123,6 +164,19 @@ class SettingsRepository(context: Context) {
         updateConfig(updated)
     }
 
+    fun applyExperienceMode(modeId: String) {
+        val updated = com.dynamicisland.app.util.ExperienceModeHelper.applyMode(_configFlow.value, modeId)
+        updateConfig(updated)
+    }
+
+    fun hasRunInitialCutoutAutoDetect(): Boolean {
+        return prefs.getBoolean(KEY_INITIAL_CUTOUT_AUTO_DETECTED, false)
+    }
+
+    fun markInitialCutoutAutoDetected() {
+        prefs.edit().putBoolean(KEY_INITIAL_CUTOUT_AUTO_DETECTED, true).apply()
+    }
+
     fun saveCurrentAsCustomPreset(name: String): CustomPreset {
         val current = _configFlow.value
         val newPreset = CustomPreset(
@@ -136,6 +190,11 @@ class SettingsRepository(context: Context) {
             cutoutGap = current.cutoutGap,
             splitSpacing = current.splitSpacing
         )
+        if (!isMain) {
+            IslandBridgeClient.call(appContext, IslandBridgeProvider.METHOD_SAVE_PRESET, arg = name)
+                ?.let { applyBridgeResult(it) }
+            return newPreset
+        }
         val currentList = _savedPresetsFlow.value.toMutableList()
         currentList.add(newPreset)
         savePresetsList(currentList)
@@ -156,10 +215,21 @@ class SettingsRepository(context: Context) {
             splitSpacing = preset.splitSpacing,
             activePresetName = preset.name
         )
+        _configFlow.value = updated
+        if (!isMain) {
+            IslandBridgeClient.call(appContext, IslandBridgeProvider.METHOD_APPLY_CUSTOM_PRESET, arg = preset.id)
+                ?.let { applyBridgeResult(it) }
+            return
+        }
         updateConfig(updated)
     }
 
     fun deleteCustomPreset(presetId: String) {
+        if (!isMain) {
+            IslandBridgeClient.call(appContext, IslandBridgeProvider.METHOD_DELETE_PRESET, arg = presetId)
+                ?.let { applyBridgeResult(it) }
+            return
+        }
         val currentList = _savedPresetsFlow.value.toMutableList()
         currentList.removeAll { it.id == presetId }
         savePresetsList(currentList)
@@ -211,8 +281,13 @@ class SettingsRepository(context: Context) {
     }
 
     fun setServiceActive(active: Boolean) {
-        prefs.edit().putBoolean(KEY_SERVICE_ACTIVE, active).apply()
         _isServiceActiveFlow.value = active
+        if (!isMain) {
+            val extras = Bundle().apply { putBoolean(IslandBridgeProvider.KEY_BOOL, active) }
+            IslandBridgeClient.call(appContext, IslandBridgeProvider.METHOD_SET_SERVICE_ACTIVE, extras = extras)
+            return
+        }
+        prefs.edit().putBoolean(KEY_SERVICE_ACTIVE, active).apply()
     }
 
     fun resetToDefaults() {
@@ -296,17 +371,18 @@ class SettingsRepository(context: Context) {
             enableAutoSplit = prefs.getBoolean(KEY_AUTO_SPLIT, true),
             enableTrippleStack = prefs.getBoolean(KEY_TRIPPLE_STACK, true),
             enableSwipeDismiss = prefs.getBoolean(KEY_SWIPE_DISMISS, true),
-            enableLiquidGlow = prefs.getBoolean(KEY_LIQUID_GLOW, true),
-            alwaysShowAmbientPill = prefs.getBoolean(KEY_ALWAYS_AMBIENT, true),
             theme = theme,
             activePresetName = prefs.getString(KEY_ACTIVE_PRESET_NAME, null),
             hideInForeground = prefs.getBoolean(KEY_HIDE_IN_FOREGROUND, true),
-            enableGlowRing = prefs.getBoolean(KEY_ENABLE_GLOW_RING, true),
-            colorizeFromArtwork = prefs.getBoolean(KEY_COLORIZE_ARTWORK, true),
+            dynamicWaveColor = prefs.getBoolean(
+                KEY_DYNAMIC_WAVE_COLOR,
+                prefs.getBoolean(KEY_LEGACY_COLORIZE_ARTWORK, true)
+            ),
             ignoreDnd = prefs.getBoolean(KEY_IGNORE_DND, true),
             ignoreOngoing = prefs.getBoolean(KEY_IGNORE_ONGOING, true),
             autoExpandNotifications = prefs.getBoolean(KEY_AUTO_EXPAND_NOTIFICATIONS, false),
-            touchOutsideCollapse = prefs.getBoolean(KEY_TOUCH_OUTSIDE_COLLAPSE, true),
+            autoExpandAllApps = prefs.getBoolean(KEY_AUTO_EXPAND_ALL_APPS, true),
+            autoExpandPackages = prefs.getStringSet(KEY_AUTO_EXPAND_PACKAGES, emptySet()) ?: emptySet(),
             allowedPackages = prefs.getStringSet(KEY_ALLOWED_PACKAGES, emptySet()) ?: emptySet(),
             batteryShowCharging = prefs.getBoolean(KEY_BATTERY_CHARGING, true),
             batteryShowWattage = prefs.getBoolean(KEY_BATTERY_WATTAGE, true),
@@ -322,11 +398,10 @@ class SettingsRepository(context: Context) {
             maxNotificationLines = prefs.getInt(KEY_MAX_NOTIFICATION_LINES, 6),
             showNotificationImages = prefs.getBoolean(KEY_SHOW_NOTIFICATION_IMAGES, true),
             blockNativeHeadsUp = prefs.getBoolean(KEY_BLOCK_NATIVE_HEADS_UP, false),
-            fastAnimations = prefs.getBoolean(KEY_FAST_ANIMATIONS, false),
-            glowChargingColor = prefs.getLong(KEY_GLOW_CHARGING_COLOR, 0xFF10B981L),
-            glowLowBatteryColor = prefs.getLong(KEY_GLOW_LOW_BATTERY_COLOR, 0xFFEF4444L),
-            glowFullBatteryColor = prefs.getLong(KEY_GLOW_FULL_BATTERY_COLOR, 0xFF3B82F6L),
-            glowNotificationColor = prefs.getLong(KEY_GLOW_NOTIFICATION_COLOR, 0xFF8B5CF6L)
+            animationStyle = prefs.getString(KEY_ANIMATION_STYLE, null)
+                ?: if (prefs.getBoolean(KEY_LEGACY_FAST_ANIMATIONS, false)) "expand" else "spring",
+            landscapePosition = prefs.getString(KEY_LANDSCAPE_POSITION, "top") ?: "top",
+            experienceMode = prefs.getString(KEY_EXPERIENCE_MODE, "balanced") ?: "balanced"
         )
     }
 
@@ -345,18 +420,17 @@ class SettingsRepository(context: Context) {
         private const val KEY_AUTO_SPLIT = "enable_auto_split"
         private const val KEY_TRIPPLE_STACK = "enable_tripple_stack"
         private const val KEY_SWIPE_DISMISS = "enable_swipe_dismiss"
-        private const val KEY_LIQUID_GLOW = "enable_liquid_glow"
-        private const val KEY_ALWAYS_AMBIENT = "always_show_ambient"
         private const val KEY_THEME = "island_theme"
         private const val KEY_SAVED_PRESETS = "saved_custom_presets"
         private const val KEY_ACTIVE_PRESET_NAME = "active_preset_name"
         private const val KEY_HIDE_IN_FOREGROUND = "hide_in_foreground"
-        private const val KEY_ENABLE_GLOW_RING = "enable_glow_ring"
-        private const val KEY_COLORIZE_ARTWORK = "colorize_artwork"
+        private const val KEY_DYNAMIC_WAVE_COLOR = "dynamic_wave_color"
+        private const val KEY_LEGACY_COLORIZE_ARTWORK = "colorize_artwork"
         private const val KEY_IGNORE_DND = "ignore_dnd"
         private const val KEY_IGNORE_ONGOING = "ignore_ongoing"
         private const val KEY_AUTO_EXPAND_NOTIFICATIONS = "auto_expand_notifications"
-        private const val KEY_TOUCH_OUTSIDE_COLLAPSE = "touch_outside_collapse"
+        private const val KEY_AUTO_EXPAND_ALL_APPS = "auto_expand_all_apps"
+        private const val KEY_AUTO_EXPAND_PACKAGES = "auto_expand_packages"
         private const val KEY_ALLOWED_PACKAGES = "allowed_packages"
         private const val KEY_BATTERY_CHARGING = "battery_show_charging"
         private const val KEY_BATTERY_WATTAGE = "battery_show_wattage"
@@ -372,11 +446,11 @@ class SettingsRepository(context: Context) {
         private const val KEY_MAX_NOTIFICATION_LINES = "max_notification_lines"
         private const val KEY_SHOW_NOTIFICATION_IMAGES = "show_notification_images"
         private const val KEY_BLOCK_NATIVE_HEADS_UP = "block_native_heads_up"
-        private const val KEY_FAST_ANIMATIONS = "fast_animations"
-        private const val KEY_GLOW_CHARGING_COLOR = "glow_charging_color"
-        private const val KEY_GLOW_LOW_BATTERY_COLOR = "glow_low_battery_color"
-        private const val KEY_GLOW_FULL_BATTERY_COLOR = "glow_full_battery_color"
-        private const val KEY_GLOW_NOTIFICATION_COLOR = "glow_notification_color"
+        private const val KEY_ANIMATION_STYLE = "animation_style"
+        private const val KEY_LEGACY_FAST_ANIMATIONS = "fast_animations"
+        private const val KEY_LANDSCAPE_POSITION = "landscape_position"
+        private const val KEY_EXPERIENCE_MODE = "experience_mode"
+        private const val KEY_INITIAL_CUTOUT_AUTO_DETECTED = "initial_cutout_auto_detected"
 
         @Volatile
         private var INSTANCE: SettingsRepository? = null

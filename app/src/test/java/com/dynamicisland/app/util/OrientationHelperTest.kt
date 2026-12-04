@@ -2,6 +2,7 @@ package com.dynamicisland.app.util
 
 import com.dynamicisland.app.model.CutoutConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OrientationHelperTest {
@@ -74,10 +75,11 @@ class OrientationHelperTest {
     }
 
     @Test
-    fun testLandscapeWindowBounds_AnchoredToCamera() {
+    fun testLandscapeWindowBounds_CenterTop() {
         val screenW = 2400
         val screenH = 1080
-        val pillW = (config.pillWidth * density).toInt()
+        val expectedCollapsedY = ((config.offsetY - 4f).coerceIn(4f, 16f) * density).toInt()
+        val expectedExpandedY = (config.offsetY.coerceIn(6f, 20f) * density).toInt()
 
         val bounds90 = OrientationHelper.calculateWindowBounds(
             rotation = 1, // ROTATION_90
@@ -88,10 +90,10 @@ class OrientationHelperTest {
             screenH = screenH
         )
 
-        // Rotation 90: Anchored to left edge, centered vertically on camY (540)
+        // Rotation 90 collapsed: Centered at the top of the landscaped screen
         assertEquals(0, bounds90.x)
-        assertEquals(540 - (bounds90.height / 2), bounds90.y)
-        assertEquals(maxOf(pillW + (48 * density).toInt(), (200 * density).toInt()), bounds90.width)
+        assertEquals(expectedCollapsedY, bounds90.y)
+        assertEquals(android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL, bounds90.gravity)
 
         val bounds270 = OrientationHelper.calculateWindowBounds(
             rotation = 3, // ROTATION_270
@@ -102,8 +104,54 @@ class OrientationHelperTest {
             screenH = screenH
         )
 
-        // Rotation 270: Anchored to right edge
-        assertEquals(screenW - bounds270.width, bounds270.x)
-        assertEquals(540 - (bounds270.height / 2), bounds270.y)
+        // Rotation 270 collapsed: Also centered at the top of the landscaped screen
+        assertEquals(0, bounds270.x)
+        assertEquals(expectedCollapsedY, bounds270.y)
+        assertEquals(android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL, bounds270.gravity)
+
+        val expanded90 = OrientationHelper.calculateWindowBounds(
+            rotation = 1, // ROTATION_90
+            isExpanded = true,
+            config = config,
+            density = density,
+            screenW = screenW,
+            screenH = screenH
+        )
+
+        // Rotation 90 expanded: Centered horizontally at top of landscaped screen
+        assertEquals(0, expanded90.x)
+        assertEquals(expectedExpandedY, expanded90.y)
+        assertEquals(android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL, expanded90.gravity)
+    }
+
+    @Test
+    fun testLandscapeWindowBounds_AtCameraOptionAnchorsOverCameraCutout() {
+        val screenW = 2400
+        val screenH = 1080
+        val camConfig = config.copy(landscapePosition = "camera")
+
+        val bounds90 = OrientationHelper.calculateWindowBounds(
+            rotation = 1, // Camera on LEFT
+            isExpanded = false,
+            config = camConfig,
+            density = density,
+            screenW = screenW,
+            screenH = screenH
+        )
+        assertEquals(android.view.Gravity.TOP or android.view.Gravity.START, bounds90.gravity)
+        assertEquals(0, bounds90.x)
+        assertTrue(bounds90.y in 350..520)
+
+        val bounds270 = OrientationHelper.calculateWindowBounds(
+            rotation = 3, // Camera on RIGHT
+            isExpanded = false,
+            config = camConfig,
+            density = density,
+            screenW = screenW,
+            screenH = screenH
+        )
+        assertEquals(android.view.Gravity.TOP or android.view.Gravity.START, bounds270.gravity)
+        assertTrue(bounds270.x > screenW / 2)
+        assertTrue(bounds270.y in 350..520)
     }
 }

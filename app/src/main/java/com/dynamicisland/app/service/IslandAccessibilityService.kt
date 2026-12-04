@@ -4,15 +4,20 @@ import android.accessibilityservice.AccessibilityService
 import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.PixelFormat
-import android.graphics.Rect
+import android.graphics.Point
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
+import android.service.notification.NotificationListenerService
 import android.util.Log
 import android.view.Display
 import android.view.Gravity
@@ -75,11 +80,14 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
 
     private var hardwareReceiver: HardwareEventReceiver? = null
     private var closeDialogsReceiver: BroadcastReceiver? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
     private var keyguardManager: KeyguardManager? = null
     private var isVisibleAndUnlocked = true
+    private var currentForegroundPkg: String = ""
 
     private var offsetXAnimator: ValueAnimator? = null
     private var previousMode: IslandMode = IslandMode.HIDDEN
+    private var hadFocusWhileTyping = false
 
     override fun onCreate() {
         savedStateRegistryController.performRestore(Bundle())
@@ -93,10 +101,24 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        isRunningFlow.value = true
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         Log.i(TAG, "IslandAccessibilityService connected. Initializing TYPE_ACCESSIBILITY_OVERLAY.")
 
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                NotificationListenerService.requestRebind(
+                    ComponentName(this, IslandNotificationListener::class.java)
+                )
+            }
+        } catch (_: Exception) {}
+
+        if (settingsRepo.configFlow.value.blockNativeHeadsUp &&
+            com.dynamicisland.app.util.NativeHeadsUpHelper.hasWriteSecureSettings(this)
+        ) {
+            com.dynamicisland.app.util.NativeHeadsUpHelper.applyNativeHeadsUpChoice(this, true)
+        }
         setupAccessibilityOverlayWindow()
         setupAppLaunchFallback()
         registerHardwareAndScreenListeners()
@@ -114,8 +136,11 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
-            if (!pkg.isNullOrEmpty() && pkg != packageName) {
-                stateManager.setForegroundPackage(pkg)
+            if (!pkg.isNullOrEmpty()) {
+                currentForegroundPkg = pkg
+                if (pkg != packageName) {
+                    stateManager.setForegroundPackage(pkg)
+                }
             }
         }
     }
@@ -136,6 +161,7 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
         appViewModelStore.clear()
         if (instance == this) {
             instance = null
+            isRunningFlow.value = false
         }
     }
 
@@ -157,8 +183,10 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = 0
             y = 0
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
         windowLayoutParams = params
@@ -169,13 +197,27 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             setViewTreeSavedStateRegistryOwner(this@IslandAccessibilityService)
 
             setOnTouchListener { _, event ->
-                if (event.action == android.view.MotionEvent.ACTION_OUTSIDE) {
-                    if (stateManager.islandMode.value == IslandMode.EXPANDED) {
-                        stateManager.collapseIsland()
-                        return@setOnTouchListener true
-                    }
+                if (event.action == android.view.MotionEvent.ACTION_OUTSIDE &&
+                    !stateManager.isKeyboardInputActive.value &&
+                    stateManager.islandMode.value == IslandMode.EXPANDED
+                ) {
+                    stateManager.collapseIsland()
+                    return@setOnTouchListener true
                 }
                 false
+            }
+
+            viewTreeObserver.addOnWindowFocusChangeListener { hasFocus ->
+                Log.d(TAG, "onWindowFocusChange: hasFocus=$hasFocus hadFocus=$hadFocusWhileTyping kbd=${stateManager.isKeyboardInputActive.value} mode=${stateManager.islandMode.value}")
+                if (!stateManager.isKeyboardInputActive.value) {
+                    hadFocusWhileTyping = false
+                } else if (hasFocus) {
+                    hadFocusWhileTyping = true
+                } else if (hadFocusWhileTyping &&
+                    stateManager.islandMode.value == IslandMode.EXPANDED
+                ) {
+                    stateManager.collapseIsland()
+                }
             }
 
             setContent {
@@ -250,7 +292,42 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                 }
                 "notification" -> {
                     stateManager.clearAllTasks()
-                    stateManager.postTask(com.dynamicisland.app.model.NotificationTask(id = "msg_1", title = "Liam Vance", message = "See you at the coffee shop in 10 mins!", packageName = "com.whatsapp", appName = "WhatsApp", autoDismissSeconds = null))
+                    val demoReplyIntent = android.app.PendingIntent.getBroadcast(
+                        context,
+                        901,
+                        Intent("com.dynamicisland.app.DEMO_REPLY").setPackage(packageName),
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_MUTABLE
+                    )
+                    val waIcon = try {
+                        val d = packageManager.getApplicationIcon("com.whatsapp")
+                        val bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+                        val c = android.graphics.Canvas(bmp)
+                        d.setBounds(0, 0, 64, 64)
+                        d.draw(c)
+                        bmp
+                    } catch (_: Exception) {
+                        null
+                    }
+                    stateManager.postTask(
+                        com.dynamicisland.app.model.NotificationTask(
+                            id = "msg_1",
+                            title = "Instinct",
+                            message = "Ye lo ek aur message 😊 Testing chal rahi hai kya?",
+                            packageName = "com.whatsapp",
+                            appName = "WhatsApp",
+                            accentColor = 0xFF25D366L,
+                            appIcon = waIcon,
+                            replyActionIntent = demoReplyIntent,
+                            replyResultKey = "demo_reply_key",
+                            replyLabel = "Reply",
+                            actions = listOf(
+                                com.dynamicisland.app.model.NotificationActionItem("Reply", demoReplyIntent),
+                                com.dynamicisland.app.model.NotificationActionItem("Mark as read"),
+                                com.dynamicisland.app.model.NotificationActionItem("Mute")
+                            ),
+                            autoDismissSeconds = null
+                        )
+                    )
                 }
                 "split" -> {
                     stateManager.clearAllTasks()
@@ -310,7 +387,8 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             updateOverlayVisibility(isInteractiveAndUnlocked)
         }
         val filter = HardwareEventReceiver.createIntentFilter()
-        safeRegisterReceiver(hardwareReceiver, filter, exported = false)
+        safeRegisterReceiver(hardwareReceiver, filter, exported = true)
+        hardwareReceiver?.registerExtraMonitors(this)
 
         // Close system dialogs receiver to detect when notification shade / dialogs dismiss
         closeDialogsReceiver = object : BroadcastReceiver() {
@@ -323,10 +401,38 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
 
         val testFilter = IntentFilter("com.dynamicisland.TRIGGER_TEST")
         safeRegisterReceiver(testReceiver, testFilter, exported = true)
+
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        if (dm != null) {
+            displayListener = object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(displayId: Int) {}
+                override fun onDisplayRemoved(displayId: Int) {}
+                override fun onDisplayChanged(displayId: Int) {
+                    if (displayId == Display.DEFAULT_DISPLAY) {
+                        if (isVisibleAndUnlocked) {
+                            applyWindowLayout(
+                                stateManager.islandMode.value,
+                                settingsRepo.configFlow.value,
+                                stateManager.isKeyboardInputActive.value
+                            )
+                        }
+                    }
+                }
+            }
+            dm.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
+        }
     }
 
     private fun unregisterHardwareAndScreenListeners() {
+        displayListener?.let {
+            try {
+                val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+                dm?.unregisterDisplayListener(it)
+            } catch (_: Exception) {}
+            displayListener = null
+        }
         hardwareReceiver?.let {
+            it.unregisterExtraMonitors(this)
             try {
                 unregisterReceiver(it)
             } catch (_: Exception) {}
@@ -397,31 +503,58 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
         serviceScope.launch {
             kotlinx.coroutines.flow.combine(
                 stateManager.islandMode,
-                settingsRepo.configFlow
-            ) { mode, config -> Pair(mode, config) }
-                .collectLatest { (mode, config) ->
+                settingsRepo.configFlow,
+                stateManager.isKeyboardInputActive
+            ) { mode, config, keyboardActive -> Triple(mode, config, keyboardActive) }
+                .collectLatest { (mode, config, keyboardActive) ->
                     if (isVisibleAndUnlocked) {
-                        applyWindowLayout(mode, config)
+                        applyWindowLayout(mode, config, keyboardActive)
                     }
                 }
         }
     }
 
-    private fun applyWindowLayout(mode: IslandMode, config: CutoutConfig) {
+    private fun getAccurateScreenSize(display: Display?): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val b = windowManager.maximumWindowMetrics.bounds
+                if (b.width() > 0 && b.height() > 0) {
+                    return Pair(b.width(), b.height())
+                }
+            } catch (_: Exception) {}
+        }
+        if (display != null) {
+            try {
+                val p = Point()
+                @Suppress("DEPRECATION")
+                display.getRealSize(p)
+                if (p.x > 0 && p.y > 0) {
+                    return Pair(p.x, p.y)
+                }
+            } catch (_: Exception) {}
+        }
+        val m = resources.displayMetrics
+        return Pair(m.widthPixels, m.heightPixels)
+    }
+
+    private fun applyWindowLayout(
+        mode: IslandMode,
+        config: CutoutConfig,
+        isKeyboardActive: Boolean = stateManager.isKeyboardInputActive.value
+    ) {
         val params = windowLayoutParams ?: return
         val view = composeView ?: return
         val density = resources.displayMetrics.density
-        val screenMetrics = resources.displayMetrics
-        val screenW = screenMetrics.widthPixels
-        val screenH = screenMetrics.heightPixels
+        val display = getSafeDisplay()
+        val (screenW, screenH) = getAccurateScreenSize(display)
 
-        stateManager.alwaysShowAmbient = config.alwaysShowAmbientPill
+        stateManager.alwaysShowAmbient = false
         view.visibility = View.VISIBLE
 
-        val display = getSafeDisplay()
         val rotation = display?.rotation ?: Surface.ROTATION_0
-        val isLandscape = rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270 || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val isLandscape = rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270 || screenW > screenH
         val isExpanded = mode == IslandMode.EXPANDED
+        val lockFlag = if (config.showOnLockscreen) WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED else 0
 
         if (mode == IslandMode.HIDDEN) {
             params.width = 1
@@ -431,7 +564,8 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                    lockFlag
         } else {
             val bounds = OrientationHelper.calculateWindowBounds(
                 rotation = rotation,
@@ -455,15 +589,34 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             }
 
             params.y = bounds.y
-            params.flags = if (isExpanded) {
+            if (!isExpanded || !isKeyboardActive) {
+                hadFocusWhileTyping = false
+            }
+            @Suppress("DEPRECATION")
+            params.flags = if (isExpanded && isKeyboardActive) {
+                // Keep touch non-modal and omit FLAG_WATCH_OUTSIDE_TOUCH while typing so
+                // soft-keyboard keystrokes never collapse the reply card.
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                        lockFlag
+            } else if (isExpanded) {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                         WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                        WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                        WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                        lockFlag
             } else {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                        lockFlag
+            }
+            params.softInputMode = if (isExpanded && isKeyboardActive) {
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+                        WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+            } else {
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
             }
         }
 
@@ -561,6 +714,7 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
 
     companion object {
         private const val TAG = "IslandAccessibility"
+        val isRunningFlow = kotlinx.coroutines.flow.MutableStateFlow(false)
         var instance: IslandAccessibilityService? = null
             private set
 

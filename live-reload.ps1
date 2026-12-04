@@ -9,14 +9,23 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-21"
 $adb = "C:\Users\anupam kumar\AppData\Local\Android\Sdk\platform-tools\adb.exe"
 
 if (-not $Device) {
-    # Auto-detect connected ADB device
+    # Auto-detect connected ADB device, or auto-connect paired mDNS Wireless Debugging endpoint
     $deviceLine = & $adb devices | Where-Object { $_ -match "\bdevice$" } | Select-Object -First 1
+    if (-not $deviceLine) {
+        $mdnsLine = & $adb mdns services | Where-Object { $_ -match "_adb-tls-connect\._tcp\.\s+(\S+)" } | Select-Object -First 1
+        if ($mdnsLine -and ($mdnsLine -match "_adb-tls-connect\._tcp\.\s+(\S+)")) {
+            $endpoint = $Matches[1]
+            & $adb connect $endpoint | Out-Null
+            $deviceLine = & $adb devices | Where-Object { $_ -match "\bdevice$" } | Select-Object -First 1
+        }
+    }
     if ($deviceLine) {
         $Device = ($deviceLine -split "\s+")[0]
     } else {
-        $Device = "192.168.0.104:35797"
+        $Device = "192.168.1.86:37663"
     }
 }
+$env:ANDROID_SERIAL = $Device
 $projectRoot = $PSScriptRoot
 if (-not $projectRoot) { $projectRoot = Get-Location }
 

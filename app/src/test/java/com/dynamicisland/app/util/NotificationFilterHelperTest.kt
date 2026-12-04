@@ -1,0 +1,471 @@
+package com.dynamicisland.app.util
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NotificationFilterHelperTest {
+
+    @Test
+    fun ignoresGroupSummaryAndLowImportanceNotifications() {
+        assertTrue(
+            NotificationFilterHelper.shouldIgnoreGeneralNotification(
+                isGroupSummary = true,
+                importance = 4, // IMPORTANCE_HIGH
+                isOnlyAlertOnce = false,
+                isLocalOnly = false,
+                ageMs = 100L,
+                isAlreadySeenKey = false,
+                isSameSignature = false,
+                isPreviouslyDismissed = false
+            )
+        )
+
+        assertTrue(
+            NotificationFilterHelper.shouldIgnoreGeneralNotification(
+                isGroupSummary = false,
+                importance = 1, // IMPORTANCE_MIN
+                isOnlyAlertOnce = false,
+                isLocalOnly = false,
+                ageMs = 100L,
+                isAlreadySeenKey = false,
+                isSameSignature = false,
+                isPreviouslyDismissed = false
+            )
+        )
+    }
+
+    @Test
+    fun ignoresStaleOrPreviouslyDismissedSilentUpdates() {
+        // Stale > 30s old notification (e.g. lingering sync update) must not ghost-pop
+        assertTrue(
+            NotificationFilterHelper.shouldIgnoreGeneralNotification(
+                isGroupSummary = false,
+                importance = 4,
+                isOnlyAlertOnce = false,
+                isLocalOnly = false,
+                ageMs = 45_000L,
+                isAlreadySeenKey = false,
+                isSameSignature = false,
+                isPreviouslyDismissed = false
+            )
+        )
+
+        // Already dismissed notification re-updating silently with FLAG_ONLY_ALERT_ONCE stays dismissed
+        assertTrue(
+            NotificationFilterHelper.shouldIgnoreGeneralNotification(
+                isGroupSummary = false,
+                importance = 4,
+                isOnlyAlertOnce = true,
+                isLocalOnly = false,
+                ageMs = 500L,
+                isAlreadySeenKey = true,
+                isSameSignature = false,
+                isPreviouslyDismissed = true
+            )
+        )
+
+        // Identical signature already shown -> ignored
+        assertTrue(
+            NotificationFilterHelper.shouldIgnoreGeneralNotification(
+                isGroupSummary = false,
+                importance = 4,
+                isOnlyAlertOnce = false,
+                isLocalOnly = false,
+                ageMs = 200L,
+                isAlreadySeenKey = true,
+                isSameSignature = true,
+                isPreviouslyDismissed = false
+            )
+        )
+    }
+
+    @Test
+    fun allowsGenuineRealtimeNotifications() {
+        assertFalse(
+            NotificationFilterHelper.shouldIgnoreGeneralNotification(
+                isGroupSummary = false,
+                importance = 4,
+                isOnlyAlertOnce = false,
+                isLocalOnly = false,
+                ageMs = 500L,
+                isAlreadySeenKey = false,
+                isSameSignature = false,
+                isPreviouslyDismissed = false
+            )
+        )
+    }
+
+    @Test
+    fun shouldDismissOnHorizontalSwipe_allowsDismissForNotificationsAlertsOrSingleTask() {
+        assertTrue(
+            NotificationFilterHelper.shouldDismissOnHorizontalSwipe(
+                swipeDismissEnabled = true,
+                taskCount = 2,
+                isTransientOrNotification = true
+            )
+        )
+        assertTrue(
+            NotificationFilterHelper.shouldDismissOnHorizontalSwipe(
+                swipeDismissEnabled = true,
+                taskCount = 1,
+                isTransientOrNotification = false
+            )
+        )
+        // Multiple ongoing background tasks (e.g., Media + Timer) cycle instead of accidental dismiss
+        assertFalse(
+            NotificationFilterHelper.shouldDismissOnHorizontalSwipe(
+                swipeDismissEnabled = true,
+                taskCount = 2,
+                isTransientOrNotification = false
+            )
+        )
+        assertFalse(
+            NotificationFilterHelper.shouldDismissOnHorizontalSwipe(
+                swipeDismissEnabled = false,
+                taskCount = 1,
+                isTransientOrNotification = true
+            )
+        )
+    }
+
+    @Test
+    fun shouldIgnoreForDnd_respectsPriorityAllowedNotificationsAndSuppressesMutedOnes() {
+        // Priority DND active (2): app allowed by system DND priority -> DO NOT drop
+        assertFalse(
+            NotificationFilterHelper.shouldIgnoreForDnd(
+                ignoreDnd = true,
+                interruptionFilter = 2,
+                isCallOrAlarm = false,
+                isAlarm = false,
+                matchesInterruptionFilter = true,
+                isPeekSuppressed = false
+            )
+        )
+
+        // Priority DND active (2): notification suppressed by DND -> drop
+        assertTrue(
+            NotificationFilterHelper.shouldIgnoreForDnd(
+                ignoreDnd = true,
+                interruptionFilter = 2,
+                isCallOrAlarm = false,
+                isAlarm = false,
+                matchesInterruptionFilter = false,
+                isPeekSuppressed = true
+            )
+        )
+
+        // Total silence (3): drops general messages, keeps alarms/calls
+        assertTrue(
+            NotificationFilterHelper.shouldIgnoreForDnd(
+                ignoreDnd = true,
+                interruptionFilter = 3,
+                isCallOrAlarm = false,
+                isAlarm = false,
+                matchesInterruptionFilter = true,
+                isPeekSuppressed = false
+            )
+        )
+        assertFalse(
+            NotificationFilterHelper.shouldIgnoreForDnd(
+                ignoreDnd = true,
+                interruptionFilter = 3,
+                isCallOrAlarm = true,
+                isAlarm = true,
+                matchesInterruptionFilter = true,
+                isPeekSuppressed = false
+            )
+        )
+
+        // Active media transport sessions still drive the live music pill under Priority DND
+        assertFalse(
+            NotificationFilterHelper.shouldIgnoreForDnd(
+                ignoreDnd = true,
+                interruptionFilter = 2,
+                isCallOrAlarm = false,
+                isAlarm = false,
+                matchesInterruptionFilter = false,
+                isPeekSuppressed = true,
+                isMediaTransport = true
+            )
+        )
+    }
+
+    @Test
+    fun autoExpandPackages_filtersPerAppSelectionCorrectly() {
+        assertFalse(
+            NotificationFilterHelper.shouldAutoExpandPackage(
+                autoExpandEnabled = false,
+                autoExpandAllApps = true,
+                autoExpandPackages = emptySet(),
+                packageName = "com.whatsapp"
+            )
+        )
+        assertTrue(
+            NotificationFilterHelper.shouldAutoExpandPackage(
+                autoExpandEnabled = true,
+                autoExpandAllApps = true,
+                autoExpandPackages = emptySet(),
+                packageName = "com.whatsapp"
+            )
+        )
+        assertTrue(
+            NotificationFilterHelper.shouldAutoExpandPackage(
+                autoExpandEnabled = true,
+                autoExpandAllApps = false,
+                autoExpandPackages = setOf("com.whatsapp"),
+                packageName = "com.whatsapp"
+            )
+        )
+        assertFalse(
+            NotificationFilterHelper.shouldAutoExpandPackage(
+                autoExpandEnabled = true,
+                autoExpandAllApps = false,
+                autoExpandPackages = setOf("com.whatsapp"),
+                packageName = "com.instagram.android"
+            )
+        )
+    }
+
+    @Test
+    fun systemLiveActivity_exemptsTimersRecordingCallsAndScreenRecord() {
+        assertTrue(
+            NotificationFilterHelper.isSystemLiveActivity(
+                pkg = "com.google.android.deskclock",
+                category = "alarm",
+                title = "Timer",
+                text = "04:59",
+                hasMediaSession = false
+            )
+        )
+        assertTrue(
+            NotificationFilterHelper.isSystemLiveActivity(
+                pkg = "com.android.systemui",
+                category = null,
+                title = "Screen recording",
+                text = "Tap to stop recording",
+                hasMediaSession = false
+            )
+        )
+        assertFalse(
+            NotificationFilterHelper.isSystemLiveActivity(
+                pkg = "com.instagram.android",
+                category = "social",
+                title = "New DM",
+                text = "Check this out",
+                hasMediaSession = false
+            )
+        )
+    }
+
+    @Test
+    fun classifyClockNotification_separatesUpcomingAlarmsFromTimersAndStopwatch() {
+        val nowMs = 1_700_000_000_000L
+
+        // Bug #1: Upcoming alarm saying "Alarm will go off in 1 hour (10:30)" must NOT become a Timer!
+        assertEquals(
+            ClockNotificationKind.NONE,
+            NotificationFilterHelper.classifyClockNotification(
+                pkg = "com.google.android.deskclock",
+                channelId = "UpcomingAlarms",
+                category = "alarm",
+                title = "Upcoming alarm",
+                text = "Mon 10:30 • Alarm will go off in 1 hour",
+                hasChronometer = false,
+                actionTitles = listOf("Dismiss now"),
+                nowMs = nowMs,
+                whenMs = nowMs + 3_600_000L
+            )
+        )
+
+        // Real Timer notification with chronometer / pause & +1:00 actions -> TIMER
+        assertEquals(
+            ClockNotificationKind.TIMER,
+            NotificationFilterHelper.classifyClockNotification(
+                pkg = "com.google.android.deskclock",
+                channelId = "timer_v2",
+                category = null,
+                title = "05:00",
+                text = "Kitchen Timer",
+                hasChronometer = true,
+                actionTitles = listOf("Pause", "+1:00", "Reset"),
+                nowMs = nowMs,
+                whenMs = nowMs + 300_000L
+            )
+        )
+
+        // Stopwatch notification with Lap / Pause -> STOPWATCH
+        assertEquals(
+            ClockNotificationKind.STOPWATCH,
+            NotificationFilterHelper.classifyClockNotification(
+                pkg = "com.google.android.deskclock",
+                channelId = "Stopwatch",
+                category = "stopwatch",
+                title = "Stopwatch",
+                text = "00:14",
+                hasChronometer = true,
+                actionTitles = listOf("Lap", "Pause"),
+                nowMs = nowMs,
+                whenMs = nowMs - 14_000L
+            )
+        )
+    }
+
+    @Test
+    fun callClassifier_excludesAiVoiceAssistantsAndPostCallSummaries() {
+        // ChatGPT Voice using CATEGORY_CALL must NOT activate Call Pill
+        assertFalse(
+            NotificationFilterHelper.isPhoneOrVoipCall(
+                pkg = "com.openai.chatgpt",
+                category = "call",
+                title = "ChatGPT",
+                text = "Voice session active",
+                actionTitles = listOf("End"),
+                hasCallStyleExtras = true,
+                isOngoing = true
+            )
+        )
+
+        // Gemini Live listening via mic must NOT activate Call Pill
+        assertFalse(
+            NotificationFilterHelper.isPhoneOrVoipCall(
+                pkg = "com.google.android.apps.googlequicksearchbox",
+                category = "call",
+                title = "Gemini Live",
+                text = "Listening...",
+                actionTitles = listOf("Pause"),
+                hasCallStyleExtras = false,
+                isOngoing = true
+            )
+        )
+
+        // Truecaller post-call / missed call summary must NOT trigger or sustain Call Pill
+        assertFalse(
+            NotificationFilterHelper.isPhoneOrVoipCall(
+                pkg = "com.truecaller",
+                category = null,
+                title = "Missed call",
+                text = "+91 98765 43210 • 2m ago",
+                actionTitles = listOf("Call back", "Message"),
+                hasCallStyleExtras = false,
+                isOngoing = false
+            )
+        )
+
+        // Real incoming Phone call with Answer & Decline -> true, and incoming = true
+        assertTrue(
+            NotificationFilterHelper.isPhoneOrVoipCall(
+                pkg = "com.google.android.dialer",
+                category = "call",
+                title = "John Doe",
+                text = "Mobile",
+                actionTitles = listOf("Decline", "Answer"),
+                hasCallStyleExtras = true,
+                isOngoing = true
+            )
+        )
+        assertTrue(
+            NotificationFilterHelper.isIncomingCallNotification(
+                title = "John Doe",
+                text = "Mobile",
+                actionTitles = listOf("Decline", "Answer"),
+                hasAnswerExtraIntent = true,
+                isTelecomRinging = true
+            )
+        )
+        // Ongoing answered call without answer intent -> incoming = false
+        assertFalse(
+            NotificationFilterHelper.isIncomingCallNotification(
+                title = "John Doe",
+                text = "00:12",
+                actionTitles = listOf("Hang up", "Speaker"),
+                hasAnswerExtraIntent = false,
+                isTelecomRinging = false
+            )
+        )
+    }
+
+    @Test
+    fun navigationClassifier_ignoresOrdinaryMapsNotifications() {
+        // Bug #6: Normal Maps notification (review/traffic/saved place) must NOT open Navigation pill
+        assertFalse(
+            NotificationFilterHelper.isActiveNavigationNotification(
+                pkg = "com.google.android.apps.maps",
+                category = "recommendation",
+                channelId = "Recommendations",
+                isOngoing = false,
+                title = "Your photo reached 1,000 views",
+                text = "See how your contributions help others",
+                subText = "",
+                actionTitles = emptyList()
+            )
+        )
+
+        // Real active route with Exit Navigation & ongoing -> true
+        assertTrue(
+            NotificationFilterHelper.isActiveNavigationNotification(
+                pkg = "com.google.android.apps.maps",
+                category = "navigation",
+                channelId = "Navigation",
+                isOngoing = true,
+                title = "350 m • Turn right onto MG Road",
+                text = "Turn right onto MG Road",
+                subText = "12 min (4.1 km)",
+                actionTitles = listOf("Exit navigation")
+            )
+        )
+    }
+
+    @Test
+    fun whatsappChatWithMuteAction_neverTriggersCallPill() {
+        // Bug #5 regression guard: WhatsApp chats have [Reply, Mark as read, Mute] — "Mute" is mute chat, NOT a call!
+        assertFalse(
+            NotificationFilterHelper.isPhoneOrVoipCall(
+                pkg = "com.whatsapp",
+                category = "msg",
+                title = "Instinct",
+                text = "Main badhiya bro 😊",
+                actionTitles = listOf("Reply", "Mark as read", "Mute"),
+                hasCallStyleExtras = false,
+                isOngoing = false
+            )
+        )
+        assertFalse(
+            NotificationFilterHelper.isPhoneOrVoipCall(
+                pkg = "com.whatsapp",
+                category = null,
+                title = "Group Chat",
+                text = "See you tomorrow",
+                actionTitles = listOf("Reply", "Mute"),
+                hasCallStyleExtras = false,
+                isOngoing = false
+            )
+        )
+    }
+
+    @Test
+    fun progressAndScreenshotAndScreenRecord_bypassAllowlistAsSystemLive() {
+        assertTrue(
+            NotificationFilterHelper.isSystemLiveActivity(
+                pkg = "com.android.providers.downloads",
+                category = "progress",
+                channelId = "downloads",
+                title = "Downloading update.zip",
+                text = "64%",
+                hasMediaSession = false,
+                hasProgress = true
+            )
+        )
+        assertTrue(
+            NotificationFilterHelper.isSystemLiveActivity(
+                pkg = "com.android.systemui",
+                category = null,
+                channelId = "screenshot",
+                title = "Screenshot saved",
+                text = "Tap to share",
+                hasMediaSession = false
+            )
+        )
+    }
+}

@@ -64,20 +64,26 @@ object OrientationHelper {
         if (!isLandscape) {
             // PORTRAIT
             return if (isExpanded) {
+                val maxExpandedH = maxOf(config.expandedHeight + 170f, 350f)
                 WindowBounds(
                     x = 0,
                     y = (config.offsetY * density).toInt(),
                     width = (config.expandedWidth * density).toInt() + (8 * density).toInt(),
-                    height = (config.expandedHeight * density).toInt() + (8 * density).toInt(),
+                    height = minOf((maxExpandedH * density).toInt(), screenH - (24 * density).toInt()),
                     gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 )
             } else {
-                val pillW = (config.pillWidth * density).toInt()
+                val pillW = (maxOf(config.pillWidth, config.cutoutGap + 60f) * density).toInt()
                 val pillH = (config.pillHeight * density).toInt()
+                val splitExtra = if (config.enableAutoSplit) {
+                    ((config.splitSpacing + config.secondarySize + 20f) * 2f * density).toInt()
+                } else {
+                    (64 * density).toInt()
+                }
                 WindowBounds(
                     x = (config.offsetX * density).toInt(),
                     y = ((config.offsetY - 4f) * density).toInt().coerceAtLeast(0),
-                    width = maxOf(pillW + (48 * density).toInt(), (200 * density).toInt()),
+                    width = maxOf(pillW + splitExtra, (240 * density).toInt()),
                     height = maxOf(pillH + (28 * density).toInt(), (64 * density).toInt()),
                     gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 )
@@ -85,52 +91,74 @@ object OrientationHelper {
         }
 
         // LANDSCAPE MODE:
-        // Anchors strictly to the physical camera!
-        if (isExpanded) {
-            val expW = minOf((config.expandedWidth * density).toInt(), screenW - (32 * density).toInt())
-            val expH = minOf((config.expandedHeight * density).toInt(), screenH - (24 * density).toInt())
-
-            val targetX = if (rotation == 1) {
-                // Camera on Left: extend from left edge with padding
-                16
-            } else if (rotation == 3) {
-                // Camera on Right: extend to right edge with padding
-                screenW - expW - 16
+        // Respect user preference: "camera" anchors over the physical cutout; "top" centers at top edge.
+        if (config.landscapePosition == "camera") {
+            return if (isExpanded) {
+                val maxExpandedH = maxOf(config.expandedHeight + 170f, 350f)
+                val expW = minOf((config.expandedWidth * density).toInt() + (8 * density).toInt(), screenW - (32 * density).toInt())
+                val expH = minOf((maxExpandedH * density).toInt(), screenH - (24 * density).toInt())
+                val targetX = (camX - (expW / 2f)).toInt().coerceIn((12 * density).toInt(), (screenW - expW - (12 * density).toInt()).coerceAtLeast(0))
+                val targetY = (camY - ((config.pillHeight * density) / 2f)).toInt().coerceIn((6 * density).toInt(), (screenH - expH - (12 * density).toInt()).coerceAtLeast(0))
+                WindowBounds(
+                    x = targetX,
+                    y = targetY,
+                    width = expW,
+                    height = expH,
+                    gravity = Gravity.TOP or Gravity.START
+                )
             } else {
-                (screenW - expW) / 2
+                val pillW = (maxOf(config.pillWidth, config.cutoutGap + 60f) * density).toInt()
+                val pillH = (config.pillHeight * density).toInt()
+                val splitExtra = if (config.enableAutoSplit) {
+                    ((config.splitSpacing + config.secondarySize + 16f) * 2f * density).toInt()
+                } else {
+                    (48 * density).toInt()
+                }
+                val winW = maxOf(pillW + splitExtra, (220 * density).toInt()).coerceAtMost(screenW)
+                val winH = maxOf(pillH + (28 * density).toInt(), (64 * density).toInt())
+                val targetX = (camX - (winW / 2f)).toInt().coerceIn(0, (screenW - winW).coerceAtLeast(0))
+                val targetY = (camY - (pillH / 2f) - (4 * density)).toInt().coerceIn(0, (screenH - winH).coerceAtLeast(0))
+                WindowBounds(
+                    x = targetX,
+                    y = targetY,
+                    width = winW,
+                    height = winH,
+                    gravity = Gravity.TOP or Gravity.START
+                )
             }
-            val targetY = maxOf(16, (camY - expH / 2f).toInt())
+        }
 
-            return WindowBounds(
-                x = targetX,
+        return if (isExpanded) {
+            val maxExpandedH = maxOf(config.expandedHeight + 170f, 350f)
+            val expW = minOf((config.expandedWidth * density).toInt() + (8 * density).toInt(), screenW - (32 * density).toInt())
+            val expH = minOf((maxExpandedH * density).toInt(), screenH - (24 * density).toInt())
+            val targetY = (config.offsetY.coerceIn(6f, 20f) * density).toInt()
+
+            WindowBounds(
+                x = 0,
                 y = targetY,
                 width = expW,
                 height = expH,
-                gravity = Gravity.TOP or Gravity.START
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         } else {
-            val pillW = (config.pillWidth * density).toInt()
+            val pillW = (maxOf(config.pillWidth, config.cutoutGap + 60f) * density).toInt()
             val pillH = (config.pillHeight * density).toInt()
-            val winW = maxOf(pillW + (48 * density).toInt(), (200 * density).toInt())
-            val winH = maxOf(pillH + (28 * density).toInt(), (64 * density).toInt())
-
-            val targetX = if (rotation == 1) {
-                // Camera on Left: anchored directly at the left edge covering punch hole
-                0
-            } else if (rotation == 3) {
-                // Camera on Right: anchored at the right edge
-                screenW - winW
+            val splitExtra = if (config.enableAutoSplit) {
+                ((config.splitSpacing + config.secondarySize + 16f) * 2f * density).toInt()
             } else {
-                (camX - winW / 2f).toInt()
+                (48 * density).toInt()
             }
-            val targetY = (camY - winH / 2f).toInt().coerceAtLeast(0)
+            val winW = maxOf(pillW + splitExtra, (220 * density).toInt())
+            val winH = maxOf(pillH + (28 * density).toInt(), (64 * density).toInt())
+            val targetY = ((config.offsetY - 4f).coerceIn(4f, 16f) * density).toInt()
 
-            return WindowBounds(
-                x = targetX,
+            WindowBounds(
+                x = 0,
                 y = targetY,
                 width = winW,
                 height = winH,
-                gravity = Gravity.TOP or Gravity.START
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         }
     }
