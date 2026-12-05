@@ -63,4 +63,18 @@ class CutoutDetectionHelperTest {
         assertEquals("spring", expressive.animationStyle)
         assertFalse(expressive.hideInForeground)
     }
+
+    @Test
+    fun computeFit_widePillCutout_scalesCutoutGapAndWidthProportionally() {
+        // 1200px wide screen, density 3.0, dual-camera pill cutout 180px (60dp) wide x 60px (20dp) tall
+        val fit = CutoutDetectionHelper.computeFitFromCutoutRects(
+            screenWidthPx = 1200,
+            density = 3.0f,
+            rects = listOf(CutoutRectPx(left = 510, top = 36, right = 690, bottom = 96))
+        )
+        assertEquals(CutoutPosition.PILL_CUTOUT, fit.position)
+        assertEquals(0f, fit.offsetX, 0.01f)
+        assertTrue(fit.cutoutGap >= 76f)
+        assertTrue(fit.pillWidth >= fit.cutoutGap + 60f)
+    }
 }

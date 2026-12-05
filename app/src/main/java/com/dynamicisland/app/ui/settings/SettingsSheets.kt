@@ -350,6 +350,14 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(hideInForeground = it)) }
                     )
+                    FlagshipDivider()
+                    FlagshipToggleRow(
+                        title = "Hide in Notification Panel",
+                        subtitle = "Auto-hide pill when pulling down notification shade or quick settings",
+                        checked = config.hideInNotificationPanel,
+                        isNothing = isNothing,
+                        onCheckedChange = { settingsRepo.updateConfig(config.copy(hideInNotificationPanel = it)) }
+                    )
                 }
                 ActiveSheet.APPS -> AppsSheetBody(
                     context = context,
@@ -449,7 +457,7 @@ private fun CutoutSheetBody(
                         newPresetName = ""
                         showPresetInput = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = FlagshipColors.accentPrimary(isNothing)),
+                    colors = ButtonDefaults.buttonColors(containerColor = if (isNothing) FlagshipColors.NothingRed else FlagshipColors.accentPrimary(false)),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Add", color = Color.White, fontSize = 12.sp)
@@ -574,7 +582,7 @@ private fun CutoutSheetBody(
         FlagshipCapsuleSlider(
             label = "Corner Radius",
             value = config.pillRadius,
-            valueRange = 10f..26f,
+            valueRange = 4f..26f,
             unit = "dp",
             isNothing = isNothing,
             onValueChange = {
@@ -587,7 +595,7 @@ private fun CutoutSheetBody(
         FlagshipCapsuleSlider(
             label = "Camera Cutout Gap",
             value = config.cutoutGap,
-            valueRange = 16f..60f,
+            valueRange = 16f..88f,
             unit = "dp",
             isNothing = isNothing,
             onValueChange = {
@@ -645,7 +653,7 @@ private data class InstalledAppItem(
     val icon: Bitmap?
 )
 
-private fun drawableToAppBitmap(drawable: android.graphics.drawable.Drawable): Bitmap {
+internal fun drawableToAppBitmap(drawable: android.graphics.drawable.Drawable): Bitmap {
     if (drawable is android.graphics.drawable.BitmapDrawable && drawable.bitmap != null) {
         return drawable.bitmap
     }
@@ -751,11 +759,7 @@ private fun AppsSheetBody(
                 isNothing = isNothing,
                 onCheckedChange = { allowAll ->
                     allowAllState = allowAll
-                    if (allowAll) {
-                        currentSelected.clear()
-                    } else if (currentSelected.isEmpty()) {
-                        installedApps.take(5).forEach { currentSelected[it.packageName] = true }
-                    }
+                    currentSelected.clear()
                 }
             )
         }
@@ -767,17 +771,36 @@ private fun AppsSheetBody(
                 CircularProgressIndicator(color = FlagshipColors.accentPrimary(isNothing))
             }
         } else {
+            val toggleApp: (String, Boolean) -> Unit = { pkg, targetChecked ->
+                if (allowAllState) {
+                    if (!targetChecked) {
+                        allowAllState = false
+                        currentSelected.clear()
+                        installedApps.forEach { item ->
+                            if (item.packageName != pkg) {
+                                currentSelected[item.packageName] = true
+                            }
+                        }
+                    }
+                } else {
+                    if (targetChecked) {
+                        currentSelected[pkg] = true
+                        if (installedApps.isNotEmpty() && installedApps.all { currentSelected[it.packageName] == true }) {
+                            allowAllState = true
+                            currentSelected.clear()
+                        }
+                    } else {
+                        currentSelected.remove(pkg)
+                    }
+                }
+            }
             LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 items(filtered, key = { it.packageName }) { app ->
-                    val checked = currentSelected[app.packageName] == true
+                    val checked = allowAllState || currentSelected[app.packageName] == true
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                allowAllState = false
-                                if (checked) currentSelected.remove(app.packageName)
-                                else currentSelected[app.packageName] = true
-                            }
+                            .clickable { toggleApp(app.packageName, !checked) }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -816,11 +839,7 @@ private fun AppsSheetBody(
                         FlagshipToggleSwitch(
                             checked = checked,
                             isNothing = isNothing,
-                            onCheckedChange = { isChecked ->
-                                allowAllState = false
-                                if (isChecked) currentSelected[app.packageName] = true
-                                else currentSelected.remove(app.packageName)
-                            }
+                            onCheckedChange = { isChecked -> toggleApp(app.packageName, isChecked) }
                         )
                     }
                 }
@@ -830,11 +849,19 @@ private fun AppsSheetBody(
         Spacer(modifier = Modifier.height(10.dp))
         Button(
             onClick = { onSave(allowAllState, currentSelected.keys.toSet()) },
-            colors = ButtonDefaults.buttonColors(containerColor = FlagshipColors.accentPrimary(isNothing)),
+            enabled = allowAllState || currentSelected.isNotEmpty(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isNothing) FlagshipColors.NothingRed else FlagshipColors.accentPrimary(false),
+                disabledContainerColor = Color.White.copy(alpha = 0.1f)
+            ),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(actionLabel, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = if (allowAllState || currentSelected.isNotEmpty()) actionLabel else "Select at least 1 app",
+                color = if (allowAllState || currentSelected.isNotEmpty()) Color.White else Color(0xFF71717A),
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }

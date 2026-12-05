@@ -80,13 +80,16 @@ fun SettingsScreen(
         mutableStateOf(NativeHeadsUpHelper.isNativeHeadsUpEnabled(context))
     }
 
-    // First-launch hardware DisplayCutout auto-snap
+    // First-launch hardware DisplayCutout auto-snap (waits for portrait insets before marking done)
     LaunchedEffect(Unit) {
         if (!settingsRepo.hasRunInitialCutoutAutoDetect()) {
             view.post {
-                val fit = CutoutDetectionHelper.detectFromView(view)
-                settingsRepo.updateConfig(CutoutDetectionHelper.applyFitToConfig(config, fit))
-                settingsRepo.markInitialCutoutAutoDetected()
+                val dm = view.resources.displayMetrics
+                if (dm.widthPixels <= dm.heightPixels && CutoutDetectionHelper.hasPortraitCutout(view)) {
+                    val fit = CutoutDetectionHelper.detectFromView(view)
+                    settingsRepo.updateConfig(CutoutDetectionHelper.applyFitToConfig(config, fit))
+                    settingsRepo.markInitialCutoutAutoDetected()
+                }
             }
         }
     }

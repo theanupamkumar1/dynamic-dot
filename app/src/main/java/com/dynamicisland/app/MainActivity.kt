@@ -100,6 +100,19 @@ class MainActivity : ComponentActivity() {
         stateManager.removeTask("secondary_calibration_task")
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            // Defer launcher icon alias switching until user leaves MainActivity so Android's
+            // PackageManager never force-closes the app mid-session when toggling themes.
+            settingsRepo.syncFromBridge()
+            com.dynamicisland.app.util.DeviceThemeHelper.syncLauncherIcon(
+                applicationContext,
+                settingsRepo.configFlow.value.theme
+            )
+        }
+    }
+
     private fun startOverlayService() {
         if (!Settings.canDrawOverlays(this)) return
 

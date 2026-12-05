@@ -39,12 +39,33 @@
             android:name=".MainActivity"
             android:exported="true"
             android:process=":ui"
-            android:theme="@style/Theme.DynamicIsland">
+            android:theme="@style/Theme.DynamicIsland" />
+
+        <activity-alias
+            android:name=".LauncherRegular"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherNothing"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_nothing"
+            android:roundIcon="@mipmap/ic_launcher_nothing_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Cross-process IPC Bridge so closing/killing the Settings UI never drops the Island overlay -->
         <provider

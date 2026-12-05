@@ -889,8 +889,12 @@ private fun CompactCutoutPillLayout(
             if (placeables.size >= 3) {
                 val left = placeables[0]
                 val right = placeables[placeables.lastIndex]
-                left.placeRelative(0, (h - left.height) / 2)
-                right.placeRelative((w - right.width).coerceAtLeast(0), (h - right.height) / 2)
+                val gapLeft = (w - gapPx) / 2
+                val gapRight = gapLeft + gapPx
+                val leftX = (gapLeft - left.width).coerceAtLeast(0)
+                val rightX = gapRight.coerceAtMost((w - right.width).coerceAtLeast(0))
+                left.placeRelative(leftX, (h - left.height) / 2)
+                right.placeRelative(rightX, (h - right.height) / 2)
             } else {
                 var x = 0
                 placeables.forEach { p ->

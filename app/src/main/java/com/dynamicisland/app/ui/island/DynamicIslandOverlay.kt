@@ -96,11 +96,13 @@ fun DynamicIslandOverlay(
 
     val view = LocalView.current
     val isForegroundMatching by stateManager.isForegroundAppMatching.collectAsState()
+    val isNotificationPanelOpen by stateManager.isNotificationPanelOpen.collectAsState()
     val isKeyboardActive by stateManager.isKeyboardInputActive.collectAsState()
 
     val shouldBeVisible = mode != IslandMode.HIDDEN &&
         primaryTask != null &&
-        !(config.hideInForeground && isForegroundMatching)
+        !(config.hideInForeground && isForegroundMatching) &&
+        !(config.hideInNotificationPanel && isNotificationPanelOpen)
 
     var renderedTask by remember { mutableStateOf<IslandTask?>(null) }
     var renderedSecondaryTask by remember { mutableStateOf<IslandTask?>(null) }
@@ -634,11 +636,11 @@ fun DynamicIslandOverlay(
             } else {
                 0.dp
             }
-            val pillShape = if (isExpanded && openW.value > 0.35f) {
-                RoundedCornerShape(animatedRadius.coerceAtLeast(0.dp))
-            } else {
-                RoundedCornerShape(50)
-            }
+            val cornerT = ((openW.value - 0.15f) / 0.35f).coerceIn(0f, 1f)
+            val dotRadius = (currentPillHeightDp / 2f).coerceAtLeast(0.dp)
+            val targetCornerRadius = animatedRadius.coerceAtLeast(0.dp)
+            val effectiveCornerRadius = dotRadius + (targetCornerRadius - dotRadius) * cornerT
+            val pillShape = RoundedCornerShape(effectiveCornerRadius.coerceAtLeast(0.dp))
             Box(
                 modifier = Modifier
                     .offset(y = compactVerticalCenterOffset)

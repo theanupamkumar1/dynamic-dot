@@ -59,6 +59,7 @@ object ConfigJsonMapper {
                 put("theme", config.theme.name)
                 put("activePresetName", config.activePresetName ?: JSONObject.NULL)
                 put("hideInForeground", config.hideInForeground)
+                put("hideInNotificationPanel", config.hideInNotificationPanel)
                 put("dynamicWaveColor", config.dynamicWaveColor)
                 put("ignoreDnd", config.ignoreDnd)
                 put("ignoreOngoing", config.ignoreOngoing)
@@ -138,6 +139,7 @@ object ConfigJsonMapper {
                     theme = theme,
                     activePresetName = presetName,
                     hideInForeground = o.optBoolean("hideInForeground", true),
+                    hideInNotificationPanel = o.optBoolean("hideInNotificationPanel", true),
                     dynamicWaveColor = o.optBoolean("dynamicWaveColor", o.optBoolean("colorizeFromArtwork", true)),
                     ignoreDnd = o.optBoolean("ignoreDnd", true),
                     ignoreOngoing = o.optBoolean("ignoreOngoing", true),

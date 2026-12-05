@@ -45,6 +45,7 @@ class SettingsRepository(context: Context) {
     init {
         if (isMain) {
             prefs.registerOnSharedPreferenceChangeListener(prefListener)
+            com.dynamicisland.app.util.DeviceThemeHelper.syncLauncherIcon(appContext, _configFlow.value.theme)
             // Seed an initial preset if empty so user has an immediate example
             if (_savedPresetsFlow.value.isEmpty()) {
                 val defaultPreset = CustomPreset(
@@ -117,6 +118,7 @@ class SettingsRepository(context: Context) {
             putString(KEY_THEME, config.theme.name)
             putString(KEY_ACTIVE_PRESET_NAME, config.activePresetName)
             putBoolean(KEY_HIDE_IN_FOREGROUND, config.hideInForeground)
+            putBoolean(KEY_HIDE_IN_NOTIFICATION_PANEL, config.hideInNotificationPanel)
             putBoolean(KEY_DYNAMIC_WAVE_COLOR, config.dynamicWaveColor)
             putBoolean(KEY_IGNORE_DND, config.ignoreDnd)
             putBoolean(KEY_IGNORE_ONGOING, config.ignoreOngoing)
@@ -144,6 +146,7 @@ class SettingsRepository(context: Context) {
             putString(KEY_EXPERIENCE_MODE, config.experienceMode)
             apply()
         }
+
     }
 
     fun toggleAllowedPackage(pkg: String) {
@@ -352,11 +355,12 @@ class SettingsRepository(context: Context) {
             CutoutPosition.CENTER_PUNCH_HOLE
         }
 
-        val themeName = prefs.getString(KEY_THEME, IslandTheme.REGULAR.name)
+        val defaultTheme = com.dynamicisland.app.util.DeviceThemeHelper.defaultThemeForDevice()
+        val themeName = prefs.getString(KEY_THEME, defaultTheme.name)
         val theme = try {
-            IslandTheme.valueOf(themeName ?: IslandTheme.REGULAR.name)
+            IslandTheme.valueOf(themeName ?: defaultTheme.name)
         } catch (_: Exception) {
-            IslandTheme.REGULAR
+            defaultTheme
         }
 
         return CutoutConfig(
@@ -375,6 +379,7 @@ class SettingsRepository(context: Context) {
             theme = theme,
             activePresetName = prefs.getString(KEY_ACTIVE_PRESET_NAME, null),
             hideInForeground = prefs.getBoolean(KEY_HIDE_IN_FOREGROUND, true),
+            hideInNotificationPanel = prefs.getBoolean(KEY_HIDE_IN_NOTIFICATION_PANEL, true),
             dynamicWaveColor = prefs.getBoolean(
                 KEY_DYNAMIC_WAVE_COLOR,
                 prefs.getBoolean(KEY_LEGACY_COLORIZE_ARTWORK, true)
@@ -426,6 +431,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_SAVED_PRESETS = "saved_custom_presets"
         private const val KEY_ACTIVE_PRESET_NAME = "active_preset_name"
         private const val KEY_HIDE_IN_FOREGROUND = "hide_in_foreground"
+        private const val KEY_HIDE_IN_NOTIFICATION_PANEL = "hide_in_notification_panel"
         private const val KEY_DYNAMIC_WAVE_COLOR = "dynamic_wave_color"
         private const val KEY_LEGACY_COLORIZE_ARTWORK = "colorize_artwork"
         private const val KEY_IGNORE_DND = "ignore_dnd"

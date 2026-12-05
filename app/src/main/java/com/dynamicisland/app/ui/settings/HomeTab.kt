@@ -104,7 +104,7 @@ internal fun HomeTabContent(
         }
     }
 
-    // 2. Hero Island Stage Card
+    // 1. Hero Island Stage Card
     FlagshipCard(isNothing = isNothing) {
         // Header Row: Drag Prompt + Compact ▶ Test Pill
         Row(
@@ -141,7 +141,8 @@ internal fun HomeTabContent(
                             if (isNothing) Brush.horizontalGradient(listOf(Color.White, Color.White))
                             else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.16f)))
                         } else {
-                            FlagshipColors.primaryBrush(isNothing)
+                            if (isNothing) Brush.horizontalGradient(listOf(FlagshipColors.NothingRed, FlagshipColors.NothingRed))
+                            else FlagshipColors.primaryBrush(false)
                         }
                     )
                     .border(
@@ -456,12 +457,14 @@ internal fun HomeTabContent(
     Spacer(modifier = Modifier.height(10.dp))
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Max),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         StyleCard(
-            title = "Obsidian Glass",
-            description = "Spatial OLED dark glass & indigo glow.",
+            title = "Classic Island",
+            description = "Glossy OLED black pill, smooth springs & dynamic color waves.",
             selected = config.theme == IslandTheme.REGULAR,
             bgBrush = if (config.theme == IslandTheme.REGULAR) {
                 Brush.verticalGradient(listOf(Color(0xFF4F46E5).copy(alpha = 0.22f), FlagshipColors.ObsidianCard))
@@ -472,19 +475,23 @@ internal fun HomeTabContent(
             checkColor = FlagshipColors.BlueEnd,
             monoTitle = false,
             onClick = { settingsRepo.setTheme(IslandTheme.REGULAR) },
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
         )
 
         StyleCard(
-            title = "NOTHING OS 3.0",
-            description = "NDot matrix, matte black & red accents.",
+            title = "Dot Matrix Island",
+            description = "Monospace labels, matte black frame & signature red accents.",
             selected = config.theme == IslandTheme.NOTHING,
             bgBrush = Brush.verticalGradient(listOf(FlagshipColors.NothingCard, FlagshipColors.NothingCard)),
             borderColor = if (config.theme == IslandTheme.NOTHING) FlagshipColors.NothingRed else FlagshipColors.cardBorder(isNothing),
             checkColor = FlagshipColors.NothingRed,
             monoTitle = true,
             onClick = { settingsRepo.setTheme(IslandTheme.NOTHING) },
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
         )
     }
 
@@ -594,8 +601,8 @@ internal fun HomeTabContent(
                             text = mode.subtitle,
                             color = Color(0xFFA1A1AA),
                             fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            lineHeight = 14.5.sp,
+                            maxLines = 2
                         )
                     }
                 }
@@ -605,11 +612,19 @@ internal fun HomeTabContent(
                         .size(20.dp)
                         .clip(CircleShape)
                         .background(
-                            if (selected) FlagshipColors.accentPrimary(isNothing) else Color.Transparent
+                            when {
+                                selected && isNothing -> FlagshipColors.NothingRed
+                                selected -> FlagshipColors.accentPrimary(false)
+                                else -> Color.Transparent
+                            }
                         )
                         .border(
                             1.5.dp,
-                            if (selected) FlagshipColors.accentPrimary(isNothing) else Color.White.copy(alpha = 0.18f),
+                            when {
+                                selected && isNothing -> FlagshipColors.NothingRed
+                                selected -> FlagshipColors.accentPrimary(false)
+                                else -> Color.White.copy(alpha = 0.18f)
+                            },
                             CircleShape
                         ),
                     contentAlignment = Alignment.Center
@@ -648,7 +663,7 @@ private fun PreviewMiniChip(
     ) {
         Text(
             text = label,
-            color = if (active) Color.White else Color(0xFFA1A1AA),
+            color = if (active) FlagshipColors.accentOnPrimary(isNothing) else Color(0xFFA1A1AA),
             fontSize = if (isNothing && active) 9.sp else 10.5.sp,
             fontWeight = FontWeight.SemiBold,
             fontFamily = if (isNothing && active) FontFamily.Monospace else FontFamily.Default
@@ -728,19 +743,28 @@ private fun StyleCard(
             Text(
                 text = title,
                 color = Color.White,
-                fontSize = if (monoTitle) 10.5.sp else 13.sp,
+                fontSize = if (monoTitle) 11.sp else 12.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = if (monoTitle) FontFamily.Monospace else FontFamily.Default,
-                maxLines = 1
+                maxLines = 2,
+                lineHeight = 14.sp,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 6.dp)
             )
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(checkColor),
-                    contentAlignment = Alignment.Center
-                ) {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) checkColor else Color.Transparent)
+                    .border(
+                        1.5.dp,
+                        if (selected) checkColor else Color.White.copy(alpha = 0.18f),
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = "Selected",

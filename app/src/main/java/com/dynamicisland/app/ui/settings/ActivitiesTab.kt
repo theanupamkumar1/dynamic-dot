@@ -3,6 +3,8 @@ package com.dynamicisland.app.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -12,6 +14,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,13 +29,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -40,16 +48,19 @@ import androidx.compose.ui.unit.sp
 import com.dynamicisland.app.manager.SettingsRepository
 import com.dynamicisland.app.model.CutoutConfig
 import com.dynamicisland.app.util.NativeHeadsUpHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private data class SourceBadge(val label: String, val color: Color)
-
-private val SOURCE_BADGES = listOf(
-    SourceBadge("WA", Color(0xFF25D366)),
-    SourceBadge("SP", Color(0xFF1DB954)),
-    SourceBadge("GM", Color(0xFFEA4335)),
-    SourceBadge("UB", Color(0xFFA1A1AA)),
-    SourceBadge("TM", Color(0xFFF59E0B))
+private val PREFERRED_PREVIEW_PACKAGES = listOf(
+    "com.whatsapp",
+    "com.instagram.android",
+    "com.google.android.gm",
+    "com.spotify.music",
+    "com.google.android.youtube",
+    "org.telegram.messenger",
+    "com.google.android.apps.messaging",
+    "com.google.android.dialer"
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -81,7 +92,7 @@ internal fun ActivitiesTabContent(
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            listOf("Dual Split", "Triple Pill").forEachIndexed { index, label ->
+            listOf("Dual Split", "Triple Split").forEachIndexed { index, label ->
                 val selected = pagerState.currentPage == index
                 Box(
                     modifier = Modifier
@@ -97,7 +108,7 @@ internal fun ActivitiesTabContent(
                 ) {
                     Text(
                         text = label,
-                        color = if (selected) Color.White else Color(0xFFA1A1AA),
+                        color = if (selected) FlagshipColors.accentOnPrimary(isNothing) else Color(0xFFA1A1AA),
                         fontSize = 11.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         fontFamily = if (selected && isNothing) FontFamily.Monospace else FontFamily.Default
@@ -281,6 +292,41 @@ internal fun ActivitiesTabContent(
     FlagshipSectionLabel(text = "Notification Sources", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
 
+    var sourcePreviewIcons by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    LaunchedEffect(config.allowedPackages) {
+        sourcePreviewIcons = withContext(Dispatchers.IO) {
+            val pm = context.packageManager
+            val bitmaps = mutableListOf<Bitmap>()
+            if (config.allowedPackages.isNotEmpty()) {
+                for (pkg in config.allowedPackages.sorted().take(4)) {
+                    try {
+                        bitmaps.add(drawableToAppBitmap(pm.getApplicationIcon(pkg)))
+                    } catch (_: Exception) {}
+                }
+            } else {
+                val intent = Intent(Intent.ACTION_MAIN, null).apply {
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                }
+                val launcherPkgs = try {
+                    pm.queryIntentActivities(intent, 0)
+                        .map { it.activityInfo.packageName }
+                        .filter { it != context.packageName }
+                        .distinct()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val ordered = (PREFERRED_PREVIEW_PACKAGES.filter { it in launcherPkgs } +
+                    launcherPkgs.filter { it !in PREFERRED_PREVIEW_PACKAGES }).take(4)
+                for (pkg in ordered) {
+                    try {
+                        bitmaps.add(drawableToAppBitmap(pm.getApplicationIcon(pkg)))
+                    } catch (_: Exception) {}
+                }
+            }
+            bitmaps
+        }
+    }
+
     FlagshipCard(isNothing = isNothing) {
         Row(
             modifier = Modifier
@@ -293,24 +339,34 @@ internal fun ActivitiesTabContent(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SOURCE_BADGES.forEach { b ->
+                if (sourcePreviewIcons.isNotEmpty()) {
+                    sourcePreviewIcons.forEach { bmp ->
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .border(
+                                    1.dp,
+                                    if (isNothing) Color(0xFF303030) else Color.White.copy(alpha = 0.14f),
+                                    RoundedCornerShape(9.dp)
+                                )
+                        )
+                    }
+                } else {
                     Box(
                         modifier = Modifier
                             .size(28.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isNothing) Color(0xFF202020) else b.color.copy(alpha = 0.16f))
-                            .border(
-                                1.dp,
-                                if (isNothing) Color(0xFF303030) else b.color.copy(alpha = 0.35f),
-                                RoundedCornerShape(10.dp)
-                            ),
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (isNothing) Color(0xFF202020) else Color.White.copy(alpha = 0.08f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = b.label,
-                            color = if (isNothing) Color.White else b.color,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                        Icon(
+                            imageVector = Icons.Default.Apps,
+                            contentDescription = null,
+                            tint = Color(0xFFD4D4D8),
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }

@@ -68,17 +68,24 @@ object CutoutDetectionHelper {
             else -> CutoutPosition.CENTER_PUNCH_HOLE
         }
 
-        val cutoutWidthDp = (topCutout.width / safeDensity).coerceIn(16f, 60f)
-        val cutoutHeightDp = (topCutout.height / safeDensity).coerceIn(16f, 34f)
-        val pillHeightDp = (cutoutHeightDp + 14f).roundToInt().toFloat().coerceIn(34f, 38f)
+        val cutoutWidthDp = (topCutout.width / safeDensity).coerceIn(14f, 96f)
+        val rawCutoutHeightDp = (topCutout.height / safeDensity).coerceIn(14f, 56f)
+        // When DisplayCutout only provides a top-touching boundingRect (top <= 0), height spans
+        // the full status bar (~42-48dp) rather than the camera hole itself (~16-24dp).
+        val effectiveCutoutHeightDp = if (topCutout.top <= 0 && rawCutoutHeightDp >= 36f) {
+            (rawCutoutHeightDp * 0.36f).coerceIn(16f, 20f)
+        } else {
+            rawCutoutHeightDp.coerceIn(14f, 36f)
+        }
+        val pillHeightDp = (effectiveCutoutHeightDp + 18f).roundToInt().toFloat().coerceIn(32f, 38f)
         val cutoutCenterYDp = (topCutout.top + (topCutout.height / 2f)) / safeDensity
         val offsetYDp = if (topCutout.top <= 0) {
             9f
         } else {
-            (cutoutCenterYDp - (pillHeightDp / 2f)).roundToInt().toFloat().coerceIn(6f, 16f)
+            (cutoutCenterYDp - (pillHeightDp / 2f)).roundToInt().toFloat().coerceIn(4f, 22f)
         }
-        val cutoutGapDp = (cutoutWidthDp + 8f).roundToInt().toFloat().coerceIn(22f, 48f)
-        val pillWidthDp = maxOf(108f, cutoutGapDp + 64f).roundToInt().toFloat().coerceIn(104f, 180f)
+        val cutoutGapDp = (cutoutWidthDp + 18f).roundToInt().toFloat().coerceIn(24f, 108f)
+        val pillWidthDp = maxOf(108f, cutoutGapDp + 64f).roundToInt().toFloat().coerceIn(104f, 220f)
         val pillRadiusDp = (pillHeightDp / 2f).roundToInt().toFloat().coerceIn(15f, 20f)
 
         return DetectedCutoutFit(
@@ -92,37 +99,46 @@ object CutoutDetectionHelper {
         )
     }
 
+    fun hasPortraitCutout(view: View): Boolean {
+        val dm = view.resources.displayMetrics
+        if (dm.widthPixels > dm.heightPixels) return false
+        return extractPortraitCutoutRects(view).isNotEmpty()
+    }
+
+    private fun extractPortraitCutoutRects(view: View): List<CutoutRectPx> {
+        val dm = view.resources.displayMetrics
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return emptyList()
+        val cutout = view.rootWindowInsets?.displayCutout
+            ?: (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) view.display?.cutout else null)
+            ?: return emptyList()
+        val pathRect: CutoutRectPx? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                val path: Path? = cutout.cutoutPath
+                if (path != null && !path.isEmpty) {
+                    val b = RectF()
+                    path.computeBounds(b, true)
+                    if (b.width() > 0f && b.height() > 0f && b.top < (dm.heightPixels / 4f)) {
+                        CutoutRectPx(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+                    } else null
+                } else null
+            } catch (_: Exception) {
+                null
+            }
+        } else null
+
+        return if (pathRect != null) {
+            listOf(pathRect)
+        } else {
+            cutout.boundingRects
+                .filter { it.width() > 0 && it.height() > 0 && it.top < (dm.heightPixels / 4) }
+                .map { r: Rect -> CutoutRectPx(r.left, r.top, r.right, r.bottom) }
+        }
+    }
+
     fun detectFromView(view: View): DetectedCutoutFit {
         val dm = view.resources.displayMetrics
         val portraitW = minOf(dm.widthPixels, dm.heightPixels)
-        val rects: List<CutoutRectPx> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val cutout = view.rootWindowInsets?.displayCutout
-            val pathRect: CutoutRectPx? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                try {
-                    val path: Path? = cutout?.cutoutPath
-                    if (path != null && !path.isEmpty) {
-                        val b = RectF()
-                        path.computeBounds(b, true)
-                        if (b.width() > 0f && b.height() > 0f && b.top < (dm.heightPixels / 4f)) {
-                            CutoutRectPx(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
-                        } else null
-                    } else null
-                } catch (_: Exception) {
-                    null
-                }
-            } else null
-
-            if (pathRect != null) {
-                listOf(pathRect)
-            } else {
-                cutout?.boundingRects
-                    ?.filter { it.width() > 0 && it.height() > 0 && it.top < (dm.heightPixels / 4) }
-                    ?.map { r: Rect -> CutoutRectPx(r.left, r.top, r.right, r.bottom) }
-                    ?: emptyList()
-            }
-        } else {
-            emptyList()
-        }
+        val rects = extractPortraitCutoutRects(view)
         return computeFitFromCutoutRects(portraitW, dm.density, rects)
     }
 

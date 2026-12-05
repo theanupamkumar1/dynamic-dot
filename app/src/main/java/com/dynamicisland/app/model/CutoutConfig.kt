@@ -50,6 +50,7 @@ data class CutoutConfig(
     val theme: IslandTheme = IslandTheme.REGULAR,
     val activePresetName: String? = null,
     val hideInForeground: Boolean = true,       // Auto-hide island when the active app is open on screen
+    val hideInNotificationPanel: Boolean = true, // Auto-hide island when notification shade / quick settings is pulled down
     val dynamicWaveColor: Boolean = true,       // Dynamic music equalizer color from artwork (Green when off)
     val ignoreDnd: Boolean = true,              // Respect Do Not Disturb
     val ignoreOngoing: Boolean = true,          // Ignore persistent/ongoing background notifications

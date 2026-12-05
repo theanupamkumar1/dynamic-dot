@@ -135,12 +135,60 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        val eventType = event?.eventType ?: return
+        var shadeWindowActive = false
+        if (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        ) {
+            val activeWindows = try {
+                windows
+            } catch (_: Exception) {
+                null
+            }
+            if (!activeWindows.isNullOrEmpty()) {
+                val (_, screenH) = getAccurateScreenSize(getSafeDisplay())
+                val boundsRect = android.graphics.Rect()
+                val hasNotificationShadeWindow = activeWindows.any { win ->
+                    if (win.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM) {
+                        return@any false
+                    }
+                    val title = win.title?.toString().orEmpty()
+                    win.getBoundsInScreen(boundsRect)
+                    val isFullHeightSystemShade = boundsRect.height() > (screenH / 2)
+                    val isShadeTitle = title.contains("NotificationShade", ignoreCase = true) ||
+                        title.contains("Notification", ignoreCase = true) ||
+                        title.contains("Shade", ignoreCase = true) ||
+                        title.contains("Quick Settings", ignoreCase = true)
+                    isFullHeightSystemShade || isShadeTitle
+                }
+                shadeWindowActive = hasNotificationShadeWindow
+                stateManager.setNotificationPanelOpen(hasNotificationShadeWindow)
+            }
+        }
+
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
             if (!pkg.isNullOrEmpty()) {
                 currentForegroundPkg = pkg
                 if (pkg != packageName) {
                     stateManager.setForegroundPackage(pkg)
+                }
+                if (pkg == "com.android.systemui") {
+                    val cls = event.className?.toString().orEmpty()
+                    val isLocked = keyguardManager?.isKeyguardLocked == true
+                    val isExcluded = cls.contains("Volume", ignoreCase = true) ||
+                        cls.contains("Screenshot", ignoreCase = true) ||
+                        cls.contains("NavigationBar", ignoreCase = true)
+                    val isShadeClass = cls.contains("NotificationShade", ignoreCase = true) ||
+                        cls.contains("Shade", ignoreCase = true) ||
+                        cls.contains("QuickSettings", ignoreCase = true) ||
+                        cls.contains("StatusBar", ignoreCase = true) ||
+                        cls.contains("FrameLayout", ignoreCase = true)
+                    if (!isLocked && !isExcluded && isShadeClass) {
+                        stateManager.setNotificationPanelOpen(true)
+                    }
+                } else if (!shadeWindowActive) {
+                    stateManager.setNotificationPanelOpen(false)
                 }
                 if (pkg != "com.android.systemui" && keyguardManager?.isKeyguardLocked == false) {
                     hardwareReceiver?.onFastKeyguardDismissed(this)

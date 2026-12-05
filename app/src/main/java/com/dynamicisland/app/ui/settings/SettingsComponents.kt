@@ -38,7 +38,7 @@ import kotlin.math.roundToInt
 
 enum class SettingsTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Default.Home),
-    ACTIVITIES("Activities", Icons.Default.Layers),
+    ACTIVITIES("Features", Icons.Default.Layers),
     SETTINGS("Settings", Icons.Default.Settings)
 }
 
@@ -70,13 +70,14 @@ internal object FlagshipColors {
     fun cardBorder(isNothing: Boolean) =
         if (isNothing) Color(0xFF242424) else Color.White.copy(alpha = 0.09f)
 
-    fun accentPrimary(isNothing: Boolean) = if (isNothing) NothingRed else BlueEnd
-    fun accentText(isNothing: Boolean) = if (isNothing) NothingRed else BlueText
+    fun accentPrimary(isNothing: Boolean) = if (isNothing) Color.White else BlueEnd
+    fun accentText(isNothing: Boolean) = if (isNothing) Color(0xFFE4E4E7) else BlueText
+    fun accentOnPrimary(isNothing: Boolean) = if (isNothing) Color.Black else Color.White
     fun segmentedBg(isNothing: Boolean) =
         if (isNothing) Color(0xFF0A0A0A) else Color(0xFF0C0D12)
 
     fun primaryBrush(isNothing: Boolean): Brush = if (isNothing) {
-        Brush.horizontalGradient(listOf(NothingRed, NothingRed))
+        Brush.horizontalGradient(listOf(Color.White, Color.White))
     } else {
         Brush.horizontalGradient(listOf(IndigoStart, BlueEnd))
     }
@@ -146,7 +147,7 @@ internal fun FlagshipToggleSwitch(
     }
     val borderColor by animateColorAsState(
         targetValue = when {
-            checked && isNothing -> FlagshipColors.NothingRed
+            checked && isNothing -> Color.White
             checked -> Color(0xFF60A5FA).copy(alpha = 0.55f)
             isNothing -> Color(0xFF333333)
             else -> Color.White.copy(alpha = 0.12f)
@@ -173,7 +174,7 @@ internal fun FlagshipToggleSwitch(
                 .size(21.dp)
                 .shadow(2.dp, CircleShape)
                 .clip(CircleShape)
-                .background(Color.White)
+                .background(if (checked && isNothing) Color.Black else Color.White)
         )
     }
 }
@@ -259,7 +260,7 @@ internal fun FlagshipSegmentedControl(
             ) {
                 Text(
                     text = label,
-                    color = if (selected) Color.White else Color(0xFFA1A1AA),
+                    color = if (selected) FlagshipColors.accentOnPrimary(isNothing) else Color(0xFFA1A1AA),
                     fontSize = 11.5.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     fontFamily = if (selected && isNothing) FontFamily.Monospace else FontFamily.Default,
@@ -579,13 +580,13 @@ internal fun FlagshipFloatingNavBar(
                     Icon(
                         imageVector = tab.icon,
                         contentDescription = tab.label,
-                        tint = if (active) Color.White else Color(0xFFA1A1AA),
+                        tint = if (active) FlagshipColors.accentOnPrimary(isNothing) else Color(0xFFA1A1AA),
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = tab.label,
-                        color = if (active) Color.White else Color(0xFFA1A1AA),
+                        color = if (active) FlagshipColors.accentOnPrimary(isNothing) else Color(0xFFA1A1AA),
                         fontSize = if (active && isNothing) 11.sp else 12.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         fontFamily = if (active && isNothing) FontFamily.Monospace else FontFamily.Default,
