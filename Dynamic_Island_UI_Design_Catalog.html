@@ -1,0 +1,1621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Dynamic Island — All UI Designs &amp; Animations (Both Interfaces)</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --card: #12151e;
+    --border: rgba(255,255,255,0.09);
+    --text: #f4f4f5;
+    --muted: #a1a1aa;
+    --nothing-red: #D71921;
+    --nothing-green: #00D26A;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    padding: 28px 34px 56px;
+    line-height: 1.45;
+  }
+  .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .mono { font-family: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace; }
+  header {
+    max-width: 1220px;
+    margin: 0 auto 24px;
+    padding: 22px 26px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, #151924, #0f1117);
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  header h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.3px; }
+  header p { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .summary-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .summary-chip {
+    font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);
+  }
+  .container { max-width: 1220px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+  .pill-section {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 18px 20px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .sec-head > div { display: flex; align-items: center; gap: 10px; }
+  .sec-num {
+    font-family: ui-monospace, monospace; font-size: 12px; font-weight: 700;
+    background: rgba(255,255,255,0.10); color: #fff; padding: 3px 8px; border-radius: 6px;
+  }
+  .sec-head h2 { font-size: 17px; font-weight: 700; }
+  .prio-badge {
+    font-family: ui-monospace, monospace; font-size: 10.5px; font-weight: 700;
+    color: #38BDF8; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.3);
+    padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+  }
+  .sec-meta {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    font-size: 12px; color: var(--muted);
+    background: rgba(0,0,0,0.28); padding: 9px 12px; border-radius: 10px; margin-bottom: 14px;
+  }
+  .sec-meta strong { color: #e4e4e7; }
+  .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .theme-col {
+    background: radial-gradient(circle at top center, #1b2232 0%, #10141c 100%);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 14px; padding: 14px;
+  }
+  .col-nothing { background: radial-gradient(circle at top center, #1a181b 0%, #0d0d10 100%); }
+  .col-title {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.4px; color: #d4d4d8; margin-bottom: 10px;
+  }
+  .dot-ios { width: 8px; height: 8px; border-radius: 50%; background: #0A84FF; display: inline-block; }
+  .dot-noth { width: 8px; height: 8px; border-radius: 50%; background: #D71921; display: inline-block; }
+  .state-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.5px; color: #71717a; margin: 8px 0 6px; font-weight: 700; }
+  .stage {
+    display: flex; justify-content: center; align-items: center; padding: 10px 6px;
+    background: repeating-linear-gradient(45deg, rgba(255,255,255,0.018) 0 10px, transparent 10px 20px);
+    border-radius: 10px;
+  }
+
+  /* ===== DYNAMIC ISLAND COMPACT PILL ===== */
+  .island-pill {
+    height: 34px; min-width: 112px; border-radius: 17px; background: #000000;
+    display: inline-flex; align-items: center; justify-content: space-between;
+    padding: 0 9px; position: relative;
+  }
+  .island-pill.w-med { min-width: 126px; }
+  .island-pill.w-wide { min-width: 152px; }
+  .island-pill.w-face { min-width: 118px; }
+  .island-pill.regular, .expanded-card.regular, .split-bubble.regular, .ambient-pill.regular {
+    border: 1px solid rgba(255,255,255,0.22);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 8px 24px rgba(0,0,0,0.65);
+  }
+  .island-pill.nothing, .expanded-card.nothing, .split-bubble.nothing, .ambient-pill.nothing {
+    border: 1px solid rgba(255,255,255,0.34);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.8);
+  }
+  .cutout-bridge { width: 32px; height: 18px; flex-shrink: 0; border-radius: 9px; background: radial-gradient(circle, #0d0f14 35%, #000 72%); }
+  .wing-left, .wing-right { display: flex; align-items: center; justify-content: center; }
+  .icon-circle { border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .eta-compact { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+
+  /* ===== EXPANDED CARD ===== */
+  .expanded-card {
+    width: 100%; max-width: 356px; border-radius: 28px; background: #000000;
+    padding: 15px 15px 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+  }
+  .h-exp { min-height: 150px; }
+  .h-compact-exp { min-height: 92px; justify-content: center; }
+  .h-call-in { min-height: 86px; border-radius: 38px; justify-content: center; }
+  .h-earbuds { min-height: 98px; border-radius: 34px; justify-content: center; }
+  .h-delivery { min-height: 154px; }
+  .exp-row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .exp-row-gap { display: flex; align-items: center; gap: 11px; }
+  .sq-24 { width: 24px; height: 24px; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
+  .sq-42 { width: 42px; height: 42px; border-radius: 12px; border: 1px solid; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .sq-48 { width: 48px; height: 48px; border-radius: 14px; border: 1px solid; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .sq-54 { width: 54px; height: 54px; border-radius: 13px; border: 1px solid rgba(255,255,255,0.22); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .orb-50 { width: 48px; height: 48px; border-radius: 50%; border: 1px solid; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .orb-44 { width: 42px; height: 42px; border-radius: 50%; border: 1px solid; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .tag-10 { font-size: 10px; font-weight: 700; letter-spacing: 0.3px; }
+  .title-15 { font-size: 14.5px; font-weight: 700; color: #fff; }
+  .title-16 { font-size: 15.5px; font-weight: 700; color: #fff; }
+  .title-20 { font-size: 19px; font-weight: 800; color: #fff; }
+  .title-24 { font-size: 23px; font-weight: 800; color: #fff; }
+  .title-28 { font-size: 27px; font-weight: 800; color: #fff; }
+  .sub-13 { font-size: 12.5px; color: rgba(255,255,255,0.65); }
+  .sub-12 { font-size: 11.5px; color: rgba(255,255,255,0.62); }
+  .sub-11 { font-size: 10.5px; color: rgba(255,255,255,0.48); }
+  .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 195px; }
+
+  /* ===== SCRUBBERS, BUTTONS, MILESTONES ===== */
+  .scrubber-track { position: relative; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.24); }
+  .scrubber-fill { height: 100%; border-radius: 99px; background: #fff; }
+  .scrubber-thumb { position: absolute; top: -2.5px; width: 10px; height: 10px; border-radius: 50%; background: #fff; transform: translateX(-50%); }
+  .media-ctrls { display: flex; justify-content: space-between; align-items: center; padding: 0 8px; }
+  .play-btn { width: 34px; height: 34px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; }
+  .prog-track { height: 4px; border-radius: 99px; background: rgba(255,255,255,0.20); overflow: hidden; }
+  .prog-fill { height: 100%; border-radius: 99px; }
+  .eta-pill { font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 14px; border: 1px solid; white-space: nowrap; }
+  .chip-pin { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 99px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22); }
+  .chip-act { font-size: 11px; font-weight: 600; padding: 4px 12px; border-radius: 99px; border: 1px solid; color: #fff; }
+  .chip-turnoff { height: 32px; padding: 0 13px; border-radius: 18px; background: #202020; border: 1px solid rgba(255,255,255,0.25); display: inline-flex; align-items: center; font-size: 11.5px; font-weight: 600; color: #fff; }
+  .notif-act { flex: 1; text-align: center; font-size: 11px; font-weight: 600; padding: 7px 6px; border-radius: 99px; background: rgba(255,255,255,0.14); }
+  .pill-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; padding: 7px 14px; border-radius: 99px; background: rgba(255,255,255,0.14); color: #fff; }
+  .pill-btn.active { background: #fff; color: #000; }
+
+  /* Delivery/Ride milestone track */
+  .milestone-wrap { display: flex; flex-direction: column; gap: 4px; }
+  .ms-track-area { position: relative; height: 22px; display: flex; align-items: center; }
+  .ms-track-bg { position: absolute; left: 10px; right: 10px; height: 4px; border-radius: 99px; background: rgba(255,255,255,0.16); }
+  .ms-track-fill { position: absolute; left: 10px; width: calc((100% - 20px) * 0.72); height: 4px; border-radius: 99px; animation: rideSlide 3.6s ease-in-out infinite alternate; }
+  .ms-dots-row { position: relative; width: 100%; display: flex; justify-content: space-between; padding: 0 5px; }
+  .ms-dot { width: 9px; height: 9px; border-radius: 50%; }
+  .ms-vehicle {
+    position: absolute; left: calc(10px + (100% - 20px) * 0.72); transform: translateX(-50%);
+    width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid #000;
+    display: flex; align-items: center; justify-content: center;
+    animation: vehicleSlide 3.6s ease-in-out infinite alternate;
+  }
+  .ms-labels { display: flex; justify-content: space-between; font-size: 9.5px; }
+
+  /* Earbuds / DotRing / Mini grid / Split */
+  .dot-ring { position: relative; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .dot-ring-center { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .ring-46-wrap { position: relative; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+  .ring-46-txt { position: absolute; font-size: 10.5px; font-weight: 700; color: #fff; }
+  .mini-grid-4 { display: grid; grid-template-columns: repeat(2, auto); gap: 7px; }
+  .scr-thumb { width: 17px; height: 17px; border-radius: 4px; background: rgba(255,255,255,0.28); display: block; }
+  .split-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .ambient-pill { width: 48px; height: 26px; border-radius: 13px; background: #000; }
+  .split-group { display: inline-flex; align-items: center; gap: 8px; }
+  .split-bubble { width: 34px; height: 34px; border-radius: 50%; background: #000; display: inline-flex; align-items: center; justify-content: center; }
+  .triple-dots { display: inline-flex; align-items: center; gap: 4px; background: rgba(0,0,0,0.5); padding: 6px 8px; border-radius: 99px; }
+  .td { width: 4px; height: 3.5px; border-radius: 99px; background: rgba(255,255,255,0.35); display: block; }
+  .td.active { width: 8px; background: #fff; animation: dotMorph 2.4s ease-in-out infinite; }
+
+  /* ===== ANIMATIONS MATCHING COMPOSE SPECS ===== */
+  .eq-wrap { display: inline-flex; align-items: center; justify-content: space-between; }
+  .eq-sm { width: 18px; height: 14px; }
+  .eq-md { width: 26px; height: 20px; }
+  .eq-bar { width: 3px; border-radius: 2px; height: 100%; transform-origin: center; }
+  .bar-1 { animation: eq1 0.42s ease-in-out infinite alternate; }
+  .bar-2 { animation: eq2 0.38s 0.1s ease-in-out infinite alternate; }
+  .bar-3 { animation: eq3 0.48s 0.2s ease-in-out infinite alternate; }
+  .bar-4 { animation: eq4 0.34s 0.08s ease-in-out infinite alternate; }
+  .eq-dot-col { display: flex; flex-direction: column-reverse; justify-content: flex-start; gap: 1.5px; height: 100%; }
+  .eq-dot { width: 3px; height: 3px; border-radius: 50%; display: block; }
+  .rec-dot-pulse { width: 9px; height: 9px; border-radius: 50%; background: #D71921; display: block; animation: recPulse 0.6s linear infinite alternate; }
+  .rec-dot-static { width: 7px; height: 7px; border-radius: 50%; background: #D71921; display: inline-block; }
+  .hotspot-anim .hw-ring-0 { animation: hwPulse 1.5s 0s ease-out infinite; }
+  .hotspot-anim .hw-ring-1 { animation: hwPulse 1.5s 0.25s ease-out infinite; }
+  .hotspot-anim .hw-ring-2 { animation: hwPulse 1.5s 0.5s ease-out infinite; }
+  .pulse-call { animation: callRing 1.2s ease-in-out infinite; }
+
+  /* Face Unlock Choreographed 3-State Loop (Scanning -> Unlock Spring+Halo -> Error Shake) */
+  .face-cycle-wrap { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+  .face-state-legend { font-size: 10px; color: var(--muted); text-align: center; }
+  .badge-live { color: #38BDF8; font-weight: 700; }
+  .st-ok { color: #10B981; } .st-err { color: #D71921; }
+  .regular-scan .sweep-arc { transform-origin: 12px 12px; animation: spinSweep 0.85s linear infinite; }
+  .regular-scan .scan-result-ring { animation: regRingState 6s ease-in-out infinite; }
+  .nothing-scan .m-dot { transform-origin: center; animation: matrixWave 0.6s linear infinite; }
+  .md-1 { animation-delay: 0.075s !important; } .md-2 { animation-delay: 0.15s !important; }
+  .md-3 { animation-delay: 0.225s !important; } .md-4 { animation-delay: 0.3s !important; }
+  .md-5 { animation-delay: 0.375s !important; } .md-6 { animation-delay: 0.45s !important; }
+  .md-7 { animation-delay: 0.525s !important; }
+
+  .face-pill-anim.regular { animation: facePillReg 6s ease-in-out infinite; }
+  .face-pill-anim.nothing { animation: facePillNoth 6s ease-in-out infinite; }
+  .apple-padlock .lock-shackle { transform-box: fill-box; transform-origin: right bottom; animation: shackleCycle 6s cubic-bezier(.34,1.56,.64,1) infinite; }
+  .apple-padlock.regular-lock { stroke: #60A5FA; animation: lockColorReg 6s ease-in-out infinite; }
+  .apple-padlock.regular-lock .lock-keyhole { fill: currentColor; }
+  .apple-padlock.nothing-lock { stroke: #FFFFFF; animation: lockColorNoth 6s ease-in-out infinite; }
+  .apple-padlock.nothing-lock .lock-keyhole { fill: currentColor; }
+
+  @keyframes eq1 { from { transform: scaleY(0.28); } to { transform: scaleY(0.95); } }
+  @keyframes eq2 { from { transform: scaleY(0.85); } to { transform: scaleY(0.32); } }
+  @keyframes eq3 { from { transform: scaleY(0.35); } to { transform: scaleY(1.0); } }
+  @keyframes eq4 { from { transform: scaleY(0.70); } to { transform: scaleY(0.24); } }
+  @keyframes recPulse { from { opacity: 0.40; transform: scale(0.92); } to { opacity: 1.0; transform: scale(1.08); } }
+  @keyframes hwPulse { 0%,100% { opacity: 0.25; } 50% { opacity: 1; } }
+  @keyframes callRing { 0%,100% { box-shadow: 0 0 0 0 rgba(255,59,48,0.45); } 50% { box-shadow: 0 0 0 8px rgba(255,59,48,0); } }
+  @keyframes dotMorph { 0%,100% { width: 8px; } 50% { width: 4px; opacity: 0.45; } }
+  @keyframes spinSweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes matrixWave { 0%,100% { opacity: 0.25; } 50% { opacity: 1.0; } }
+  @keyframes regRingState {
+    0%, 40% { opacity: 0; stroke: #3B82F6; }
+    46%, 72% { opacity: 1; stroke: #10B981; }
+    78%, 95% { opacity: 1; stroke: #D71921; }
+    100% { opacity: 0; }
+  }
+  @keyframes shackleCycle {
+    0%, 42% { transform: translateY(0px) rotate(0deg); }
+    48%, 72% { transform: translateY(-2.5px) rotate(30deg); }
+    76%, 100% { transform: translateY(0px) rotate(0deg); }
+  }
+  @keyframes lockColorReg {
+    0%, 42% { color: #60A5FA; stroke: #60A5FA; }
+    47%, 72% { color: #10B981; stroke: #10B981; }
+    77%, 96% { color: #D71921; stroke: #D71921; }
+    100% { color: #60A5FA; stroke: #60A5FA; }
+  }
+  @keyframes lockColorNoth {
+    0%, 72% { color: #FFFFFF; stroke: #FFFFFF; }
+    77%, 96% { color: #D71921; stroke: #D71921; }
+    100% { color: #FFFFFF; stroke: #FFFFFF; }
+  }
+  @keyframes facePillReg {
+    0%, 40% { transform: translateX(0) scale(1); border-color: rgba(96,165,250,0.55); box-shadow: none; }
+    43% { transform: translateX(0) scale(0.93); }
+    48%, 68% { transform: translateX(0) scale(1); border-color: #10B981; box-shadow: 0 0 12px rgba(16,185,129,0.55); }
+    76% { transform: translateX(-7px); border-color: #D71921; }
+    78% { transform: translateX(7px); }
+    80% { transform: translateX(-4px); }
+    82% { transform: translateX(4px); }
+    84%, 94% { transform: translateX(0); border-color: #D71921; }
+    100% { transform: translateX(0); border-color: rgba(255,255,255,0.22); }
+  }
+  @keyframes facePillNoth {
+    0%, 40% { transform: translateX(0) scale(1); border-color: rgba(215,25,33,0.7); box-shadow: none; }
+    43% { transform: translateX(0) scale(0.93); }
+    48%, 68% { transform: translateX(0) scale(1); border-color: #FFFFFF; box-shadow: 0 0 12px rgba(255,255,255,0.45); }
+    76% { transform: translateX(-7px); border-color: #D71921; }
+    78% { transform: translateX(7px); }
+    80% { transform: translateX(-4px); }
+    82% { transform: translateX(4px); }
+    84%, 94% { transform: translateX(0); border-color: #D71921; }
+    100% { transform: translateX(0); border-color: rgba(255,255,255,0.34); }
+  }
+  @keyframes rideSlide { 0% { width: calc((100% - 20px) * 0.42); } 100% { width: calc((100% - 20px) * 0.78); } }
+  @keyframes vehicleSlide { 0% { left: calc(10px + (100% - 20px) * 0.42); } 100% { left: calc(10px + (100% - 20px) * 0.78); } }
+
+  @media print {
+    body { padding: 12px; background: #0b0d12 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .pill-section { margin-bottom: 12px; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Dynamic Island — Complete UI Design &amp; Animation Catalog</h1>
+    <p>Side-by-side design specification of every implemented pill type across <strong>both interfaces</strong> (<code>IslandTheme.REGULAR</code> iOS Fluid Glass &amp; <code>IslandTheme.NOTHING</code> Dot-Matrix Monospace), including <strong>Minimised (Compact)</strong>, <strong>Split</strong>, <strong>Expanded Cards</strong>, and live CSS/SVG keyframe animations.</p>
+    <div class="summary-pills">
+      <span class="summary-chip">19 Pill Categories / Modes</span>
+      <span class="summary-chip">2 Interfaces: Regular iOS vs Nothing OS</span>
+      <span class="summary-chip">Animations: Spring / Padlock / Equalizer / Scanners / Steppers</span>
+      <span class="summary-chip">Default Compact: 108×34dp · Cutout Gap: 32dp · Expanded: 364×175dp</span>
+    </div>
+  </header>
+  <main class="container">
+    
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">01</span>
+              <h2>Music & Media Playback (MediaTask)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 50 · LIVE</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> 4-bar equalizer oscillates continuously (340–480ms reverse) while playing; freezes static when paused; artwork-reactive accent color.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> REGULAR uses smooth vertical gradient bars & SF-style sans typography; NOTHING renders stacked dot-matrix columns & Monospace typography.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular  ">
+      <div class="wing-left"><div class="sq-24" style="background:linear-gradient(135deg,#FF2D55,#FA233B)"><svg width="13" height="13" viewBox="0 0 24 24" fill="#fff"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="eq-wrap eq-sm eq-regular"><span class="eq-bar bar-1" style="background:linear-gradient(180deg,#FF2D55,#FF2D55d8)"></span><span class="eq-bar bar-2" style="background:linear-gradient(180deg,#FF2D55,#FF2D55d8)"></span><span class="eq-bar bar-3" style="background:linear-gradient(180deg,#FF2D55,#FF2D55d8)"></span><span class="eq-bar bar-4" style="background:linear-gradient(180deg,#FF2D55,#FF2D55d8)"></span></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-exp">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="sq-54" style="background:linear-gradient(135deg,#FF2D55,#FA233B)"><svg width="26" height="26" viewBox="0 0 24 24" fill="#fff"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
+              <div>
+                <div class="title-16">Starboy (feat. Daft Punk)</div>
+                <div class="sub-13">The Weeknd</div>
+              </div>
+            </div>
+            <div class="eq-wrap eq-md eq-regular"><span class="eq-bar bar-1" style="background:linear-gradient(180deg,#22C55E,#22C55Ed8)"></span><span class="eq-bar bar-2" style="background:linear-gradient(180deg,#22C55E,#22C55Ed8)"></span><span class="eq-bar bar-3" style="background:linear-gradient(180deg,#22C55E,#22C55Ed8)"></span><span class="eq-bar bar-4" style="background:linear-gradient(180deg,#22C55E,#22C55Ed8)"></span></div>
+          </div>
+          <div>
+            <div class="scrubber-track"><div class="scrubber-fill" style="width:38%"></div><div class="scrubber-thumb" style="left:38%"></div></div>
+            <div class="exp-row-between sub-11" style="margin-top:4px"><span>1:05</span><span>-2:45</span></div>
+          </div>
+          <div class="media-ctrls">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><polygon points="12 15 17 21 7 21 12 15"/></svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><polygon points="19,20 9,12 19,4"/><rect x="5" y="4" width="2" height="16"/></svg>
+            <div class="play-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="#000"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></div>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><polygon points="5,4 15,12 5,20"/><rect x="17" y="4" width="2" height="16"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="rgba(255,255,255,0.4)"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8z"/></svg>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing  ">
+      <div class="wing-left"><div class="sq-24" style="background:linear-gradient(135deg,#FF2D55,#FA233B)"><svg width="13" height="13" viewBox="0 0 24 24" fill="#fff"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="eq-wrap eq-sm eq-nothing"><div class="eq-dot-col bar-1"><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span></div><div class="eq-dot-col bar-2"><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span></div><div class="eq-dot-col bar-3"><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span></div><div class="eq-dot-col bar-4"><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span></div></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-exp">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="sq-54" style="background:linear-gradient(135deg,#FF2D55,#FA233B)"><svg width="26" height="26" viewBox="0 0 24 24" fill="#fff"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
+              <div>
+                <div class="title-16">Starboy (feat. Daft Punk)</div>
+                <div class="sub-13">The Weeknd</div>
+              </div>
+            </div>
+            <div class="eq-wrap eq-md eq-nothing"><div class="eq-dot-col bar-1"><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span></div><div class="eq-dot-col bar-2"><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span></div><div class="eq-dot-col bar-3"><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span></div><div class="eq-dot-col bar-4"><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span></div></div>
+          </div>
+          <div>
+            <div class="scrubber-track"><div class="scrubber-fill" style="width:38%"></div><div class="scrubber-thumb" style="left:38%"></div></div>
+            <div class="exp-row-between sub-11" style="margin-top:4px"><span>1:05</span><span>-2:45</span></div>
+          </div>
+          <div class="media-ctrls">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><polygon points="12 15 17 21 7 21 12 15"/></svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><polygon points="19,20 9,12 19,4"/><rect x="5" y="4" width="2" height="16"/></svg>
+            <div class="play-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="#000"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></div>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><polygon points="5,4 15,12 5,20"/><rect x="17" y="4" width="2" height="16"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="rgba(255,255,255,0.4)"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8z"/></svg>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">02</span>
+              <h2>Incoming Call (CallTask · Ringing)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 90 · AUTO-EXPAND</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> Spring expansion to 44dp corner-radius banner (106dp height); glowing action buttons.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Shared iOS #FF3B30 Decline & #34C759 Answer buttons; NOTHING switches labels/card font to Monospace with crisp 1dp border.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular  ">
+      <div class="wing-left"><div class="icon-circle" style="width:22px;height:22px;background:rgba(0,210,106,0.24);color:#00D26A;font-weight:700;font-size:11px">S</div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="icon-circle" style="width:20px;height:20px;background:rgba(0,210,106,0.22);"><svg width="12" height="12" viewBox="0 0 24 24" fill="#00D26A"><path d="M20 15.5c-1.25 0-2.45-.2-3.57-.57a1 1 0 0 0-1.02.24l-2.2 2.2a15.05 15.05 0 0 1-6.59-6.59l2.2-2.2a1 1 0 0 0 .25-1.02A11.36 11.36 0 0 1 8.5 4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-3.5a1 1 0 0 0-1-1z"/></svg></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-call-in">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="icon-circle" style="width:48px;height:48px;background:linear-gradient(135deg,#3A3A3C,#1C1C1E);border:1px solid rgba(255,255,255,0.22);font-weight:700;font-size:18px;color:#fff">S</div>
+              <div>
+                <div class="sub-12" style="color:#8E8E93">WhatsApp</div>
+                <div class="title-16">Sarah Jenkins</div>
+              </div>
+            </div>
+            <div class="exp-row-gap">
+              <div class="icon-circle pulse-call" style="width:42px;height:42px;background:#FF3B30"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.96.96 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.1-.7-.28a11.27 11.27 0 0 0-2.66-1.85.99.99 0 0 1-.57-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg></div>
+              <div class="icon-circle" style="width:42px;height:42px;background:#34C759"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M20 15.5c-1.25 0-2.45-.2-3.57-.57a1 1 0 0 0-1.02.24l-2.2 2.2a15.05 15.05 0 0 1-6.59-6.59l2.2-2.2a1 1 0 0 0 .25-1.02A11.36 11.36 0 0 1 8.5 4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-3.5a1 1 0 0 0-1-1z"/></svg></div>
+            </div>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing  ">
+      <div class="wing-left"><div class="icon-circle" style="width:22px;height:22px;background:rgba(0,210,106,0.24);color:#00D26A;font-weight:700;font-size:11px">S</div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="icon-circle" style="width:20px;height:20px;background:rgba(0,210,106,0.22);"><svg width="12" height="12" viewBox="0 0 24 24" fill="#00D26A"><path d="M20 15.5c-1.25 0-2.45-.2-3.57-.57a1 1 0 0 0-1.02.24l-2.2 2.2a15.05 15.05 0 0 1-6.59-6.59l2.2-2.2a1 1 0 0 0 .25-1.02A11.36 11.36 0 0 1 8.5 4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-3.5a1 1 0 0 0-1-1z"/></svg></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-call-in">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="icon-circle" style="width:48px;height:48px;background:linear-gradient(135deg,#3A3A3C,#1C1C1E);border:1px solid rgba(255,255,255,0.22);font-weight:700;font-size:18px;color:#fff">S</div>
+              <div>
+                <div class="sub-12" style="color:#8E8E93">WhatsApp</div>
+                <div class="title-16">Sarah Jenkins</div>
+              </div>
+            </div>
+            <div class="exp-row-gap">
+              <div class="icon-circle pulse-call" style="width:42px;height:42px;background:#FF3B30"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.96.96 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.1-.7-.28a11.27 11.27 0 0 0-2.66-1.85.99.99 0 0 1-.57-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg></div>
+              <div class="icon-circle" style="width:42px;height:42px;background:#34C759"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M20 15.5c-1.25 0-2.45-.2-3.57-.57a1 1 0 0 0-1.02.24l-2.2 2.2a15.05 15.05 0 0 1-6.59-6.59l2.2-2.2a1 1 0 0 0 .25-1.02A11.36 11.36 0 0 1 8.5 4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-3.5a1 1 0 0 0-1-1z"/></svg></div>
+            </div>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">03</span>
+              <h2>Ongoing Call (CallTask · Active)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 80 · LIVE CHRONO</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> Live 1Hz MM:SS duration ticker in #00D26A; instant Mute / Speaker toggle sync.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> REGULAR uses SF-style sans on controls & caller text; NOTHING switches card typography to Monospace + 1dp gradient rim.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular w-med ">
+      <div class="wing-left"><div class="icon-circle" style="width:22px;height:22px;background:rgba(0,210,106,0.24);color:#00D26A;font-weight:700;font-size:11px">A</div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span class="mono" style="color:#00D26A;font-size:11px;font-weight:700">05:45</span></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-exp">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="icon-circle" style="width:46px;height:46px;background:rgba(0,210,106,0.18);border:1px solid rgba(0,210,106,0.4);color:#00D26A;font-weight:700;font-size:18px">A</div>
+              <div>
+                <div class="title-16">Alex Rivera</div>
+                <div class="sub-12" style="color:#00D26A">Phone · 05:45</div>
+              </div>
+            </div>
+            <div class="icon-circle" style="width:40px;height:40px;background:#FF3B30"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.96.96 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.1-.7-.28a11.27 11.27 0 0 0-2.66-1.85.99.99 0 0 1-.57-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg></div>
+          </div>
+          <div class="exp-row-between" style="margin-top:8px">
+            <span class="pill-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><path d="M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/><line x1="2" y1="2" x2="22" y2="22"/></svg> Mute</span>
+            <span class="pill-btn active"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg> Speaker</span>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing w-med ">
+      <div class="wing-left"><div class="icon-circle" style="width:22px;height:22px;background:rgba(0,210,106,0.24);color:#00D26A;font-weight:700;font-size:11px">A</div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span class="mono" style="color:#00D26A;font-size:11px;font-weight:700">05:45</span></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-exp">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="icon-circle" style="width:46px;height:46px;background:rgba(0,210,106,0.18);border:1px solid rgba(0,210,106,0.4);color:#00D26A;font-weight:700;font-size:18px">A</div>
+              <div>
+                <div class="title-16">Alex Rivera</div>
+                <div class="sub-12" style="color:#00D26A">Phone · 05:45</div>
+              </div>
+            </div>
+            <div class="icon-circle" style="width:40px;height:40px;background:#FF3B30"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.96.96 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.1-.7-.28a11.27 11.27 0 0 0-2.66-1.85.99.99 0 0 1-.57-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg></div>
+          </div>
+          <div class="exp-row-between" style="margin-top:8px">
+            <span class="pill-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><path d="M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/><line x1="2" y1="2" x2="22" y2="22"/></svg> Mute</span>
+            <span class="pill-btn active"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg> Speaker</span>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">04</span>
+              <h2>Food / Grocery / Parcel Delivery (DeliveryRideTask)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 52 · LIVE ACTIVITY</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> Smooth 450ms progress bar sweep + courier scooter/bag/truck icon pinned dynamically to the progress leading tip.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Monospace ETA & stage labels + 1dp hairline border in NOTHING vs rounded sans typography in REGULAR.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular w-wide ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:#FF6B0038;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FF6B00" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M15 6h3l2 7h-6l-2-4H7"/><path d="M6 14h4"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="eta-compact" style="color:#FF6B00"><svg width="14" height="14" viewBox="0 0 14 14" style="transform:rotate(-90deg)">
+      <circle cx="7.0" cy="7.0" r="5.20" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.8"/>
+      <circle cx="7.0" cy="7.0" r="5.20" fill="none" stroke="#FF6B00" stroke-width="1.8" stroke-dasharray="23.52 32.67" stroke-linecap="round"/>
+    </svg><span class="sans">6 min</span></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-delivery">
+      <div class="exp-row-between">
+        <div class="exp-row-gap" style="flex:1;min-width:0">
+          <div class="sq-42" style="background:#FF6B0033;border-color:#FF6B0073"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF6B00" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M15 6h3l2 7h-6l-2-4H7"/><path d="M6 14h4"/></svg></div>
+          <div style="min-width:0">
+            <div class="tag-10" style="color:#FF6B00">SWIGGY · FOOD DELIVERY</div>
+            <div class="title-15">Order on the way</div>
+            <div class="sub-12 ellipsis">Rohan picked up order · Biryani Blues</div>
+          </div>
+        </div>
+        <div class="eta-pill" style="color:#FF6B00;background:#FF6B002e;border-color:#FF6B0073">6 min</div>
+      </div>
+      <div class="milestone-wrap">
+        <div class="ms-track-area">
+          <div class="ms-track-bg"></div>
+          <div class="ms-track-fill" style="--pct:72%;background:#FF6B00"></div>
+          <div class="ms-dots-row"><span class="ms-dot" style="background:#FF6B00;"></span><span class="ms-dot" style="background:#FF6B00;"></span><span class="ms-dot" style="background:#FF6B00;"></span><span class="ms-dot" style="background:#27272A;border:1px solid rgba(255,255,255,0.25)"></span></div>
+          <div class="ms-vehicle" style="--pct:72%;background:#FF6B00"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M15 6h3l2 7h-6l-2-4H7"/><path d="M6 14h4"/></svg></div>
+        </div>
+        <div class="ms-labels sans"><span style="color:rgba(255,255,255,0.7);font-weight:400">Confirmed</span><span style="color:rgba(255,255,255,0.7);font-weight:400">Preparing</span><span style="color:#fff;font-weight:600">On Way</span><span style="color:rgba(255,255,255,0.38);font-weight:400">Arriving</span></div>
+      </div>
+      <div class="exp-row-between">
+        <span class="sub-11 sans">Tap card to open Swiggy</span>
+        <span class="chip-act" style="background:#FF6B0038;border-color:#FF6B0073">Track</span>
+      </div>
+    </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing w-wide ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:#FF6B0038;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FF6B00" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M15 6h3l2 7h-6l-2-4H7"/><path d="M6 14h4"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="eta-compact" style="color:#FF6B00"><svg width="14" height="14" viewBox="0 0 14 14" style="transform:rotate(-90deg)">
+      <circle cx="7.0" cy="7.0" r="5.20" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.8"/>
+      <circle cx="7.0" cy="7.0" r="5.20" fill="none" stroke="#FF6B00" stroke-width="1.8" stroke-dasharray="23.52 32.67" stroke-linecap="round"/>
+    </svg><span class="mono">6 min</span></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-delivery">
+      <div class="exp-row-between">
+        <div class="exp-row-gap" style="flex:1;min-width:0">
+          <div class="sq-42" style="background:#FF6B0033;border-color:#FF6B0073"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF6B00" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M15 6h3l2 7h-6l-2-4H7"/><path d="M6 14h4"/></svg></div>
+          <div style="min-width:0">
+            <div class="tag-10" style="color:#FF6B00">SWIGGY · FOOD DELIVERY</div>
+            <div class="title-15">Order on the way</div>
+            <div class="sub-12 ellipsis">Rohan picked up order · Biryani Blues</div>
+          </div>
+        </div>
+        <div class="eta-pill" style="color:#FF6B00;background:#FF6B002e;border-color:#FF6B0073">6 min</div>
+      </div>
+      <div class="milestone-wrap">
+        <div class="ms-track-area">
+          <div class="ms-track-bg"></div>
+          <div class="ms-track-fill" style="--pct:72%;background:#FF6B00"></div>
+          <div class="ms-dots-row"><span class="ms-dot" style="background:#FF6B00;"></span><span class="ms-dot" style="background:#FF6B00;"></span><span class="ms-dot" style="background:#FF6B00;"></span><span class="ms-dot" style="background:#27272A;border:1px solid rgba(255,255,255,0.25)"></span></div>
+          <div class="ms-vehicle" style="--pct:72%;background:#FF6B00"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="17" r="2.5"/><path d="M15 6h3l2 7h-6l-2-4H7"/><path d="M6 14h4"/></svg></div>
+        </div>
+        <div class="ms-labels mono"><span style="color:rgba(255,255,255,0.7);font-weight:400">Confirmed</span><span style="color:rgba(255,255,255,0.7);font-weight:400">Preparing</span><span style="color:#fff;font-weight:600">On Way</span><span style="color:rgba(255,255,255,0.38);font-weight:400">Arriving</span></div>
+      </div>
+      <div class="exp-row-between">
+        <span class="sub-11 mono">Tap card to open Swiggy</span>
+        <span class="chip-act" style="background:#FF6B0038;border-color:#FF6B0073">Track</span>
+      </div>
+    </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">05</span>
+              <h2>Cab / Auto / Bike Ride (DeliveryRideTask)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 52 · LIVE ACTIVITY</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> Compact green progress arc + ETA; expanded 4-stage stepper (Booked → Arriving → At Pickup → On Trip) + interactive PIN / Call driver.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Monospace driver/stage info & crisp 1dp border in NOTHING vs glass rim + sans labels in REGULAR.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular w-wide ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:#00D26A38;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#00D26A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4"/><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7" cy="17" r="1.5"/><circle cx="17" cy="17" r="1.5"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="eta-compact" style="color:#00D26A"><svg width="14" height="14" viewBox="0 0 14 14" style="transform:rotate(-90deg)">
+      <circle cx="7.0" cy="7.0" r="5.20" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.8"/>
+      <circle cx="7.0" cy="7.0" r="5.20" fill="none" stroke="#00D26A" stroke-width="1.8" stroke-dasharray="17.64 32.67" stroke-linecap="round"/>
+    </svg><span class="sans">3 min</span></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-delivery">
+      <div class="exp-row-between">
+        <div class="exp-row-gap" style="flex:1;min-width:0">
+          <div class="sq-42" style="background:#00D26A33;border-color:#00D26A73"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00D26A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4"/><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7" cy="17" r="1.5"/><circle cx="17" cy="17" r="1.5"/></svg></div>
+          <div style="min-width:0">
+            <div class="tag-10" style="color:#00D26A">UBER · LIVE RIDE</div>
+            <div class="title-15">White Dzire arriving</div>
+            <div class="sub-12 ellipsis">Ramesh · 4.9★</div>
+          </div>
+        </div>
+        <div class="eta-pill" style="color:#00D26A;background:#00D26A2e;border-color:#00D26A73">3 min</div>
+      </div>
+      <div class="milestone-wrap">
+        <div class="ms-track-area">
+          <div class="ms-track-bg"></div>
+          <div class="ms-track-fill" style="--pct:54%;background:#00D26A"></div>
+          <div class="ms-dots-row"><span class="ms-dot" style="background:#00D26A;"></span><span class="ms-dot" style="background:#00D26A;"></span><span class="ms-dot" style="background:#27272A;border:1px solid rgba(255,255,255,0.25)"></span><span class="ms-dot" style="background:#27272A;border:1px solid rgba(255,255,255,0.25)"></span></div>
+          <div class="ms-vehicle" style="--pct:54%;background:#00D26A"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4"/><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7" cy="17" r="1.5"/><circle cx="17" cy="17" r="1.5"/></svg></div>
+        </div>
+        <div class="ms-labels sans"><span style="color:rgba(255,255,255,0.7);font-weight:400">Booked</span><span style="color:#fff;font-weight:600">Arriving</span><span style="color:rgba(255,255,255,0.38);font-weight:400">At Pickup</span><span style="color:rgba(255,255,255,0.38);font-weight:400">On Trip</span></div>
+      </div>
+      <div class="exp-row-between">
+        <span class="chip-pin mono">PIN 4829</span>
+        <span class="chip-act" style="background:#00D26A38;border-color:#00D26A73">Call driver</span>
+      </div>
+    </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing w-wide ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:#00D26A38;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#00D26A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4"/><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7" cy="17" r="1.5"/><circle cx="17" cy="17" r="1.5"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="eta-compact" style="color:#00D26A"><svg width="14" height="14" viewBox="0 0 14 14" style="transform:rotate(-90deg)">
+      <circle cx="7.0" cy="7.0" r="5.20" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.8"/>
+      <circle cx="7.0" cy="7.0" r="5.20" fill="none" stroke="#00D26A" stroke-width="1.8" stroke-dasharray="17.64 32.67" stroke-linecap="round"/>
+    </svg><span class="mono">3 min</span></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-delivery">
+      <div class="exp-row-between">
+        <div class="exp-row-gap" style="flex:1;min-width:0">
+          <div class="sq-42" style="background:#00D26A33;border-color:#00D26A73"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00D26A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4"/><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7" cy="17" r="1.5"/><circle cx="17" cy="17" r="1.5"/></svg></div>
+          <div style="min-width:0">
+            <div class="tag-10" style="color:#00D26A">UBER · LIVE RIDE</div>
+            <div class="title-15">White Dzire arriving</div>
+            <div class="sub-12 ellipsis">Ramesh · 4.9★</div>
+          </div>
+        </div>
+        <div class="eta-pill" style="color:#00D26A;background:#00D26A2e;border-color:#00D26A73">3 min</div>
+      </div>
+      <div class="milestone-wrap">
+        <div class="ms-track-area">
+          <div class="ms-track-bg"></div>
+          <div class="ms-track-fill" style="--pct:54%;background:#00D26A"></div>
+          <div class="ms-dots-row"><span class="ms-dot" style="background:#00D26A;"></span><span class="ms-dot" style="background:#00D26A;"></span><span class="ms-dot" style="background:#27272A;border:1px solid rgba(255,255,255,0.25)"></span><span class="ms-dot" style="background:#27272A;border:1px solid rgba(255,255,255,0.25)"></span></div>
+          <div class="ms-vehicle" style="--pct:54%;background:#00D26A"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4"/><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11"/><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7" cy="17" r="1.5"/><circle cx="17" cy="17" r="1.5"/></svg></div>
+        </div>
+        <div class="ms-labels mono"><span style="color:rgba(255,255,255,0.7);font-weight:400">Booked</span><span style="color:#fff;font-weight:600">Arriving</span><span style="color:rgba(255,255,255,0.38);font-weight:400">At Pickup</span><span style="color:rgba(255,255,255,0.38);font-weight:400">On Trip</span></div>
+      </div>
+      <div class="exp-row-between">
+        <span class="chip-pin mono">PIN 4829</span>
+        <span class="chip-act" style="background:#00D26A38;border-color:#00D26A73">Call driver</span>
+      </div>
+    </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">06</span>
+              <h2>Face Unlock Biometric (FaceUnlockAlert)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 100 · CHOREOGRAPHED</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> Scanning sweep → Micro-compress (0.93→1f spring) + Halo border burst + Padlock shackle lift (-2.5) & rotate (+30° MediumBouncy) → Error 280ms keyframe shake.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> REGULAR: Rotating cyan conic gradient sweep + emerald #10B981 unlock. NOTHING: 8-dot staggered radial matrix pulse + pure monochrome white #FFFFFF unlock (#D71921 red error in both).</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage">
+      <div class="face-cycle-wrap">
+        <div class="island-pill regular w-face face-pill-anim">
+      <div class="wing-left"><div class="face-scanner regular-scan">
+          <svg width="20" height="20" viewBox="0 0 24 24">
+            <defs>
+              <linearGradient id="scanSweep" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="rgba(59,130,246,0)"/>
+                <stop offset="65%" stop-color="#3B82F6"/>
+                <stop offset="100%" stop-color="#38BDF8"/>
+              </linearGradient>
+            </defs>
+            <circle cx="12" cy="12" r="9.5" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="2"/>
+            <circle class="sweep-arc" cx="12" cy="12" r="9.5" fill="none" stroke="url(#scanSweep)" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="42 20"/>
+            <circle class="scan-result-ring" cx="12" cy="12" r="9.5" fill="none" stroke="#10B981" stroke-width="2.1"/>
+          </svg>
+        </div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg class="apple-padlock regular-lock" width="19" height="19" viewBox="0 0 24 24" fill="none">
+      <path class="lock-shackle" d="M7 11V7a5 5 0 0 1 10 0v4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect class="lock-body" x="5" y="11" width="14" height="10" rx="3" stroke-width="2.2"/>
+      <circle class="lock-keyhole" cx="12" cy="16" r="1.4" stroke="none"/>
+    </svg></div>
+    </div>
+        <div class="face-state-legend">
+          <span class="badge-live">Live 3-State Loop:</span>
+          <span class="st-scan">Scanning</span> → <span class="st-ok">Unlocked (spring shackle +30°)</span> → <span class="st-err">Error (280ms shake)</span>
+        </div>
+      </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-compact-exp">
+      <div class="exp-row-between">
+        <div class="exp-row-gap">
+          <div class="orb-50" style="background:rgba(16,185,129,0.16);border-color:rgba(16,185,129,0.42)">
+            <div class="face-scanner regular-scan">
+          <svg width="20" height="20" viewBox="0 0 24 24">
+            <defs>
+              <linearGradient id="scanSweep" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="rgba(59,130,246,0)"/>
+                <stop offset="65%" stop-color="#3B82F6"/>
+                <stop offset="100%" stop-color="#38BDF8"/>
+              </linearGradient>
+            </defs>
+            <circle cx="12" cy="12" r="9.5" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="2"/>
+            <circle class="sweep-arc" cx="12" cy="12" r="9.5" fill="none" stroke="url(#scanSweep)" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="42 20"/>
+            <circle class="scan-result-ring" cx="12" cy="12" r="9.5" fill="none" stroke="#10B981" stroke-width="2.1"/>
+          </svg>
+        </div>
+          </div>
+          <div>
+            <div class="title-16" style="color:#10B981">Unlocked</div>
+            <div class="sub-12">Biometric verification</div>
+          </div>
+        </div>
+        <div class="orb-44" style="background:rgba(16,185,129,0.14);border-color:rgba(16,185,129,0.35)">
+          <svg class="apple-padlock regular-lock" width="19" height="19" viewBox="0 0 24 24" fill="none">
+      <path class="lock-shackle" d="M7 11V7a5 5 0 0 1 10 0v4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect class="lock-body" x="5" y="11" width="14" height="10" rx="3" stroke-width="2.2"/>
+      <circle class="lock-keyhole" cx="12" cy="16" r="1.4" stroke="none"/>
+    </svg>
+        </div>
+      </div>
+    </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage">
+      <div class="face-cycle-wrap">
+        <div class="island-pill nothing w-face face-pill-anim">
+      <div class="wing-left"><div class="face-scanner nothing-scan">
+      <svg width="20" height="20" viewBox="0 0 24 24"><circle class="m-dot md-0" cx="21.2" cy="12.0" r="1.55" fill="#ffffff"/><circle class="m-dot md-1" cx="18.5" cy="18.5" r="1.55" fill="#ffffff"/><circle class="m-dot md-2" cx="12.0" cy="21.2" r="1.55" fill="#ffffff"/><circle class="m-dot md-3" cx="5.5" cy="18.5" r="1.55" fill="#ffffff"/><circle class="m-dot md-4" cx="2.8" cy="12.0" r="1.55" fill="#ffffff"/><circle class="m-dot md-5" cx="5.5" cy="5.5" r="1.55" fill="#ffffff"/><circle class="m-dot md-6" cx="12.0" cy="2.8" r="1.55" fill="#ffffff"/><circle class="m-dot md-7" cx="18.5" cy="5.5" r="1.55" fill="#ffffff"/></svg>
+    </div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg class="apple-padlock nothing-lock" width="19" height="19" viewBox="0 0 24 24" fill="none">
+      <path class="lock-shackle" d="M7 11V7a5 5 0 0 1 10 0v4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect class="lock-body" x="5" y="11" width="14" height="10" rx="3" stroke-width="2.2"/>
+      <circle class="lock-keyhole" cx="12" cy="16" r="1.4" stroke="none"/>
+    </svg></div>
+    </div>
+        <div class="face-state-legend">
+          <span class="badge-live">Live 3-State Loop:</span>
+          <span class="st-scan">Scanning</span> → <span class="st-ok">Unlocked (spring shackle +30°)</span> → <span class="st-err">Error (280ms shake)</span>
+        </div>
+      </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-compact-exp">
+      <div class="exp-row-between">
+        <div class="exp-row-gap">
+          <div class="orb-50" style="background:rgba(16,185,129,0.16);border-color:rgba(16,185,129,0.42)">
+            <div class="face-scanner nothing-scan">
+      <svg width="20" height="20" viewBox="0 0 24 24"><circle class="m-dot md-0" cx="21.2" cy="12.0" r="1.55" fill="#ffffff"/><circle class="m-dot md-1" cx="18.5" cy="18.5" r="1.55" fill="#ffffff"/><circle class="m-dot md-2" cx="12.0" cy="21.2" r="1.55" fill="#ffffff"/><circle class="m-dot md-3" cx="5.5" cy="18.5" r="1.55" fill="#ffffff"/><circle class="m-dot md-4" cx="2.8" cy="12.0" r="1.55" fill="#ffffff"/><circle class="m-dot md-5" cx="5.5" cy="5.5" r="1.55" fill="#ffffff"/><circle class="m-dot md-6" cx="12.0" cy="2.8" r="1.55" fill="#ffffff"/><circle class="m-dot md-7" cx="18.5" cy="5.5" r="1.55" fill="#ffffff"/></svg>
+    </div>
+          </div>
+          <div>
+            <div class="title-16" style="color:#FFFFFF">Unlocked</div>
+            <div class="sub-12">Biometric verification</div>
+          </div>
+        </div>
+        <div class="orb-44" style="background:rgba(16,185,129,0.14);border-color:rgba(16,185,129,0.35)">
+          <svg class="apple-padlock nothing-lock" width="19" height="19" viewBox="0 0 24 24" fill="none">
+      <path class="lock-shackle" d="M7 11V7a5 5 0 0 1 10 0v4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect class="lock-body" x="5" y="11" width="14" height="10" rx="3" stroke-width="2.2"/>
+      <circle class="lock-keyhole" cx="12" cy="16" r="1.4" stroke="none"/>
+    </svg>
+        </div>
+      </div>
+    </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">07</span>
+              <h2>Turn-by-Turn Navigation (NavigationTask)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 70 · LIVE PARSER</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> Real-time distance/maneuver updates parsed directly from Google Maps / Waze live notifications & RemoteViews.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Shared #0A84FF iOS Blue maneuver accent; NOTHING uses Monospace headline & distances.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular w-wide ">
+      <div class="wing-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19V9a2 2 0 0 1 2-2h7"/><path d="m14 3 4 4-4 4"/></svg></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="eta-compact" style="color:#fff"><div class="icon-circle" style="width:16px;height:16px;background:rgba(10,132,255,0.25);"><svg width="10" height="10" viewBox="0 0 24 24" fill="#0A84FF"><path d="M12 2 4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg></div><span class="sans">150 m</span></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-exp">
+          <div class="exp-row-gap">
+            <div class="sq-48" style="background:rgba(10,132,255,0.20);border-color:rgba(10,132,255,0.45)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19V9a2 2 0 0 1 2-2h7"/><path d="m14 3 4 4-4 4"/></svg></div>
+            <div style="min-width:0">
+              <div class="tag-10" style="color:#0A84FF">Maps</div>
+              <div class="title-20">150 m</div>
+              <div class="sub-12 ellipsis">Turn right onto Silicon Valley Blvd</div>
+              <div class="sub-11" style="margin-top:2px">14 min</div>
+            </div>
+          </div>
+          <div class="prog-track"><div class="prog-fill" style="width:62%;background:#0A84FF"></div></div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing w-wide ">
+      <div class="wing-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19V9a2 2 0 0 1 2-2h7"/><path d="m14 3 4 4-4 4"/></svg></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="eta-compact" style="color:#fff"><div class="icon-circle" style="width:16px;height:16px;background:rgba(10,132,255,0.25);"><svg width="10" height="10" viewBox="0 0 24 24" fill="#0A84FF"><path d="M12 2 4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg></div><span class="mono">150 m</span></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-exp">
+          <div class="exp-row-gap">
+            <div class="sq-48" style="background:rgba(10,132,255,0.20);border-color:rgba(10,132,255,0.45)"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19V9a2 2 0 0 1 2-2h7"/><path d="m14 3 4 4-4 4"/></svg></div>
+            <div style="min-width:0">
+              <div class="tag-10" style="color:#0A84FF">Maps</div>
+              <div class="title-20">150 m</div>
+              <div class="sub-12 ellipsis">Turn right onto Silicon Valley Blvd</div>
+              <div class="sub-11" style="margin-top:2px">14 min</div>
+            </div>
+          </div>
+          <div class="prog-track"><div class="prog-fill" style="width:62%;background:#0A84FF"></div></div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">08</span>
+              <h2>Countdown Timer & Stopwatch (TimerTask)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 60 · LIVE TICKER</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> 28-dot radial NothingDotRing counts down (#FF9F0A Amber) or ticks 60s laps (#0A84FF Blue Stopwatch) synced to system Chronometer.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Compact pill always uses crisp Monospace timer; Expanded card switches Tea Timer label & 24sp digits between sans (REGULAR) & Monospace (NOTHING).</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular w-med ">
+      <div class="wing-left"><div class="icon-circle" style="width:22px;height:22px;background:rgba(255,159,10,0.22);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FF9F0A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12"/><path d="M6 22h12"/><path d="M7 2v4l5 6 5-6V2"/><path d="M7 22v-4l5-6 5 6v4"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span class="mono" style="color:#FF9F0A;font-size:11px;font-weight:700">02:00</span></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-compact-exp">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="dot-ring" style="width:54px;height:54px">
+      <svg width="54" height="54" viewBox="0 0 54 54"><circle cx="27.0" cy="4.0" r="2.05" fill="#FF9F0A"/><circle cx="32.1" cy="4.6" r="2.05" fill="#FF9F0A"/><circle cx="37.0" cy="6.3" r="2.05" fill="#FF9F0A"/><circle cx="41.3" cy="9.0" r="2.05" fill="#FF9F0A"/><circle cx="45.0" cy="12.7" r="2.05" fill="#FF9F0A"/><circle cx="47.7" cy="17.0" r="2.05" fill="#FF9F0A"/><circle cx="49.4" cy="21.9" r="2.05" fill="#FF9F0A"/><circle cx="50.0" cy="27.0" r="2.05" fill="#FF9F0A"/><circle cx="49.4" cy="32.1" r="2.05" fill="#FF9F0A"/><circle cx="47.7" cy="37.0" r="2.05" fill="#FF9F0A"/><circle cx="45.0" cy="41.3" r="2.05" fill="#FF9F0A"/><circle cx="41.3" cy="45.0" r="2.05" fill="#FF9F0A"/><circle cx="37.0" cy="47.7" r="2.05" fill="#FF9F0A"/><circle cx="32.1" cy="49.4" r="2.05" fill="#FF9F0A"/><circle cx="27.0" cy="50.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="21.9" cy="49.4" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="17.0" cy="47.7" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="12.7" cy="45.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="9.0" cy="41.3" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="6.3" cy="37.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="4.6" cy="32.1" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="4.0" cy="27.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="4.6" cy="21.9" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="6.3" cy="17.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="9.0" cy="12.7" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="12.7" cy="9.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="17.0" cy="6.3" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="21.9" cy="4.6" r="1.75" fill="rgba(255,255,255,0.20)"/></svg>
+      <div class="dot-ring-center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12"/><path d="M6 22h12"/><path d="M7 2v4l5 6 5-6V2"/><path d="M7 22v-4l5-6 5 6v4"/></svg></div>
+    </div>
+              <div>
+                <div class="sub-12" style="color:#FF9F0A">Tea Timer</div>
+                <div class="title-24">02:00</div>
+              </div>
+            </div>
+            <div class="exp-row-gap">
+              <div class="icon-circle" style="width:38px;height:38px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.25)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div>
+              <div class="icon-circle" style="width:40px;height:40px;background:#fff"><svg width="17" height="17" viewBox="0 0 24 24" fill="#000"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></div>
+            </div>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing w-med ">
+      <div class="wing-left"><div class="icon-circle" style="width:22px;height:22px;background:rgba(255,159,10,0.22);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FF9F0A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12"/><path d="M6 22h12"/><path d="M7 2v4l5 6 5-6V2"/><path d="M7 22v-4l5-6 5 6v4"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span class="mono" style="color:#FF9F0A;font-size:11px;font-weight:700">02:00</span></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-compact-exp">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="dot-ring" style="width:54px;height:54px">
+      <svg width="54" height="54" viewBox="0 0 54 54"><circle cx="27.0" cy="4.0" r="2.05" fill="#FF9F0A"/><circle cx="32.1" cy="4.6" r="2.05" fill="#FF9F0A"/><circle cx="37.0" cy="6.3" r="2.05" fill="#FF9F0A"/><circle cx="41.3" cy="9.0" r="2.05" fill="#FF9F0A"/><circle cx="45.0" cy="12.7" r="2.05" fill="#FF9F0A"/><circle cx="47.7" cy="17.0" r="2.05" fill="#FF9F0A"/><circle cx="49.4" cy="21.9" r="2.05" fill="#FF9F0A"/><circle cx="50.0" cy="27.0" r="2.05" fill="#FF9F0A"/><circle cx="49.4" cy="32.1" r="2.05" fill="#FF9F0A"/><circle cx="47.7" cy="37.0" r="2.05" fill="#FF9F0A"/><circle cx="45.0" cy="41.3" r="2.05" fill="#FF9F0A"/><circle cx="41.3" cy="45.0" r="2.05" fill="#FF9F0A"/><circle cx="37.0" cy="47.7" r="2.05" fill="#FF9F0A"/><circle cx="32.1" cy="49.4" r="2.05" fill="#FF9F0A"/><circle cx="27.0" cy="50.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="21.9" cy="49.4" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="17.0" cy="47.7" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="12.7" cy="45.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="9.0" cy="41.3" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="6.3" cy="37.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="4.6" cy="32.1" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="4.0" cy="27.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="4.6" cy="21.9" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="6.3" cy="17.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="9.0" cy="12.7" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="12.7" cy="9.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="17.0" cy="6.3" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="21.9" cy="4.6" r="1.75" fill="rgba(255,255,255,0.20)"/></svg>
+      <div class="dot-ring-center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12"/><path d="M6 22h12"/><path d="M7 2v4l5 6 5-6V2"/><path d="M7 22v-4l5-6 5 6v4"/></svg></div>
+    </div>
+              <div>
+                <div class="sub-12" style="color:#FF9F0A">Tea Timer</div>
+                <div class="title-24">02:00</div>
+              </div>
+            </div>
+            <div class="exp-row-gap">
+              <div class="icon-circle" style="width:38px;height:38px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.25)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div>
+              <div class="icon-circle" style="width:40px;height:40px;background:#fff"><svg width="17" height="17" viewBox="0 0 24 24" fill="#000"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></div>
+            </div>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">09</span>
+              <h2>Voice & Screen Recording (VoiceRecordingTask)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 60 · HARDWARE/OEM</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> 600ms linear infinite red dot pulse (0.4 <-> 1.0 alpha) + live Nothing dot-matrix audio bar visualizer.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Both interfaces share #D71921 Nothing Red indicator & dot-matrix waveform; NOTHING applies Monospace to 'Recording...' & duration.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular w-med ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(215,25,33,0.22);"><span class="rec-dot-pulse"></span></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span class="mono" style="color:#D71921;font-size:11px;font-weight:700">01:24</span></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-exp">
+          <div class="exp-row-gap"><span class="rec-dot-static"></span><span class="sub-12">Recording...</span></div>
+          <div class="exp-row-between">
+            <div class="eq-wrap eq-md eq-nothing"><div class="eq-dot-col bar-1"><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span></div><div class="eq-dot-col bar-2"><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span></div><div class="eq-dot-col bar-3"><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span></div><div class="eq-dot-col bar-4"><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span></div></div>
+            <div class="title-24">01:24</div>
+            <div class="exp-row-gap">
+              <div class="icon-circle" style="width:40px;height:40px;background:#fff"><div style="width:13px;height:13px;border-radius:2px;background:#000"></div></div>
+              <div class="icon-circle" style="width:38px;height:38px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.25)"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></div>
+            </div>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing w-med ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(215,25,33,0.22);"><span class="rec-dot-pulse"></span></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span class="mono" style="color:#D71921;font-size:11px;font-weight:700">01:24</span></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-exp">
+          <div class="exp-row-gap"><span class="rec-dot-static"></span><span class="sub-12">Recording...</span></div>
+          <div class="exp-row-between">
+            <div class="eq-wrap eq-md eq-nothing"><div class="eq-dot-col bar-1"><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span></div><div class="eq-dot-col bar-2"><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span></div><div class="eq-dot-col bar-3"><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span></div><div class="eq-dot-col bar-4"><span class="eq-dot" style="background:#FFFFFF"></span><span class="eq-dot" style="background:#FFFFFF"></span></div></div>
+            <div class="title-24">01:24</div>
+            <div class="exp-row-gap">
+              <div class="icon-circle" style="width:40px;height:40px;background:#fff"><div style="width:13px;height:13px;border-radius:2px;background:#000"></div></div>
+              <div class="icon-circle" style="width:38px;height:38px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.25)"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></div>
+            </div>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">10</span>
+              <h2>Charging & Battery Alert (ChargingAlert)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 100 · TRANSIENT (4s)</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> Arc/ring fills dynamically (#00D26A Charging, #3B82F6 Full 100%, #EF4444 Low <15%).</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> 28-dot radial NothingDotRing + 32sp % readout switches cleanly between sans (REGULAR) and Monospace (NOTHING).</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(0,210,106,0.22);"><svg width="13" height="13" viewBox="0 0 24 24" fill="#00D26A"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg width="18" height="18" viewBox="0 0 18 18" style="transform:rotate(-90deg)">
+      <circle cx="9.0" cy="9.0" r="6.80" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="2.2"/>
+      <circle cx="9.0" cy="9.0" r="6.80" fill="none" stroke="#00D26A" stroke-width="2.2" stroke-dasharray="36.32 42.73" stroke-linecap="round"/>
+    </svg></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-compact-exp">
+          <div class="exp-row-gap">
+            <div class="dot-ring" style="width:54px;height:54px">
+      <svg width="54" height="54" viewBox="0 0 54 54"><circle cx="27.0" cy="4.0" r="2.05" fill="#00D26A"/><circle cx="32.1" cy="4.6" r="2.05" fill="#00D26A"/><circle cx="37.0" cy="6.3" r="2.05" fill="#00D26A"/><circle cx="41.3" cy="9.0" r="2.05" fill="#00D26A"/><circle cx="45.0" cy="12.7" r="2.05" fill="#00D26A"/><circle cx="47.7" cy="17.0" r="2.05" fill="#00D26A"/><circle cx="49.4" cy="21.9" r="2.05" fill="#00D26A"/><circle cx="50.0" cy="27.0" r="2.05" fill="#00D26A"/><circle cx="49.4" cy="32.1" r="2.05" fill="#00D26A"/><circle cx="47.7" cy="37.0" r="2.05" fill="#00D26A"/><circle cx="45.0" cy="41.3" r="2.05" fill="#00D26A"/><circle cx="41.3" cy="45.0" r="2.05" fill="#00D26A"/><circle cx="37.0" cy="47.7" r="2.05" fill="#00D26A"/><circle cx="32.1" cy="49.4" r="2.05" fill="#00D26A"/><circle cx="27.0" cy="50.0" r="2.05" fill="#00D26A"/><circle cx="21.9" cy="49.4" r="2.05" fill="#00D26A"/><circle cx="17.0" cy="47.7" r="2.05" fill="#00D26A"/><circle cx="12.7" cy="45.0" r="2.05" fill="#00D26A"/><circle cx="9.0" cy="41.3" r="2.05" fill="#00D26A"/><circle cx="6.3" cy="37.0" r="2.05" fill="#00D26A"/><circle cx="4.6" cy="32.1" r="2.05" fill="#00D26A"/><circle cx="4.0" cy="27.0" r="2.05" fill="#00D26A"/><circle cx="4.6" cy="21.9" r="2.05" fill="#00D26A"/><circle cx="6.3" cy="17.0" r="2.05" fill="#00D26A"/><circle cx="9.0" cy="12.7" r="2.05" fill="#00D26A"/><circle cx="12.7" cy="9.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="17.0" cy="6.3" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="21.9" cy="4.6" r="1.75" fill="rgba(255,255,255,0.20)"/></svg>
+      <div class="dot-ring-center"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8z"/></svg></div>
+    </div>
+            <div>
+              <div class="title-28">85%</div>
+              <div class="sub-13">67W Fast Charge</div>
+            </div>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(0,210,106,0.22);"><svg width="13" height="13" viewBox="0 0 24 24" fill="#00D26A"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg width="18" height="18" viewBox="0 0 18 18" style="transform:rotate(-90deg)">
+      <circle cx="9.0" cy="9.0" r="6.80" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="2.2"/>
+      <circle cx="9.0" cy="9.0" r="6.80" fill="none" stroke="#00D26A" stroke-width="2.2" stroke-dasharray="36.32 42.73" stroke-linecap="round"/>
+    </svg></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-compact-exp">
+          <div class="exp-row-gap">
+            <div class="dot-ring" style="width:54px;height:54px">
+      <svg width="54" height="54" viewBox="0 0 54 54"><circle cx="27.0" cy="4.0" r="2.05" fill="#00D26A"/><circle cx="32.1" cy="4.6" r="2.05" fill="#00D26A"/><circle cx="37.0" cy="6.3" r="2.05" fill="#00D26A"/><circle cx="41.3" cy="9.0" r="2.05" fill="#00D26A"/><circle cx="45.0" cy="12.7" r="2.05" fill="#00D26A"/><circle cx="47.7" cy="17.0" r="2.05" fill="#00D26A"/><circle cx="49.4" cy="21.9" r="2.05" fill="#00D26A"/><circle cx="50.0" cy="27.0" r="2.05" fill="#00D26A"/><circle cx="49.4" cy="32.1" r="2.05" fill="#00D26A"/><circle cx="47.7" cy="37.0" r="2.05" fill="#00D26A"/><circle cx="45.0" cy="41.3" r="2.05" fill="#00D26A"/><circle cx="41.3" cy="45.0" r="2.05" fill="#00D26A"/><circle cx="37.0" cy="47.7" r="2.05" fill="#00D26A"/><circle cx="32.1" cy="49.4" r="2.05" fill="#00D26A"/><circle cx="27.0" cy="50.0" r="2.05" fill="#00D26A"/><circle cx="21.9" cy="49.4" r="2.05" fill="#00D26A"/><circle cx="17.0" cy="47.7" r="2.05" fill="#00D26A"/><circle cx="12.7" cy="45.0" r="2.05" fill="#00D26A"/><circle cx="9.0" cy="41.3" r="2.05" fill="#00D26A"/><circle cx="6.3" cy="37.0" r="2.05" fill="#00D26A"/><circle cx="4.6" cy="32.1" r="2.05" fill="#00D26A"/><circle cx="4.0" cy="27.0" r="2.05" fill="#00D26A"/><circle cx="4.6" cy="21.9" r="2.05" fill="#00D26A"/><circle cx="6.3" cy="17.0" r="2.05" fill="#00D26A"/><circle cx="9.0" cy="12.7" r="2.05" fill="#00D26A"/><circle cx="12.7" cy="9.0" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="17.0" cy="6.3" r="1.75" fill="rgba(255,255,255,0.20)"/><circle cx="21.9" cy="4.6" r="1.75" fill="rgba(255,255,255,0.20)"/></svg>
+      <div class="dot-ring-center"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8z"/></svg></div>
+    </div>
+            <div>
+              <div class="title-28">85%</div>
+              <div class="sub-13">67W Fast Charge</div>
+            </div>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">11</span>
+              <h2>Wireless Earbuds Connected (EarbudsTask)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 100 · 116dp CARD</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> Spring morph to 40dp-radius Apple AirPods-style card; custom dual-stem canvas graphic with #D71921 right-stem signature dot.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Circular L/R/Case % gauge in both; NOTHING applies Monospace to device name & battery readout.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(255,255,255,0.14);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg width="18" height="18" viewBox="0 0 18 18" style="transform:rotate(-90deg)">
+      <circle cx="9.0" cy="9.0" r="7.00" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="2.0"/>
+      <circle cx="9.0" cy="9.0" r="7.00" fill="none" stroke="#00D26A" stroke-width="2.0" stroke-dasharray="39.58 43.98" stroke-linecap="round"/>
+    </svg></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-earbuds">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="orb-50" style="background:#1C1C1E;border-color:rgba(255,255,255,0.14)"><svg width="30" height="30" viewBox="0 0 30 30">
+          <circle cx="9" cy="10" r="4" fill="#ffffff"/>
+          <line x1="10.2" y1="11.5" x2="10.2" y2="23.5" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="21" cy="10" r="4" fill="#ffffff"/>
+          <line x1="19.8" y1="11.5" x2="19.8" y2="23.5" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="19.8" cy="19.5" r="1.4" fill="#D71921"/>
+        </svg></div>
+              <div>
+                <div class="sub-12" style="color:#8E8E93">Connected</div>
+                <div class="title-16">Nothing Ear (2)</div>
+                <div class="sub-11">L 90% • R 85% • Case 70%</div>
+              </div>
+            </div>
+            <div class="ring-46-wrap"><svg width="44" height="44" viewBox="0 0 44 44" style="transform:rotate(-90deg)">
+      <circle cx="22.0" cy="22.0" r="18.60" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="3.4"/>
+      <circle cx="22.0" cy="22.0" r="18.60" fill="none" stroke="#30D158" stroke-width="3.4" stroke-dasharray="102.84 116.87" stroke-linecap="round"/>
+    </svg><span class="sans ring-46-txt">88%</span></div>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(255,255,255,0.14);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg width="18" height="18" viewBox="0 0 18 18" style="transform:rotate(-90deg)">
+      <circle cx="9.0" cy="9.0" r="7.00" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="2.0"/>
+      <circle cx="9.0" cy="9.0" r="7.00" fill="none" stroke="#00D26A" stroke-width="2.0" stroke-dasharray="39.58 43.98" stroke-linecap="round"/>
+    </svg></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-earbuds">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="orb-50" style="background:#1C1C1E;border-color:rgba(255,255,255,0.14)"><svg width="30" height="30" viewBox="0 0 30 30">
+          <circle cx="9" cy="10" r="4" fill="#ffffff"/>
+          <line x1="10.2" y1="11.5" x2="10.2" y2="23.5" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="21" cy="10" r="4" fill="#ffffff"/>
+          <line x1="19.8" y1="11.5" x2="19.8" y2="23.5" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="19.8" cy="19.5" r="1.4" fill="#D71921"/>
+        </svg></div>
+              <div>
+                <div class="sub-12" style="color:#8E8E93">Connected</div>
+                <div class="title-16">Nothing Ear (2)</div>
+                <div class="sub-11">L 90% • R 85% • Case 70%</div>
+              </div>
+            </div>
+            <div class="ring-46-wrap"><svg width="44" height="44" viewBox="0 0 44 44" style="transform:rotate(-90deg)">
+      <circle cx="22.0" cy="22.0" r="18.60" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="3.4"/>
+      <circle cx="22.0" cy="22.0" r="18.60" fill="none" stroke="#30D158" stroke-width="3.4" stroke-dasharray="102.84 116.87" stroke-linecap="round"/>
+    </svg><span class="mono ring-46-txt">88%</span></div>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">12</span>
+              <h2>Hotspot / Tethering (HotspotTask)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 40 · DIRECT TOGGLE</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> 3 concentric NothingHotspotWaves rings (8 / 14 / 20 dots pulsing outward) + direct 'Turn off' action.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Monospace device count & button label in NOTHING vs sans-serif in REGULAR.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(0,210,106,0.22);"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#00D26A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12v.01"/><path d="M8.5 15.5a5 5 0 1 1 7 0"/><path d="M5.5 18.5a9.5 9.5 0 1 1 13 0"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00D26A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4"/><path d="M8 7v10"/><path d="M12 4v16"/><path d="M16 7v10"/><path d="M20 10v4"/></svg></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-compact-exp">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <svg width="50" height="50" viewBox="0 0 50 50" class="hotspot-anim"><circle class="hw-ring-0" cx="36.0" cy="25.0" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="32.8" cy="32.8" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="25.0" cy="36.0" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="17.2" cy="32.8" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="14.0" cy="25.0" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="17.2" cy="17.2" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="25.0" cy="14.0" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="32.8" cy="17.2" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-1" cx="43.0" cy="25.0" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="41.2" cy="32.8" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="36.2" cy="39.1" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="29.0" cy="42.5" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="21.0" cy="42.5" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="13.8" cy="39.1" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="8.8" cy="32.8" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="7.0" cy="25.0" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="8.8" cy="17.2" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="13.8" cy="10.9" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="21.0" cy="7.5" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="29.0" cy="7.5" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="36.2" cy="10.9" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="41.2" cy="17.2" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-2" cx="48.0" cy="25.0" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="46.9" cy="32.1" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="43.6" cy="38.5" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="38.5" cy="43.6" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="32.1" cy="46.9" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="25.0" cy="48.0" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="17.9" cy="46.9" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="11.5" cy="43.6" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="6.4" cy="38.5" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="3.1" cy="32.1" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="2.0" cy="25.0" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="3.1" cy="17.9" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="6.4" cy="11.5" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="11.5" cy="6.4" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="17.9" cy="3.1" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="25.0" cy="2.0" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="32.1" cy="3.1" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="38.5" cy="6.4" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="43.6" cy="11.5" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="46.9" cy="17.9" r="1.6" fill="rgba(255,255,255,0.80)"/></svg>
+              <div>
+                <div class="title-16">Hotspot on</div>
+                <div class="sub-12">2 devices connected</div>
+              </div>
+            </div>
+            <span class="chip-turnoff">Turn off</span>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(0,210,106,0.22);"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#00D26A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12v.01"/><path d="M8.5 15.5a5 5 0 1 1 7 0"/><path d="M5.5 18.5a9.5 9.5 0 1 1 13 0"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#00D26A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4"/><path d="M8 7v10"/><path d="M12 4v16"/><path d="M16 7v10"/><path d="M20 10v4"/></svg></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-compact-exp">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <svg width="50" height="50" viewBox="0 0 50 50" class="hotspot-anim"><circle class="hw-ring-0" cx="36.0" cy="25.0" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="32.8" cy="32.8" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="25.0" cy="36.0" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="17.2" cy="32.8" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="14.0" cy="25.0" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="17.2" cy="17.2" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="25.0" cy="14.0" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-0" cx="32.8" cy="17.2" r="1.6" fill="rgba(255,255,255,0.30)"/><circle class="hw-ring-1" cx="43.0" cy="25.0" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="41.2" cy="32.8" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="36.2" cy="39.1" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="29.0" cy="42.5" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="21.0" cy="42.5" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="13.8" cy="39.1" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="8.8" cy="32.8" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="7.0" cy="25.0" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="8.8" cy="17.2" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="13.8" cy="10.9" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="21.0" cy="7.5" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="29.0" cy="7.5" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="36.2" cy="10.9" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-1" cx="41.2" cy="17.2" r="1.6" fill="rgba(255,255,255,0.55)"/><circle class="hw-ring-2" cx="48.0" cy="25.0" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="46.9" cy="32.1" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="43.6" cy="38.5" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="38.5" cy="43.6" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="32.1" cy="46.9" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="25.0" cy="48.0" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="17.9" cy="46.9" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="11.5" cy="43.6" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="6.4" cy="38.5" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="3.1" cy="32.1" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="2.0" cy="25.0" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="3.1" cy="17.9" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="6.4" cy="11.5" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="11.5" cy="6.4" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="17.9" cy="3.1" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="25.0" cy="2.0" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="32.1" cy="3.1" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="38.5" cy="6.4" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="43.6" cy="11.5" r="1.6" fill="rgba(255,255,255,0.80)"/><circle class="hw-ring-2" cx="46.9" cy="17.9" r="1.6" fill="rgba(255,255,255,0.80)"/></svg>
+              <div>
+                <div class="title-16">Hotspot on</div>
+                <div class="sub-12">2 devices connected</div>
+              </div>
+            </div>
+            <span class="chip-turnoff">Turn off</span>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">13</span>
+              <h2>Downloads & Transfers (ProgressTask)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 40 · PROGRESS</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> Blue circular sweep arc in compact pill + 6dp smooth linear fill in expanded card; auto-dismisses 4s after 100%.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Bold Monospace % & transfer speed in NOTHING vs clean sans in REGULAR.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular  ">
+      <div class="wing-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#0A84FF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" stroke-dasharray="3 2"/><path d="M12 8v8"/><path d="m9 13 3 3 3-3"/></svg></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg width="18" height="18" viewBox="0 0 18 18" style="transform:rotate(-90deg)">
+      <circle cx="9.0" cy="9.0" r="7.00" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="2.0"/>
+      <circle cx="9.0" cy="9.0" r="7.00" fill="none" stroke="#0A84FF" stroke-width="2.0" stroke-dasharray="29.91 43.98" stroke-linecap="round"/>
+    </svg></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-exp">
+          <div class="exp-row-between"><span class="title-15">Sharing via QuickShare</span><span class="title-16">68%</span></div>
+          <div class="prog-track" style="height:6px"><div class="prog-fill" style="width:68%;background:#ffffff"></div></div>
+          <div class="sub-12">32 MB/s</div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing  ">
+      <div class="wing-left"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#0A84FF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" stroke-dasharray="3 2"/><path d="M12 8v8"/><path d="m9 13 3 3 3-3"/></svg></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg width="18" height="18" viewBox="0 0 18 18" style="transform:rotate(-90deg)">
+      <circle cx="9.0" cy="9.0" r="7.00" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="2.0"/>
+      <circle cx="9.0" cy="9.0" r="7.00" fill="none" stroke="#0A84FF" stroke-width="2.0" stroke-dasharray="29.91 43.98" stroke-linecap="round"/>
+    </svg></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-exp">
+          <div class="exp-row-between"><span class="title-15">Sharing via QuickShare</span><span class="title-16">68%</span></div>
+          <div class="prog-track" style="height:6px"><div class="prog-fill" style="width:68%;background:#ffffff"></div></div>
+          <div class="sub-12">32 MB/s</div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">14</span>
+              <h2>Messaging & General Notifications (NotificationTask)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 55 · INLINE REPLY</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> Dynamic expanded card height (up to 336dp for BigPicture & long text), inline keyboard text field on Reply.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Adaptive app accent color in REGULAR/NOTHING; NOTHING renders title, message & action chips in Monospace.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular  ">
+      <div class="wing-left"><div class="icon-circle" style="width:22px;height:22px;background:rgba(37,211,102,0.22);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="icon-circle" style="width:20px;height:20px;background:#25D366;"><span style="color:#fff;font-size:10px;font-weight:800">W</span></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-exp">
+          <div class="exp-row-gap">
+            <div class="icon-circle" style="width:36px;height:36px;background:#25D366;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+            <div style="min-width:0">
+              <div class="exp-row-between"><span class="title-15">Instinct</span><span class="sub-11">WhatsApp · now</span></div>
+              <div class="sub-12 ellipsis">Ye lo ek aur message 😊 Testing chal rahi hai kya?</div>
+            </div>
+          </div>
+          <div class="exp-row-between" style="gap:6px">
+            <span class="notif-act">Reply</span><span class="notif-act">Mark as read</span><span class="notif-act">Mute</span>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing  ">
+      <div class="wing-left"><div class="icon-circle" style="width:22px;height:22px;background:rgba(37,211,102,0.22);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="icon-circle" style="width:20px;height:20px;background:#25D366;"><span style="color:#fff;font-size:10px;font-weight:800">W</span></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-exp">
+          <div class="exp-row-gap">
+            <div class="icon-circle" style="width:36px;height:36px;background:#25D366;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+            <div style="min-width:0">
+              <div class="exp-row-between"><span class="title-15">Instinct</span><span class="sub-11">WhatsApp · now</span></div>
+              <div class="sub-12 ellipsis">Ye lo ek aur message 😊 Testing chal rahi hai kya?</div>
+            </div>
+          </div>
+          <div class="exp-row-between" style="gap:6px">
+            <span class="notif-act">Reply</span><span class="notif-act">Mark as read</span><span class="notif-act">Mute</span>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">15</span>
+              <h2>Ringer Mode: Silent / Vibrate / Ring (RingerAlert)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 100 · TRANSIENT (3s)</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> 3-state spring swap: #D71921 Silent, #FF9F0A Vibrate, #00D26A Ring.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Shared semantic colors; NOTHING sets 'Silent mode on' & subtitle in Monospace + 1dp hairline border.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular  ">
+      <div class="wing-left"><div class="icon-circle" style="width:22px;height:22px;background:rgba(215,25,33,0.22);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#D71921" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><path d="m2 2 20 20"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="icon-circle" style="width:16px;height:16px;background:rgba(215,25,33,0.18);"><span style="width:7px;height:7px;border-radius:50%;background:#D71921;display:block"></span></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-compact-exp">
+          <div class="exp-row-gap">
+            <div class="orb-50" style="background:rgba(215,25,33,0.18);border-color:rgba(215,25,33,0.4)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#D71921" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><path d="m2 2 20 20"/></svg></div>
+            <div><div class="title-16">Silent mode on</div><div class="sub-12">Calls & notifications muted</div></div>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing  ">
+      <div class="wing-left"><div class="icon-circle" style="width:22px;height:22px;background:rgba(215,25,33,0.22);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#D71921" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><path d="m2 2 20 20"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="icon-circle" style="width:16px;height:16px;background:rgba(215,25,33,0.18);"><span style="width:7px;height:7px;border-radius:50%;background:#D71921;display:block"></span></div></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-compact-exp">
+          <div class="exp-row-gap">
+            <div class="orb-50" style="background:rgba(215,25,33,0.18);border-color:rgba(215,25,33,0.4)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#D71921" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><path d="m2 2 20 20"/></svg></div>
+            <div><div class="title-16">Silent mode on</div><div class="sub-12">Calls & notifications muted</div></div>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">16</span>
+              <h2>Bluetooth Connection (BluetoothAlert)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 100 · TRANSIENT (4s)</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> Icon + dot shifts smoothly between connected (#0A84FF / #00D26A) and disconnected (#9CA3AF / #D71921).</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Monospace device title & battery readout in NOTHING vs sans-serif in REGULAR.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(10,132,255,0.22);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#0A84FF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span style="width:12px;height:12px;border-radius:50%;background:#00D26A;display:block"></span></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-compact-exp">
+          <div class="exp-row-gap">
+            <div class="orb-50" style="background:rgba(10,132,255,0.18);border-color:rgba(10,132,255,0.4)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0A84FF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg></div>
+            <div><div class="title-16">Nothing Ear (2)</div><div class="sub-12">Battery 90%</div></div>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(10,132,255,0.22);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#0A84FF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span style="width:12px;height:12px;border-radius:50%;background:#00D26A;display:block"></span></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-compact-exp">
+          <div class="exp-row-gap">
+            <div class="orb-50" style="background:rgba(10,132,255,0.18);border-color:rgba(10,132,255,0.4)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0A84FF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg></div>
+            <div><div class="title-16">Nothing Ear (2)</div><div class="sub-12">Battery 90%</div></div>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">17</span>
+              <h2>Flashlight Alert (FlashlightAlert)</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 100 · QUICK TOGGLE</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> CameraManager torch callback flips #FFD60A glow state instantaneously + direct 'Turn off' Camera2 toggle.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Monospace text & button label in NOTHING vs sans-serif in REGULAR.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill regular  ">
+      <div class="wing-left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFD60A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12z"/><line x1="6" y1="6" x2="18" y2="6"/></svg></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span style="width:12px;height:12px;border-radius:50%;background:#FFD60A;display:block"></span></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-compact-exp">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="orb-50" style="background:rgba(255,214,10,0.18);border-color:rgba(255,214,10,0.45)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFD60A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12z"/><line x1="6" y1="6" x2="18" y2="6"/></svg></div>
+              <div><div class="title-16">Flashlight On</div><div class="sub-12">Rear LED torch active</div></div>
+            </div>
+            <span class="chip-turnoff" style="border-color:rgba(255,214,10,0.45)">Turn off</span>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="island-pill nothing  ">
+      <div class="wing-left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFD60A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12z"/><line x1="6" y1="6" x2="18" y2="6"/></svg></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span style="width:12px;height:12px;border-radius:50%;background:#FFD60A;display:block"></span></div>
+    </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-compact-exp">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="orb-50" style="background:rgba(255,214,10,0.18);border-color:rgba(255,214,10,0.45)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFD60A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12z"/><line x1="6" y1="6" x2="18" y2="6"/></svg></div>
+              <div><div class="title-16">Flashlight On</div><div class="sub-12">Rear LED torch active</div></div>
+            </div>
+            <span class="chip-turnoff" style="border-color:rgba(255,214,10,0.45)">Turn off</span>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">18</span>
+              <h2>System Toggles: Wi-Fi, DND, Flight & Screenshot</h2>
+            </div>
+            <span class="prio-badge">PRIORITY 100 · TRANSIENT (3–4s)</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> Rapid spring pop-in flanking punch-hole, fading back to Ambient or higher-priority background task after 3–4s.</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> Shared Apple/Nothing semantic icons (#0A84FF Wi-Fi, #5E5CE6/#BF5AF2 DND, #FF9F0A Flight, #0A84FF Screenshot); NOTHING uses Monospace.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="mini-grid-4"><div class="island-pill regular  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(10,132,255,0.22);"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0A84FF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span style="width:10px;height:10px;border-radius:50%;background:#00D26A;display:block"></span></div>
+    </div><div class="island-pill regular  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(94,92,230,0.25);"><svg width="12" height="12" viewBox="0 0 24 24" fill="#5E5CE6"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5E5CE6" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg></div>
+    </div><div class="island-pill regular  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(255,159,10,0.25);"><svg width="12" height="12" viewBox="0 0 24 24" fill="#FF9F0A"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg width="14" height="14" viewBox="0 0 24 24" fill="#FF9F0A"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg></div>
+    </div><div class="island-pill regular  ">
+      <div class="wing-left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/></svg></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span class="scr-thumb"></span></div>
+    </div></div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-compact-exp">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="orb-50" style="background:rgba(191,90,242,0.18);border-color:rgba(191,90,242,0.4)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#BF5AF2" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg></div>
+              <div><div class="title-16">Do Not Disturb On</div><div class="sub-12">Interruptions paused</div></div>
+            </div>
+            <div class="sub-11" style="text-align:right">Wi-Fi · Flight<br/>Screenshot 4s</div>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="mini-grid-4"><div class="island-pill nothing  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(10,132,255,0.22);"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0A84FF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span style="width:10px;height:10px;border-radius:50%;background:#00D26A;display:block"></span></div>
+    </div><div class="island-pill nothing  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(94,92,230,0.25);"><svg width="12" height="12" viewBox="0 0 24 24" fill="#5E5CE6"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5E5CE6" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg></div>
+    </div><div class="island-pill nothing  ">
+      <div class="wing-left"><div class="icon-circle" style="width:20px;height:20px;background:rgba(255,159,10,0.25);"><svg width="12" height="12" viewBox="0 0 24 24" fill="#FF9F0A"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><svg width="14" height="14" viewBox="0 0 24 24" fill="#FF9F0A"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg></div>
+    </div><div class="island-pill nothing  ">
+      <div class="wing-left"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/></svg></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><span class="scr-thumb"></span></div>
+    </div></div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-compact-exp">
+          <div class="exp-row-between">
+            <div class="exp-row-gap">
+              <div class="orb-50" style="background:rgba(191,90,242,0.18);border-color:rgba(191,90,242,0.4)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#BF5AF2" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg></div>
+              <div><div class="title-16">Do Not Disturb On</div><div class="sub-12">Interruptions paused</div></div>
+            </div>
+            <div class="sub-11" style="text-align:right">Wi-Fi · Flight<br/>Screenshot 4s</div>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+        <section class="pill-section">
+          <div class="sec-head">
+            <div>
+              <span class="sec-num">19</span>
+              <h2>Ambient Idle, Split Dual-Bubble & Triple Stack Modes</h2>
+            </div>
+            <span class="prio-badge">MODES · MULTI-TASKING</span>
+          </div>
+          <div class="sec-meta">
+            <div><strong>Animations:</strong> Animated IslandMode spring width/height/radius morphs + TrippleStackIndicator pagination dots (4dp <-> 8dp width tween).</div>
+            <div><strong>Interface Diff (Regular vs Nothing):</strong> REGULAR uses 0.75dp soft specular white rim; NOTHING uses crisp 1dp border + Monospace Ambient clock.</div>
+          </div>
+          <div class="compare-grid">
+            <div class="theme-col col-regular">
+              <div class="col-title"><span class="dot-ios"></span> REGULAR INTERFACE (Apple iOS Fluid Glass)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="split-row">
+          <div class="ambient-pill regular" title="Ambient Idle (48x28dp)"></div>
+          <div class="split-group"><div class="island-pill regular  ">
+      <div class="wing-left"><div class="sq-24" style="background:linear-gradient(135deg,#FF2D55,#FA233B)"><svg width="13" height="13" viewBox="0 0 24 24" fill="#fff"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="eq-wrap eq-sm eq-regular"><span class="eq-bar bar-1" style="background:linear-gradient(180deg,#22C55E,#22C55Ed8)"></span><span class="eq-bar bar-2" style="background:linear-gradient(180deg,#22C55E,#22C55Ed8)"></span><span class="eq-bar bar-3" style="background:linear-gradient(180deg,#22C55E,#22C55Ed8)"></span><span class="eq-bar bar-4" style="background:linear-gradient(180deg,#22C55E,#22C55Ed8)"></span></div></div>
+    </div><div class="split-bubble regular"><span class="mono" style="color:#FF9F0A;font-size:9px;font-weight:700">2:14</span></div></div>
+          <div class="triple-dots"><span class="td active"></span><span class="td"></span><span class="td"></span></div>
+        </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card regular sans h-exp">
+          <div style="text-align:center">
+            <div class="title-28" style="letter-spacing:1px">16:04</div>
+            <div class="sub-12">Fri, 05 Dec</div>
+          </div>
+          <div class="exp-row-between">
+            <span class="sub-11">Nothing OS 3.0</span>
+            <span class="chip-turnoff" style="height:28px;padding:0 12px">Settings</span>
+          </div>
+        </div></div>
+            </div>
+            <div class="theme-col col-nothing">
+              <div class="col-title"><span class="dot-noth"></span> NOTHING OS INTERFACE (Dot-Matrix &amp; Monospace)</div>
+              <div class="state-label">Minimised / Compact Pill</div>
+              <div class="stage"><div class="split-row">
+          <div class="ambient-pill nothing" title="Ambient Idle (48x28dp)"></div>
+          <div class="split-group"><div class="island-pill nothing  ">
+      <div class="wing-left"><div class="sq-24" style="background:linear-gradient(135deg,#FF2D55,#FA233B)"><svg width="13" height="13" viewBox="0 0 24 24" fill="#fff"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div></div>
+      <div class="cutout-bridge" title="Camera Cutout Gap (32dp)"></div>
+      <div class="wing-right"><div class="eq-wrap eq-sm eq-nothing"><div class="eq-dot-col bar-1"><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span></div><div class="eq-dot-col bar-2"><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span></div><div class="eq-dot-col bar-3"><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span></div><div class="eq-dot-col bar-4"><span class="eq-dot" style="background:#D71921"></span><span class="eq-dot" style="background:#D71921"></span></div></div></div>
+    </div><div class="split-bubble nothing"><span class="mono" style="color:#FF9F0A;font-size:9px;font-weight:700">2:14</span></div></div>
+          <div class="triple-dots"><span class="td active"></span><span class="td"></span><span class="td"></span></div>
+        </div></div>
+              <div class="state-label">Expanded Pill Card</div>
+              <div class="stage"><div class="expanded-card nothing mono h-exp">
+          <div style="text-align:center">
+            <div class="title-28" style="letter-spacing:1px">16:04</div>
+            <div class="sub-12">Fri, 05 Dec</div>
+          </div>
+          <div class="exp-row-between">
+            <span class="sub-11">Nothing OS 3.0</span>
+            <span class="chip-turnoff" style="height:28px;padding:0 12px">Settings</span>
+          </div>
+        </div></div>
+            </div>
+          </div>
+        </section>
+  </main>
+</body>
+</html>
