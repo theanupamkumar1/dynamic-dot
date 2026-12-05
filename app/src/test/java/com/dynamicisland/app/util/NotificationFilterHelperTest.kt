@@ -311,6 +311,23 @@ class NotificationFilterHelperTest {
                 whenMs = nowMs - 14_000L
             )
         )
+
+        // Group summary shell when Timer + Stopwatch run simultaneously must NOT spawn a 3rd pill stuck at 0:00
+        assertEquals(
+            ClockNotificationKind.NONE,
+            NotificationFilterHelper.classifyClockNotification(
+                pkg = "com.google.android.deskclock",
+                channelId = "Stopwatch",
+                category = "stopwatch",
+                title = "Stopwatch",
+                text = "",
+                hasChronometer = false,
+                actionTitles = emptyList(),
+                nowMs = nowMs,
+                whenMs = nowMs,
+                isGroupSummary = true
+            )
+        )
     }
 
     @Test

@@ -475,4 +475,81 @@ class IslandStateManagerTest {
             manager.clearAllTasks()
         }
     }
+
+    @Test
+    fun `promoteTaskToPrimary swaps tapped side bubble with center pill without disturbing other side`() = runTest(testDispatcher) {
+        manager.clearAllTasks()
+        try {
+            val timer = TimerTask(id = "timer_swap", label = "Timer", remainingSeconds = 120L, timestamp = 3000L)
+            val nav = NavigationTask(id = "nav_swap", instruction = "Turn left", distanceText = "200 m", timestamp = 2000L)
+            val media = MediaTask(id = "media_swap", title = "Song", artist = "Artist", isPlaying = true, timestamp = 1000L)
+
+            manager.postTask(timer)
+            manager.postTask(nav)
+            manager.postTask(media)
+
+            // Initial priority sort: Nav(70) = primary, Timer(60) = right secondary, Media(50) = left tertiary
+            assertEquals(IslandMode.COLLAPSED_TRIPPLE, manager.islandMode.value)
+            assertEquals(nav.id, manager.primaryTask.value?.id)
+            assertEquals(timer.id, manager.secondaryTask.value?.id)
+            assertEquals(media.id, manager.tertiaryTask.value?.id)
+
+            // Tap LEFT bubble (media): Media swaps into Center; Nav moves to LEFT; Right stays Timer
+            manager.promoteTaskToPrimary(media.id)
+            assertEquals(media.id, manager.primaryTask.value?.id)
+            assertEquals(timer.id, manager.secondaryTask.value?.id)
+            assertEquals(nav.id, manager.tertiaryTask.value?.id)
+
+            // Tap RIGHT bubble (timer): Timer swaps into Center; Media moves to RIGHT; Left stays Nav
+            manager.promoteTaskToPrimary(timer.id)
+            assertEquals(timer.id, manager.primaryTask.value?.id)
+            assertEquals(media.id, manager.secondaryTask.value?.id)
+            assertEquals(nav.id, manager.tertiaryTask.value?.id)
+        } finally {
+            manager.clearAllTasks()
+        }
+    }
+
+    @Test
+    fun `user promoted lower priority music stays in center and expanded even when higher priority timer and stopwatch update`() = runTest(testDispatcher) {
+        manager.clearAllTasks()
+        try {
+            val timer = TimerTask(id = "timer_1", label = "Timer", remainingSeconds = 120L, totalSeconds = 300L, isRunning = true, timestamp = 3000L)
+            val stopwatch = TimerTask(id = "timer_2", label = "Stopwatch", remainingSeconds = 15L, totalSeconds = 0L, isRunning = true, isStopwatch = true, timestamp = 2000L)
+            val media = MediaTask(id = "media_task", title = "Sparks", artist = "Coldplay", isPlaying = true, playbackPositionMs = 10000L, timestamp = 1000L)
+
+            manager.postTask(timer)
+            manager.postTask(stopwatch)
+            manager.postTask(media)
+
+            // Initially Timer leads; Stopwatch Right; Media Left
+            assertEquals(timer.id, manager.primaryTask.value?.id)
+            assertEquals(stopwatch.id, manager.secondaryTask.value?.id)
+            assertEquals(media.id, manager.tertiaryTask.value?.id)
+
+            // User taps/swipes Music into Center
+            manager.promoteTaskToPrimary(media.id)
+            assertEquals(media.id, manager.primaryTask.value?.id)
+
+            // Background updates fire from Timer, Stopwatch, AND Media playback progress
+            manager.postTask(timer.copy(remainingSeconds = 119L, timestamp = 4000L))
+            manager.postTask(stopwatch.copy(remainingSeconds = 16L, timestamp = 4500L))
+            manager.postTask(media.copy(playbackPositionMs = 11000L, timestamp = 5000L))
+
+            // Music MUST stay in Center! Timer must NOT snap back to primary!
+            assertEquals(media.id, manager.primaryTask.value?.id)
+            assertEquals(stopwatch.id, manager.secondaryTask.value?.id)
+            assertEquals(timer.id, manager.tertiaryTask.value?.id)
+
+            // User expands Music -> Music MUST remain expanded despite ongoing Timer/Stopwatch updates
+            manager.expandIsland(autoCollapseSeconds = 4)
+            assertEquals(IslandMode.EXPANDED, manager.islandMode.value)
+            manager.postTask(timer.copy(remainingSeconds = 118L, timestamp = 6000L))
+            manager.postTask(media.copy(playbackPositionMs = 12000L, timestamp = 6500L))
+            assertEquals(IslandMode.EXPANDED, manager.islandMode.value)
+            assertEquals(media.id, manager.primaryTask.value?.id)
+        } finally {
+            manager.clearAllTasks()
+        }
+    }
 }

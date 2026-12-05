@@ -54,6 +54,7 @@ class IslandNotificationListener : NotificationListenerService() {
     private var mediaProgressJob: Job? = null
     private var activeCallNotification: StatusBarNotification? = null
     private var activeTimerNotification: StatusBarNotification? = null
+    private val activeTimerNotifications = ConcurrentHashMap<String, StatusBarNotification>()
     private var activeRecordingNotification: StatusBarNotification? = null
     private var activeHotspotNotification: StatusBarNotification? = null
     private val appIconCache = ConcurrentHashMap<String, Bitmap>()
@@ -149,6 +150,18 @@ class IslandNotificationListener : NotificationListenerService() {
         // Ignore our own notifications
         if (pkg == packageName) return
 
+        // Ignore Android group summary containers (e.g. Google Clock Timer + Stopwatch summary)
+        // so grouped child activities do not spawn an extra stuck/blank duplicate pill.
+        val isGroupSummaryFlag = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+        if (isGroupSummaryFlag) {
+            trackedKeyToTaskId.remove(sbn.key)?.let { prevId ->
+                taskIdToNotificationKey.remove(prevId)
+                timerTotalSeconds.remove(prevId)
+                stateManager.removeTask(prevId)
+            }
+            return
+        }
+
         val config = try {
             com.dynamicisland.app.manager.SettingsRepository.getInstance(applicationContext).configFlow.value
         } catch (_: Exception) {
@@ -216,7 +229,8 @@ class IslandNotificationListener : NotificationListenerService() {
             hasChronometer = effectiveChrono,
             actionTitles = actionTitlesList,
             nowMs = nowMs,
-            whenMs = effectiveWhenMs
+            whenMs = effectiveWhenMs,
+            isGroupSummary = isGroupSummaryFlag
         )
 
         val isSystemLive = clockKind != ClockNotificationKind.NONE || NotificationFilterHelper.isSystemLiveActivity(
@@ -514,6 +528,7 @@ class IslandNotificationListener : NotificationListenerService() {
         if (clockKind == ClockNotificationKind.TIMER || clockKind == ClockNotificationKind.STOPWATCH) {
             activeTimerNotification = sbn
             val timerTaskId = "timer_${sbn.id}"
+            activeTimerNotifications[timerTaskId] = sbn
             trackedKeyToTaskId[sbn.key] = timerTaskId
             taskIdToNotificationKey[timerTaskId] = sbn.key
             val sortKeyText = notification.sortKey?.toString().orEmpty()
@@ -545,6 +560,17 @@ class IslandNotificationListener : NotificationListenerService() {
                     remoteSnap.texts,
                     listOf(title, text, rawSubText, extractSortKeyClockText(sortKeyText))
                 )
+                // Guard against phantom 0:00 placeholder/summary notifications lacking any active
+                // chronometer or parsed stopwatch time (e.g., OEM Clock group shells).
+                if (existingTimer == null &&
+                    !effectiveChrono &&
+                    parsedTextElapsed == 0L &&
+                    (isPaused || actionTitlesList.isEmpty())
+                ) {
+                    trackedKeyToTaskId.remove(sbn.key)
+                    taskIdToNotificationKey.remove(timerTaskId)
+                    return
+                }
                 val elapsed = elapsedFromChrono
                     ?: parsedTextElapsed.takeIf { it > 0L }
                     ?: existingTimer?.remainingSeconds
@@ -902,13 +928,15 @@ class IslandNotificationListener : NotificationListenerService() {
         trackedKeyToTaskId.remove(sbn.key)?.let { taskId ->
             taskIdToNotificationKey.remove(taskId)
             timerTotalSeconds.remove(taskId)
+            activeTimerNotifications.remove(taskId)
             stateManager.removeTask(taskId)
         }
         if (sbn.id == activeCallNotification?.id) {
             activeCallNotification = null
         }
+        activeTimerNotifications.remove("timer_$id")
         if (sbn.id == activeTimerNotification?.id) {
-            activeTimerNotification = null
+            activeTimerNotification = activeTimerNotifications.values.firstOrNull()
         }
         if (sbn.id == activeRecordingNotification?.id) {
             activeRecordingNotification = null
@@ -1165,7 +1193,7 @@ class IslandNotificationListener : NotificationListenerService() {
                 if (activeMediaController?.sessionToken != controller.sessionToken) break
                 val pbState = controller.playbackState
                 if (pbState?.state != PlaybackState.STATE_PLAYING) break
-                val current = stateManager.primaryTask.value as? MediaTask
+                val current = stateManager.findTask("media_task") as? MediaTask
                 if (current != null && current.isPlaying) {
                     val pos = pbState.position
                     stateManager.postTask(current.copy(playbackPositionMs = pos))
@@ -1299,8 +1327,10 @@ class IslandNotificationListener : NotificationListenerService() {
         }
 
         stateManager.onTimerToggle = {
-            activeTimerNotification?.let { sbn ->
-                val actions = sbn.notification?.actions
+            val targetId = stateManager.primaryTask.value?.id
+            val sbn = (targetId?.let { activeTimerNotifications[it] }) ?: activeTimerNotification
+            sbn?.let { notifSbn ->
+                val actions = notifSbn.notification?.actions
                 val toggleAction = actions?.firstOrNull { action ->
                     val t = action.title?.toString()?.lowercase() ?: ""
                     t.contains("pause") || t.contains("resume") || (t.contains("start") && !t.contains("restart"))
@@ -1310,17 +1340,20 @@ class IslandNotificationListener : NotificationListenerService() {
         }
 
         stateManager.onTimerCancel = {
-            activeTimerNotification?.let { sbn ->
-                val actions = sbn.notification?.actions
+            val targetId = stateManager.primaryTask.value?.id
+            val sbn = (targetId?.let { activeTimerNotifications[it] }) ?: activeTimerNotification
+            sbn?.let { notifSbn ->
+                val actions = notifSbn.notification?.actions
                 val cancelAction = actions?.firstOrNull { action ->
                     val t = action.title?.toString()?.lowercase() ?: ""
                     t.contains("cancel") || t.contains("stop") || t.contains("dismiss") || t.contains("delete") || t.contains("reset")
                 }
                 cancelAction?.actionIntent?.let { sendPendingIntentCompat(it) }
                 try {
-                    cancelNotification(sbn.key)
+                    cancelNotification(notifSbn.key)
                 } catch (_: Exception) {}
-                stateManager.removeTask("timer_${sbn.id}")
+                activeTimerNotifications.remove("timer_${notifSbn.id}")
+                stateManager.removeTask("timer_${notifSbn.id}")
             }
         }
 

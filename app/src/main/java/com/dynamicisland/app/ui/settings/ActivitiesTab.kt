@@ -81,7 +81,7 @@ internal fun ActivitiesTabContent(
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            listOf("Dual Split", "Triple Stack").forEachIndexed { index, label ->
+            listOf("Dual Split", "Triple Pill").forEachIndexed { index, label ->
                 val selected = pagerState.currentPage == index
                 Box(
                     modifier = Modifier
@@ -158,8 +158,8 @@ internal fun ActivitiesTabContent(
         )
         FlagshipDivider()
         FlagshipToggleRow(
-            title = "Triple-Stack Multitasking",
-            subtitle = "Swipe pill left/right to cycle 3+ active tasks",
+            title = "Triple-Pill Split",
+            subtitle = "Show left & right bubbles beside main pill for 3 live activities",
             checked = config.enableTrippleStack,
             isNothing = isNothing,
             onCheckedChange = { settingsRepo.updateConfig(config.copy(enableTrippleStack = it)) }
@@ -447,14 +447,18 @@ private fun TripleStackSampleAnimation(isNothing: Boolean) {
         initialValue = 0f,
         targetValue = 3f,
         animationSpec = infiniteRepeatable(
-            animation = tween(3600, easing = FastOutSlowInEasing),
+            animation = tween(4200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "stack_phase"
+        label = "triple_phase"
     )
     val activeIdx = phase.toInt().coerceIn(0, 2)
-    val labels = listOf("Music • Playing", "Timer • 03:24", "Maps • 150 m")
+    val leftIdx = (activeIdx + 2) % 3
+    val rightIdx = (activeIdx + 1) % 3
+
+    val labels = listOf("Music • 02:14", "Timer • 03:24", "Maps • 150 m")
     val colors = listOf(Color(0xFF22C55E), Color(0xFFFF9F0A), Color(0xFF3B82F6))
+    val icons = listOf(Icons.Default.MusicNote, Icons.Default.HourglassEmpty, Icons.Default.Navigation)
 
     Column(
         modifier = Modifier
@@ -462,59 +466,90 @@ private fun TripleStackSampleAnimation(isNothing: Boolean) {
             .padding(vertical = 14.dp, horizontal = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
+        Row(
             modifier = Modifier
+                .fillMaxWidth()
                 .height(34.dp),
-            contentAlignment = Alignment.Center
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
+            // Left Bubble
+            Box(
                 modifier = Modifier
-                    .width(156.dp)
-                    .height(32.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black)
+                    .border(
+                        1.dp,
+                        if (isNothing) FlagshipColors.NothingRed.copy(alpha = 0.6f)
+                        else colors[leftIdx].copy(alpha = 0.55f),
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icons[leftIdx],
+                    contentDescription = null,
+                    tint = if (isNothing) FlagshipColors.NothingRed else colors[leftIdx],
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+
+            // Center Main Pill
+            Row(
+                modifier = Modifier
+                    .height(28.dp)
                     .clip(CircleShape)
                     .background(Color.Black)
                     .border(
                         1.dp,
                         if (isNothing) Color(0xFF2C2C2C) else Color.White.copy(alpha = 0.16f),
                         CircleShape
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    )
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(if (isNothing) FlagshipColors.NothingRed else colors[activeIdx])
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = labels[activeIdx],
-                        color = Color(0xFFE4E4E7),
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Spacer(modifier = Modifier.height(3.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    repeat(3) { dotIdx ->
-                        Box(
-                            modifier = Modifier
-                                .size(if (dotIdx == activeIdx) 4.dp else 3.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (dotIdx == activeIdx) Color.White else Color.White.copy(alpha = 0.25f)
-                                )
-                        )
-                    }
-                }
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (isNothing) FlagshipColors.NothingRed else colors[activeIdx])
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = labels[activeIdx],
+                    color = Color(0xFFE4E4E7),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            // Right Bubble
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black)
+                    .border(
+                        1.dp,
+                        if (isNothing) FlagshipColors.NothingRed.copy(alpha = 0.6f)
+                        else colors[rightIdx].copy(alpha = 0.55f),
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icons[rightIdx],
+                    contentDescription = null,
+                    tint = if (isNothing) FlagshipColors.NothingRed else colors[rightIdx],
+                    modifier = Modifier.size(13.dp)
+                )
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Swipe left or right to flip through 3+ live tasks",
+            text = "Shows left & right bubbles beside your main pill — tap either to swap",
             color = Color(0xFF8E8E93),
             fontSize = 10.5.sp
         )

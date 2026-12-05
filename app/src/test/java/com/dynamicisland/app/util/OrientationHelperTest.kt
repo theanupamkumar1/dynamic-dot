@@ -154,4 +154,31 @@ class OrientationHelperTest {
         assertTrue(bounds270.x > screenW / 2)
         assertTrue(bounds270.y in 350..520)
     }
+
+    @Test
+    fun testPortraitTriplePillBoundsAccommodateBothSideBubblesWithoutClipping() {
+        val tripleConfig = CutoutConfig(
+            offsetX = 0f,
+            offsetY = 9f,
+            pillWidth = 104.7f,
+            pillHeight = 34f,
+            cutoutGap = 49f,
+            splitSpacing = 10f,
+            secondarySize = 34f,
+            enableAutoSplit = false,
+            enableTrippleStack = true
+        )
+        val bounds = OrientationHelper.calculateWindowBounds(
+            rotation = 0,
+            isExpanded = false,
+            config = tripleConfig,
+            density = density,
+            screenW = 1080,
+            screenH = 2392
+        )
+        // Center max compact pill (49 + 112 = 161dp) + 2 * (10 + 34 + 20)dp = 289dp
+        val minRequiredPx = ((49f + 108f + (10f + 34f) * 2f) * density).toInt()
+        assertTrue("Expected width >= $minRequiredPx but was ${bounds.width}", bounds.width >= minRequiredPx)
+        assertTrue(bounds.width <= 1080)
+    }
 }

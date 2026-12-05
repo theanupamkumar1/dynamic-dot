@@ -10,6 +10,7 @@ class IslandStateManager private constructor() {
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val activeTasks = mutableListOf<IslandTask>()
+    private var userSelectedPrimaryId: String? = null
     private var ipcContext: android.content.Context? = null
     private var remoteDemoPollJob: Job? = null
 
@@ -173,7 +174,9 @@ class IslandStateManager private constructor() {
         synchronized(activeTasks) {
             val previousPrimaryId = _primaryTask.value?.id
             val existingIndex = activeTasks.indexOfFirst { it.id == task.id }
-            val isNewNotification = task is NotificationTask && (existingIndex < 0 || activeTasks[existingIndex] != task)
+            val previousTask = if (existingIndex >= 0) activeTasks[existingIndex] else null
+            val isNewNotification = task is NotificationTask && (existingIndex < 0 || previousTask != task)
+            val priorityEscalated = previousTask != null && task.priority.value > previousTask.priority.value
             if (existingIndex >= 0) {
                 activeTasks[existingIndex] = task
             } else {
@@ -191,7 +194,20 @@ class IslandStateManager private constructor() {
                 expandJob = null
                 _islandMode.value = IslandMode.COLLAPSED_SINGLE
             }
-            sortAndRecomputeState()
+
+            if (existingIndex >= 0 && !isNewNotification && !priorityEscalated) {
+                // Preserve user-selected pill slot order and active expanded card when an existing
+                // background live activity (Media position, Timer/Stopwatch tick, Nav update) refreshes.
+                recomputeStateWithoutSorting()
+            } else {
+                if (existingIndex < 0 &&
+                    (isNewNotification || task.priority.value >= TaskPriority.NAVIGATION.value) &&
+                    !(_islandMode.value == IslandMode.EXPANDED && _isKeyboardInputActive.value)
+                ) {
+                    userSelectedPrimaryId = null
+                }
+                sortAndRecomputeState()
+            }
         }
 
         // Schedule auto-dismiss for transient alerts independently per taskId.
@@ -235,6 +251,9 @@ class IslandStateManager private constructor() {
         }
         autoDismissJobs.remove(taskId)?.cancel()
         synchronized(activeTasks) {
+            if (userSelectedPrimaryId == taskId) {
+                userSelectedPrimaryId = null
+            }
             activeTasks.removeAll { it.id == taskId }
             sortAndRecomputeState()
         }
@@ -254,6 +273,7 @@ class IslandStateManager private constructor() {
         autoDismissJobs.values.forEach { it.cancel() }
         autoDismissJobs.clear()
         synchronized(activeTasks) {
+            userSelectedPrimaryId = null
             activeTasks.clear()
             sortAndRecomputeState()
         }
@@ -333,6 +353,23 @@ class IslandStateManager private constructor() {
                 val last = activeTasks.removeAt(activeTasks.size - 1)
                 activeTasks.add(0, last)
             }
+            userSelectedPrimaryId = activeTasks.firstOrNull()?.id
+            recomputeStateWithoutSorting()
+        }
+    }
+
+    /**
+     * Apple 3-pill handling: tap either flanking bubble (left = tertiary, right = secondary)
+     * to swap it cleanly into the center primary pill without disturbing the other side bubble.
+     */
+    fun promoteTaskToPrimary(taskId: String) {
+        synchronized(activeTasks) {
+            val idx = activeTasks.indexOfFirst { it.id == taskId }
+            if (idx <= 0) return
+            val currentPrimary = activeTasks[0]
+            activeTasks[0] = activeTasks[idx]
+            activeTasks[idx] = currentPrimary
+            userSelectedPrimaryId = activeTasks.firstOrNull()?.id
             recomputeStateWithoutSorting()
         }
     }
@@ -352,11 +389,13 @@ class IslandStateManager private constructor() {
     }
 
     private fun sortAndRecomputeState() {
-        // Keep the active reply card pinned at primary index while typing so new alerts stack behind
-        val pinnedPrimaryId = if (_islandMode.value == IslandMode.EXPANDED && _isKeyboardInputActive.value) {
-            _primaryTask.value?.id
-        } else {
-            null
+        // Keep active expanded card or user-selected pill pinned at primary index so background updates don't hijack focus
+        val currentPrimaryId = _primaryTask.value?.id
+        val pinnedPrimaryId = when {
+            _islandMode.value == IslandMode.EXPANDED && _isKeyboardInputActive.value -> currentPrimaryId
+            _islandMode.value == IslandMode.EXPANDED && currentPrimaryId != null && activeTasks.any { it.id == currentPrimaryId } -> currentPrimaryId
+            userSelectedPrimaryId != null && activeTasks.any { it.id == userSelectedPrimaryId } -> userSelectedPrimaryId
+            else -> null
         }
         // Sort descending by priority, then newest timestamp first so real-time notifications lead
         activeTasks.sortWith(

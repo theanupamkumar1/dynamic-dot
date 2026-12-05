@@ -61,6 +61,7 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
     private val stateManager = IslandStateManager.instance
     private var composeView: ComposeView? = null
     private var windowLayoutParams: WindowManager.LayoutParams? = null
+    private var hideShrinkJob: Job? = null
 
     private var hardwareReceiver: HardwareEventReceiver? = null
     private var displayListener: DisplayManager.DisplayListener? = null
@@ -437,16 +438,29 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
         val lockFlag = if (config.showOnLockscreen) WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED else 0
 
         if (mode == IslandMode.HIDDEN) {
-            params.width = 1
-            params.height = 1
-            params.x = 0
-            params.y = 0
+            hideShrinkJob?.cancel()
+            hideShrinkJob = null
+            val bounds = OrientationHelper.calculateWindowBounds(
+                rotation = rotation,
+                isExpanded = false,
+                config = config,
+                density = density,
+                screenW = screenW,
+                screenH = screenH
+            )
+            params.gravity = bounds.gravity
+            params.width = bounds.width
+            params.height = bounds.height
+            params.x = bounds.x
+            params.y = bounds.y
             params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                     lockFlag
         } else {
+            hideShrinkJob?.cancel()
+            hideShrinkJob = null
             val bounds = OrientationHelper.calculateWindowBounds(
                 rotation = rotation,
                 isExpanded = isExpanded,

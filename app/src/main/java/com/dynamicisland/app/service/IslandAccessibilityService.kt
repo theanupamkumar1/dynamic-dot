@@ -86,6 +86,7 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
     private var currentForegroundPkg: String = ""
 
     private var offsetXAnimator: ValueAnimator? = null
+    private var hideShrinkJob: Job? = null
     private var previousMode: IslandMode = IslandMode.HIDDEN
     private var hadFocusWhileTyping = false
 
@@ -615,16 +616,32 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
         val lockFlag = if (config.showOnLockscreen) WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED else 0
 
         if (mode == IslandMode.HIDDEN) {
-            params.width = 1
-            params.height = 1
-            params.x = 0
-            params.y = 0
+            // Keep collapsed overlay window bounds pre-sized centered over the camera cutout
+            // with FLAG_NOT_TOUCHABLE so touches pass through immediately and appearing/closing
+            // animations burst directly from/into the center dot with zero WindowManager resize lag.
+            hideShrinkJob?.cancel()
+            hideShrinkJob = null
+            val bounds = OrientationHelper.calculateWindowBounds(
+                rotation = rotation,
+                isExpanded = false,
+                config = config,
+                density = density,
+                screenW = screenW,
+                screenH = screenH
+            )
+            params.gravity = bounds.gravity
+            params.width = bounds.width
+            params.height = bounds.height
+            params.x = bounds.x
+            params.y = bounds.y
             params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
                     lockFlag
         } else {
+            hideShrinkJob?.cancel()
+            hideShrinkJob = null
             val bounds = OrientationHelper.calculateWindowBounds(
                 rotation = rotation,
                 isExpanded = isExpanded,

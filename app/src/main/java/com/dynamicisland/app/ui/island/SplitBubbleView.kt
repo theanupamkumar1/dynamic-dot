@@ -2,6 +2,7 @@ package com.dynamicisland.app.ui.island
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -13,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
@@ -36,8 +39,31 @@ fun SplitBubbleView(
     Box(
         modifier = modifier
             .size(sizeDp.dp)
+            .shadow(
+                elevation = 6.dp,
+                shape = CircleShape,
+                ambientColor = Color(0x66000000),
+                spotColor = Color(0x88000000),
+                clip = false
+            )
             .clip(CircleShape)
             .background(Color.Black)
+            .then(
+                if (theme == IslandTheme.NOTHING) {
+                    Modifier.border(1.dp, Color(0xFF242424), CircleShape)
+                } else {
+                    Modifier.border(
+                        width = 0.75.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.28f),
+                                Color.White.copy(alpha = 0.08f)
+                            )
+                        ),
+                        shape = CircleShape
+                    )
+                }
+            )
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -45,9 +71,14 @@ fun SplitBubbleView(
             is TimerTask -> {
                 val min = task.remainingSeconds / 60
                 val sec = task.remainingSeconds % 60
+                val bubbleColor = if (theme == IslandTheme.NOTHING) {
+                    if (task.isStopwatch) Color.White else NothingRed
+                } else {
+                    if (task.isStopwatch) Color(0xFF0A84FF) else Color(0xFFFF9F0A)
+                }
                 Text(
                     text = String.format("%d:%02d", min, sec),
-                    color = if (theme == IslandTheme.NOTHING) NothingRed else Color(0xFFFF9F0A),
+                    color = if (task.isRunning) bubbleColor else bubbleColor.copy(alpha = 0.65f),
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = if (theme == IslandTheme.NOTHING) DotoFontFamily else FontFamily.Default

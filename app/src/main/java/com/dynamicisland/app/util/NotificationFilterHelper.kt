@@ -157,8 +157,10 @@ object NotificationFilterHelper {
         hasChronometer: Boolean,
         actionTitles: List<String>,
         nowMs: Long,
-        whenMs: Long
+        whenMs: Long,
+        isGroupSummary: Boolean = false
     ): ClockNotificationKind {
+        if (isGroupSummary) return ClockNotificationKind.NONE
         val lowerPkg = pkg.lowercase()
         val isClockApp = category == "alarm" ||
             category == "stopwatch" ||

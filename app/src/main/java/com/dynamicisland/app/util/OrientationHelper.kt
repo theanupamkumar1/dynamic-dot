@@ -73,9 +73,10 @@ object OrientationHelper {
                     gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 )
             } else {
-                val pillW = (maxOf(config.pillWidth, config.cutoutGap + 60f) * density).toInt()
+                val hasSideBubbles = config.enableAutoSplit || config.enableTrippleStack
+                val pillW = (maxOf(config.pillWidth, config.cutoutGap + if (hasSideBubbles) 112f else 60f) * density).toInt()
                 val pillH = (config.pillHeight * density).toInt()
-                val splitExtra = if (config.enableAutoSplit) {
+                val splitExtra = if (hasSideBubbles) {
                     ((config.splitSpacing + config.secondarySize + 20f) * 2f * density).toInt()
                 } else {
                     (64 * density).toInt()
@@ -83,7 +84,7 @@ object OrientationHelper {
                 WindowBounds(
                     x = (config.offsetX * density).toInt(),
                     y = ((config.offsetY - 4f) * density).toInt().coerceAtLeast(0),
-                    width = maxOf(pillW + splitExtra, (240 * density).toInt()),
+                    width = maxOf(pillW + splitExtra, (240 * density).toInt()).coerceAtMost(screenW),
                     height = maxOf(pillH + (28 * density).toInt(), (64 * density).toInt()),
                     gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 )
@@ -107,10 +108,11 @@ object OrientationHelper {
                     gravity = Gravity.TOP or Gravity.START
                 )
             } else {
-                val pillW = (maxOf(config.pillWidth, config.cutoutGap + 60f) * density).toInt()
+                val hasSideBubbles = config.enableAutoSplit || config.enableTrippleStack
+                val pillW = (maxOf(config.pillWidth, config.cutoutGap + if (hasSideBubbles) 112f else 60f) * density).toInt()
                 val pillH = (config.pillHeight * density).toInt()
-                val splitExtra = if (config.enableAutoSplit) {
-                    ((config.splitSpacing + config.secondarySize + 16f) * 2f * density).toInt()
+                val splitExtra = if (hasSideBubbles) {
+                    ((config.splitSpacing + config.secondarySize + 20f) * 2f * density).toInt()
                 } else {
                     (48 * density).toInt()
                 }
@@ -142,14 +144,15 @@ object OrientationHelper {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         } else {
-            val pillW = (maxOf(config.pillWidth, config.cutoutGap + 60f) * density).toInt()
+            val hasSideBubbles = config.enableAutoSplit || config.enableTrippleStack
+            val pillW = (maxOf(config.pillWidth, config.cutoutGap + if (hasSideBubbles) 112f else 60f) * density).toInt()
             val pillH = (config.pillHeight * density).toInt()
-            val splitExtra = if (config.enableAutoSplit) {
-                ((config.splitSpacing + config.secondarySize + 16f) * 2f * density).toInt()
+            val splitExtra = if (hasSideBubbles) {
+                ((config.splitSpacing + config.secondarySize + 20f) * 2f * density).toInt()
             } else {
                 (48 * density).toInt()
             }
-            val winW = maxOf(pillW + splitExtra, (220 * density).toInt())
+            val winW = maxOf(pillW + splitExtra, (220 * density).toInt()).coerceAtMost(screenW)
             val winH = maxOf(pillH + (28 * density).toInt(), (64 * density).toInt())
             val targetY = ((config.offsetY - 4f).coerceIn(4f, 16f) * density).toInt()
 
