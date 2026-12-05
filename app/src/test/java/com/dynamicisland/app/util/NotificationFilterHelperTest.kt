@@ -535,4 +535,97 @@ class NotificationFilterHelperTest {
         )
         assertEquals(NavDirection.DESTINATION, arrived.direction)
     }
+
+    @Test
+    fun parseNavigationData_extractsLiveDistanceAndEtaFromRemoteTextsAndSubText() {
+        val fromRemoteViews = NotificationFilterHelper.parseNavigationData(
+            rawTitle = "Turn right onto Ring Rd",
+            rawBody = "",
+            rawSubText = "",
+            remoteTexts = listOf("450 m", "14 min · 5.2 km")
+        )
+        assertEquals(NavDirection.TURN_RIGHT, fromRemoteViews.direction)
+        assertEquals("450 m", fromRemoteViews.distanceText)
+        assertEquals("Turn right onto Ring Rd", fromRemoteViews.instruction)
+        assertEquals("14 min · 5.2 km", fromRemoteViews.etaText)
+
+        val distanceInSubText = NotificationFilterHelper.parseNavigationData(
+            rawTitle = "Keep left onto NH48",
+            rawBody = "",
+            rawSubText = "1.2 km · 8 min"
+        )
+        assertEquals("1.2 km", distanceInSubText.distanceText)
+        assertEquals("1.2 km · 8 min", distanceInSubText.etaText)
+    }
+
+    @Test
+    fun shouldIgnoreForDnd_keepsOngoingLiveRecorderActiveUnderPriorityDnd() {
+        // Without isOngoingLiveActivity, a DND-suppressed notification is dropped
+        val suppressedRegular = NotificationFilterHelper.shouldIgnoreForDnd(
+            ignoreDnd = true,
+            interruptionFilter = 2,
+            isCallOrAlarm = false,
+            isAlarm = false,
+            matchesInterruptionFilter = false,
+            isPeekSuppressed = true,
+            isMediaTransport = false,
+            isOngoingLiveActivity = false
+        )
+        assertTrue(suppressedRegular)
+
+        // Active ongoing live recorder/navigation stays visible & interactive under DND
+        val keptLiveRecorder = NotificationFilterHelper.shouldIgnoreForDnd(
+            ignoreDnd = true,
+            interruptionFilter = 2,
+            isCallOrAlarm = false,
+            isAlarm = false,
+            matchesInterruptionFilter = false,
+            isPeekSuppressed = true,
+            isMediaTransport = false,
+            isOngoingLiveActivity = true
+        )
+        assertFalse(keptLiveRecorder)
+    }
+
+    @Test
+    fun computeNotificationCardSizeDp_scalesWidthAndHeightResponsively() {
+        val shortMsg = NotificationFilterHelper.computeNotificationCardSizeDp(
+            title = "Mom",
+            appName = "WhatsApp",
+            message = "Ok",
+            actionCount = 0,
+            hasInlineReply = false,
+            hasBigPicture = false,
+            maxNotificationLines = 6,
+            maxExpandedWidthDp = 364f
+        )
+        assertTrue(shortMsg.widthDp in 248f..270f)
+        assertTrue(shortMsg.heightDp in 94f..110f)
+
+        val twoActionMsg = NotificationFilterHelper.computeNotificationCardSizeDp(
+            title = "Alex",
+            appName = "Messages",
+            message = "See you at 6?",
+            actionCount = 2,
+            hasInlineReply = false,
+            hasBigPicture = false,
+            maxNotificationLines = 6,
+            maxExpandedWidthDp = 364f
+        )
+        assertTrue(twoActionMsg.widthDp in 300f..320f)
+        assertTrue(twoActionMsg.heightDp in 130f..155f)
+
+        val longMsgWithPhoto = NotificationFilterHelper.computeNotificationCardSizeDp(
+            title = "Team Project Update",
+            appName = "Gmail",
+            message = "Please review the attached sprint release notes and deployment checklist before tonight's rollout.",
+            actionCount = 3,
+            hasInlineReply = false,
+            hasBigPicture = true,
+            maxNotificationLines = 6,
+            maxExpandedWidthDp = 364f
+        )
+        assertEquals(364f, longMsgWithPhoto.widthDp, 0.1f)
+        assertTrue(longMsgWithPhoto.heightDp > twoActionMsg.heightDp)
+    }
 }

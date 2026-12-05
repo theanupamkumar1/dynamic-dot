@@ -18,6 +18,11 @@ data class NavigationParsedData(
     val etaText: String
 )
 
+data class NotificationCardSize(
+    val widthDp: Float,
+    val heightDp: Float
+)
+
 object NotificationFilterHelper {
 
     const val IMPORTANCE_MIN_THRESHOLD = 1 // NotificationManager.IMPORTANCE_MIN
@@ -53,9 +58,10 @@ object NotificationFilterHelper {
         isAlarm: Boolean,
         matchesInterruptionFilter: Boolean,
         isPeekSuppressed: Boolean,
-        isMediaTransport: Boolean = false
+        isMediaTransport: Boolean = false,
+        isOngoingLiveActivity: Boolean = false
     ): Boolean {
-        if (!ignoreDnd || isMediaTransport) return false
+        if (!ignoreDnd || isMediaTransport || isOngoingLiveActivity) return false
         return when (interruptionFilter) {
             0, 1 -> false // UNKNOWN or ALL
             3 -> !isCallOrAlarm // NONE (Total silence)
@@ -364,13 +370,14 @@ object NotificationFilterHelper {
         rawTitle: String,
         rawBody: String,
         rawSubText: String,
-        shortCriticalText: String = ""
+        shortCriticalText: String = "",
+        remoteTexts: List<String> = emptyList()
     ): NavigationParsedData {
         val distanceRegex = Regex(
             """\b(\d+(?:[.,]\d+)?\s*(?:m|km|ft|mi|yd|yards|meters))\b""",
             RegexOption.IGNORE_CASE
         )
-        val distanceText = listOf(shortCriticalText, rawTitle, rawBody)
+        val distanceText = (listOf(shortCriticalText, rawTitle, rawBody) + remoteTexts + listOf(rawSubText))
             .firstNotNullOfOrNull { source ->
                 distanceRegex.find(source)?.value?.replace(Regex("""\s+"""), " ")?.trim()
             }
@@ -378,16 +385,21 @@ object NotificationFilterHelper {
 
         val etaText = when {
             rawSubText.isNotBlank() -> rawSubText.trim()
-            else -> Regex(
-                """\b(\d+\s*(?:min|hr|h)\b(?:\s*\d+\s*min)?(?:\s*[·•]\s*[^·•\n]+)?|arrive\s+[^\n·•]+)""",
-                RegexOption.IGNORE_CASE
-            ).find(rawBody)?.value?.trim().orEmpty()
+            else -> (listOf(rawBody) + remoteTexts).firstNotNullOfOrNull { source ->
+                Regex(
+                    """\b(\d+\s*(?:min|hr|h)\b(?:\s*\d+\s*min)?(?:\s*[·•]\s*[^·•\n]+)?|arrive\s+[^\n·•]+)""",
+                    RegexOption.IGNORE_CASE
+                ).find(source)?.value?.trim()
+            }.orEmpty()
         }
 
-        val direction = detectNavDirection(rawTitle = rawTitle, rawBody = rawBody)
+        val effectiveBody = rawBody.ifBlank {
+            remoteTexts.drop(1).joinToString(" · ")
+        }
+        val direction = detectNavDirection(rawTitle = rawTitle, rawBody = effectiveBody)
 
         val cleanTitle = stripNavDistanceAndEta(rawTitle, distanceText, etaText)
-        val cleanBody = stripNavDistanceAndEta(rawBody, distanceText, etaText)
+        val cleanBody = stripNavDistanceAndEta(effectiveBody, distanceText, etaText)
         val instruction = when {
             cleanBody.isNotBlank() && cleanTitle.isNotBlank() -> {
                 when {
@@ -442,5 +454,66 @@ object NotificationFilterHelper {
             result = result.replace(Regex("""(?:\s*[·•\-–]\s*)?$etaEsc$""", RegexOption.IGNORE_CASE), "").trim()
         }
         return result.trim('·', '•', '-', '–', ':', ' ')
+    }
+
+    fun computeNotificationCardSizeDp(
+        title: String,
+        appName: String,
+        message: String,
+        actionCount: Int,
+        hasInlineReply: Boolean,
+        hasBigPicture: Boolean,
+        maxNotificationLines: Int,
+        maxExpandedWidthDp: Float,
+        isKeyboardActive: Boolean = false
+    ): NotificationCardSize {
+        val maxW = maxExpandedWidthDp.coerceAtLeast(280f)
+        val minW = 248f.coerceAtMost(maxW)
+        val effectiveActions = if (actionCount > 0) actionCount.coerceAtMost(3) else if (hasInlineReply) 1 else 0
+
+        val actionMinW = when (effectiveActions) {
+            0 -> 0f
+            1 -> 264f
+            2 -> 306f
+            else -> maxW
+        }
+
+        val headerSubLen = appName.length + 6 // "$appName • Now"
+        val maxMsgLineLen = message.split('\n').maxOfOrNull { it.length } ?: 0
+        val longestTextW = maxOf(
+            headerSubLen * 6.8f,
+            title.length * 8.2f,
+            maxMsgLineLen * 6.8f
+        )
+        val textDrivenW = 100f + longestTextW
+
+        val targetW = maxOf(
+            minW,
+            actionMinW,
+            textDrivenW,
+            if (hasBigPicture) maxW else 0f,
+            if (isKeyboardActive) 324f else 0f
+        ).coerceIn(minW, maxW)
+
+        val usableMsgW = (targetW - 28f - 46f - 12f).coerceAtLeast(120f)
+        val charsPerLine = (usableMsgW / 6.8f).toInt().coerceAtLeast(16)
+        val lineLimit = maxNotificationLines.coerceAtLeast(2).coerceAtMost(8)
+        val visibleLines = if (message.isBlank()) {
+            0
+        } else {
+            val wrapped = message.split('\n').sumOf { line ->
+                ((line.length.coerceAtLeast(1) - 1) / charsPerLine) + 1
+            }
+            wrapped.coerceIn(1, lineLimit)
+        }
+
+        val headerH = 39f
+        val bodyH = if (visibleLines > 0) 2f + (visibleLines * 17f) else 0f
+        val topBlockH = maxOf(50f, headerH + bodyH)
+        val imageH = if (hasBigPicture) 88f else 0f
+        val bottomH = if (effectiveActions > 0 || isKeyboardActive) 46f else 0f
+        val targetH = (36f + topBlockH + imageH + bottomH).coerceIn(94f, 336f)
+
+        return NotificationCardSize(widthDp = targetW, heightDp = targetH)
     }
 }

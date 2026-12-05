@@ -117,8 +117,38 @@ class HardwareEventReceiver(
         registerCallStateMonitor(appContext, am)
         registerHotspotTurnOffControl(appContext)
 
+        // Seed baseline states so the very first hardware toggle (Silent/Vibrate/Ring, DND, Wi-Fi) invokes the pill.
+        seedInitialToggleBaselines(appContext, am)
+
         // Sync initial hotspot state safely
         checkInitialHotspotState(appContext)
+    }
+
+    private fun seedInitialToggleBaselines(context: Context, am: AudioManager?) {
+        if (lastRingerState == null && am != null) {
+            lastRingerState = mapRingerState(am.ringerMode)
+        }
+        if (lastInterruptionFilter == -1) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            if (nm != null) {
+                lastInterruptionFilter = nm.currentInterruptionFilter
+            }
+        }
+        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        if (lastWifiState == -1 && wm != null) {
+            lastWifiState = wm.wifiState
+        }
+        if (lastWifiConnected == null) {
+            val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val onWifi = try {
+                val active = cm?.activeNetwork
+                val caps = cm?.getNetworkCapabilities(active)
+                caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+            } catch (_: Exception) {
+                false
+            }
+            lastWifiConnected = onWifi
+        }
     }
 
     fun unregisterExtraMonitors(context: Context) {
@@ -725,7 +755,8 @@ class HardwareEventReceiver(
             val enabled = (method.invoke(wm) as? Boolean) == true
             lastHotspotEnabled = enabled
             if (enabled) {
-                stateManager.postTask(HotspotTask(connectedDevices = null, isEnabled = true))
+                val existingCount = (stateManager.findTask("hotspot_task") as? HotspotTask)?.connectedDevices ?: 0
+                stateManager.postTask(HotspotTask(connectedDevices = existingCount, isEnabled = true))
             }
         } catch (_: Exception) {}
     }
@@ -741,8 +772,9 @@ class HardwareEventReceiver(
             Intent.ACTION_BATTERY_CHANGED -> {
                 handleBatteryChange(context, isPluggedEvent = false)
             }
-            AudioManager.RINGER_MODE_CHANGED_ACTION -> {
-                handleRingerChange(context)
+            AudioManager.RINGER_MODE_CHANGED_ACTION,
+            ACTION_INTERNAL_RINGER_MODE_CHANGED -> {
+                handleRingerChange(context, intent)
             }
             BluetoothAdapter.ACTION_STATE_CHANGED -> {
                 handleBluetoothAdapterState(intent)
@@ -895,14 +927,18 @@ class HardwareEventReceiver(
         lastChargingState = isCharging
     }
 
-    private fun handleRingerChange(context: Context) {
+    private fun mapRingerState(mode: Int): RingerState = when (mode) {
+        AudioManager.RINGER_MODE_SILENT -> RingerState.SILENT
+        AudioManager.RINGER_MODE_VIBRATE -> RingerState.VIBRATE
+        else -> RingerState.RING
+    }
+
+    private fun handleRingerChange(context: Context, intent: Intent) {
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        val ringerState = when (audioManager.ringerMode) {
-            AudioManager.RINGER_MODE_SILENT -> RingerState.SILENT
-            AudioManager.RINGER_MODE_VIBRATE -> RingerState.VIBRATE
-            else -> RingerState.RING
-        }
-        if (lastRingerState != null && lastRingerState != ringerState && shouldEmit("ringer_$ringerState", 800L)) {
+        val mode = intent.getIntExtra(AudioManager.EXTRA_RINGER_MODE, audioManager.ringerMode)
+        val ringerState = mapRingerState(mode)
+        if (lastRingerState != ringerState && shouldEmit("ringer_$ringerState", 800L)) {
+            Log.i("DynamicIsland", "Ringer changed -> $ringerState (prev=$lastRingerState action=${intent.action})")
             stateManager.postTask(RingerAlert(state = ringerState))
         }
         lastRingerState = ringerState
@@ -1064,7 +1100,8 @@ class HardwareEventReceiver(
             13 -> { // WIFI_AP_STATE_ENABLED
                 lastHotspotEnabled = true
                 if (shouldEmit("hotspot_on", 1500L)) {
-                    stateManager.postTask(HotspotTask(connectedDevices = null, isEnabled = true))
+                    val existingCount = (stateManager.findTask("hotspot_task") as? HotspotTask)?.connectedDevices ?: 0
+                    stateManager.postTask(HotspotTask(connectedDevices = existingCount, isEnabled = true))
                 }
             }
             11 -> { // WIFI_AP_STATE_DISABLED
@@ -1078,6 +1115,7 @@ class HardwareEventReceiver(
 
     companion object {
         private const val ACTION_WIFI_AP_STATE_CHANGED = "android.net.wifi.WIFI_AP_STATE_CHANGED"
+        private const val ACTION_INTERNAL_RINGER_MODE_CHANGED = "android.media.INTERNAL_RINGER_MODE_CHANGED_ACTION"
         private const val ACTION_BATTERY_LEVEL_CHANGED = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
         private const val EXTRA_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
 
@@ -1103,6 +1141,7 @@ class HardwareEventReceiver(
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
                 addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+                addAction(ACTION_INTERNAL_RINGER_MODE_CHANGED)
                 addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
                 addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
                 addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)

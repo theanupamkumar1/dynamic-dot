@@ -176,6 +176,7 @@ class IslandNotificationListener : NotificationListenerService() {
             pkg.contains("deskclock", ignoreCase = true) ||
             pkg.contains("recorder", ignoreCase = true) ||
             pkg == "com.android.systemui" ||
+            pkg.contains("tethering", ignoreCase = true) ||
             pkg == "com.google.android.apps.maps" ||
             pkg == "com.waze" ||
             DeliveryRideParser.isDeliveryOrRidePackage(pkg)) &&
@@ -268,6 +269,7 @@ class IslandNotificationListener : NotificationListenerService() {
                 false
             }
             val isMediaTransport = category == Notification.CATEGORY_TRANSPORT || mediaSessionToken != null
+            val isOngoingLiveActivity = isSystemLive && isOngoingFlag
             val shouldDropForDnd = NotificationFilterHelper.shouldIgnoreForDnd(
                 ignoreDnd = true,
                 interruptionFilter = filter,
@@ -275,7 +277,8 @@ class IslandNotificationListener : NotificationListenerService() {
                 isAlarm = category == Notification.CATEGORY_ALARM || clockKind != ClockNotificationKind.NONE,
                 matchesInterruptionFilter = matchesFilter,
                 isPeekSuppressed = isPeekSuppressed,
-                isMediaTransport = isMediaTransport
+                isMediaTransport = isMediaTransport,
+                isOngoingLiveActivity = isOngoingLiveActivity
             )
             if (shouldDropForDnd) {
                 Log.i("DynamicIsland", "Ignored $pkg (suppressed by DND filter=$filter match=$matchesFilter peekSuppressed=$isPeekSuppressed)")
@@ -465,7 +468,8 @@ class IslandNotificationListener : NotificationListenerService() {
                 rawTitle = rawTitle,
                 rawBody = navBody,
                 rawSubText = rawSubText,
-                shortCriticalText = shortCriticalText
+                shortCriticalText = shortCriticalText,
+                remoteTexts = remoteSnap.texts
             )
             val navTaskId = "nav_${sbn.id}"
             trackedKeyToTaskId[sbn.key] = navTaskId
@@ -615,16 +619,23 @@ class IslandNotificationListener : NotificationListenerService() {
             return
         }
 
-        // 3aa. Track SystemUI / Settings Hotspot Notification for "Turn off" action & connected device count
-        if ((pkg == "com.android.systemui" || pkg == "com.android.settings") &&
-            combinedMetaLower.contains("hotspot")
-        ) {
+        // 3aa. Track SystemUI / Settings / Tethering Hotspot Notification for live connected device count
+        val isHotspotPackage = pkg == "com.android.systemui" ||
+            pkg == "com.android.settings" ||
+            pkg.contains("tethering", ignoreCase = true) ||
+            pkg == "android"
+        if (isHotspotPackage && (combinedMetaLower.contains("hotspot") || combinedMetaLower.contains("tether"))) {
             activeHotspotNotification = sbn
-            val deviceCount = Regex("""(\d+)\s+device""", RegexOption.IGNORE_CASE)
-                .find("$title $text $rawSubText")
-                ?.groupValues?.getOrNull(1)?.toIntOrNull()
-            if (deviceCount != null) {
-                stateManager.postTask(HotspotTask(connectedDevices = deviceCount, isEnabled = true))
+            val searchSpace = (listOf(title, text, rawSubText) + remoteSnap.texts).joinToString(" ")
+            val deviceCount = when {
+                Regex("""\bno\s+(?:devices?|clients?)\b""", RegexOption.IGNORE_CASE).containsMatchIn(searchSpace) -> 0
+                else -> Regex("""(\d+)\s*(?:devices?|clients?|connected|users?)""", RegexOption.IGNORE_CASE)
+                    .find(searchSpace)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    ?: Regex("""(?:connected|devices?)\s*[:\-]\s*(\d+)""", RegexOption.IGNORE_CASE)
+                        .find(searchSpace)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            }
+            if (deviceCount != null || (stateManager.findTask("hotspot_task") as? HotspotTask)?.connectedDevices == null) {
+                stateManager.postTask(HotspotTask(connectedDevices = deviceCount ?: 0, isEnabled = true))
             }
             return
         }
@@ -786,11 +797,12 @@ class IslandNotificationListener : NotificationListenerService() {
             } catch (_: Exception) {
                 NotificationManager.IMPORTANCE_DEFAULT
             }
-            val signature = "${sbn.postTime}|$title|$text"
+            val eventTime = maxOf(sbn.postTime, notification.`when`)
+            val signature = "$eventTime|$title|$text"
             val prevSignature = seenNotificationSignatures[sbn.key]
             val dismissedAt = dismissedNotificationPostTimes[sbn.key]
-            val isPreviouslyDismissed = dismissedAt != null && sbn.postTime <= dismissedAt
-            val ageMs = (System.currentTimeMillis() - sbn.postTime).coerceAtLeast(0L)
+            val isPreviouslyDismissed = dismissedAt != null && eventTime <= dismissedAt
+            val ageMs = (System.currentTimeMillis() - eventTime).coerceAtLeast(0L)
 
             if (NotificationFilterHelper.shouldIgnoreGeneralNotification(
                     isGroupSummary = isGroupSummary,
@@ -803,6 +815,7 @@ class IslandNotificationListener : NotificationListenerService() {
                     isPreviouslyDismissed = isPreviouslyDismissed
                 )
             ) {
+                Log.d("DynamicIsland", "Filtered general notification pkg=$pkg summary=$isGroupSummary imp=$importance ageMs=$ageMs prevDismissed=$isPreviouslyDismissed")
                 return
             }
             if (isPreviouslyDismissed) return
@@ -1364,8 +1377,12 @@ class IslandNotificationListener : NotificationListenerService() {
                 if (!handled && sbn.packageName == "com.nothing.ntessentialrecorder") {
                     handled = sendBroadcastActionFallback(sbn.packageName, "com.nothing.ntessentialrecorder.ACTION_RECORD_STOP")
                 }
-                // Recorders such as Nothing SoundRecorder only reveal "Save" in RemoteViews after pausing.
-                if (!handled && notification != null) {
+                if (handled) {
+                    activeRecordingNotification = null
+                    stateManager.removeTask("rec_${sbn.id}")
+                    stateManager.removeTask("mic_recording_task")
+                } else if (notification != null) {
+                    // Recorders such as Nothing SoundRecorder only reveal "Save" in RemoteViews after pausing.
                     val pausedFirst = triggerRemoteViewsButton(
                         pkg = sbn.packageName,
                         notification = notification,
@@ -1376,10 +1393,11 @@ class IslandNotificationListener : NotificationListenerService() {
                         handled = true
                         val targetKey = sbn.key
                         val targetPkg = sbn.packageName
+                        val targetTaskId = "rec_${sbn.id}"
                         scope.launch {
                             var saved = false
-                            for (attempt in 0 until 2) {
-                                delay(350L)
+                            for (attempt in 0 until 4) {
+                                delay(250L)
                                 val updatedSbn = runCatching { activeNotifications }.getOrNull()
                                     ?.firstOrNull { it.key == targetKey }
                                     ?: activeRecordingNotification?.takeIf { it.key == targetKey }
@@ -1392,6 +1410,9 @@ class IslandNotificationListener : NotificationListenerService() {
                                 )
                                 if (saved) {
                                     Log.d("DynamicIsland", "onRecordingStop completed two-step pause->save on attempt=${attempt + 1} for $targetPkg")
+                                    activeRecordingNotification = null
+                                    stateManager.removeTask(targetTaskId)
+                                    stateManager.removeTask("mic_recording_task")
                                     break
                                 }
                             }
@@ -1525,10 +1546,30 @@ class IslandNotificationListener : NotificationListenerService() {
     }
 
     private fun extractNotificationTitle(extras: Bundle): String {
-        return extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        val direct = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             ?: extras.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             ?: extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-            ?: ""
+        if (direct != null) return direct
+        try {
+            val messages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                extras.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+            }
+            val lastBundle = messages?.lastOrNull() as? Bundle
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val senderPerson = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    lastBundle?.getParcelable("sender_person", Person::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    lastBundle?.getParcelable("sender_person") as? Person
+                }
+                senderPerson?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+            }
+            lastBundle?.getCharSequence("sender")?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        } catch (_: Exception) {}
+        return ""
     }
 
     private fun extractNotificationBodyWithoutSubText(extras: Bundle): String {
@@ -1668,7 +1709,8 @@ class IslandNotificationListener : NotificationListenerService() {
                 pi.send()
             }
             true
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("DynamicIsland", "sendPendingIntentCompat failed: ${e.javaClass.simpleName}: ${e.message}")
             false
         }
     }
@@ -1802,6 +1844,18 @@ class IslandNotificationListener : NotificationListenerService() {
         val fromPanel = livePanel?.firstOrNull { sbn ->
             sbn.key == trackedRecKey ||
                 taskIdToNotificationKey.entries.any { it.key.startsWith("rec_") && it.value == sbn.key }
+        } ?: livePanel?.firstOrNull { sbn ->
+            val pkg = sbn.packageName ?: return@firstOrNull false
+            val notif = sbn.notification ?: return@firstOrNull false
+            val ongoing = (notif.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE)) != 0
+            val channel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) notif.channelId.orEmpty() else ""
+            val isSummaryOrSaved = (notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0 ||
+                sbn.groupKey?.contains("saved", ignoreCase = true) == true
+            ongoing && !isSummaryOrSaved && (
+                pkg.contains("recorder", ignoreCase = true) ||
+                    pkg.contains("screenrecord", ignoreCase = true) ||
+                    (pkg == "com.android.systemui" && channel.contains("record", ignoreCase = true))
+                )
         }
         if (fromPanel != null) {
             activeRecordingNotification = fromPanel
@@ -1946,6 +2000,7 @@ class IslandNotificationListener : NotificationListenerService() {
     }
 
     private fun performClickOnMain(view: View): Boolean {
+        if (!view.hasOnClickListeners()) return false
         if (Looper.myLooper() == Looper.getMainLooper()) {
             return runCatching { view.performClick() }.getOrDefault(false)
         }
@@ -1966,6 +2021,7 @@ class IslandNotificationListener : NotificationListenerService() {
                     ?: readFieldHierarchy(action, "mViewId")) as? Int ?: continue
                 val directPi = (readFieldHierarchy(action, "pendingIntent")
                     ?: readFieldHierarchy(action, "mPendingIntent")) as? PendingIntent
+                    ?: findPendingIntentInObject(action, maxDepth = 2)
                 if (directPi != null) {
                     result[viewId] = directPi
                     continue
@@ -1975,6 +2031,7 @@ class IslandNotificationListener : NotificationListenerService() {
                 if (response != null) {
                     val respPi = (readFieldHierarchy(response, "mPendingIntent")
                         ?: readFieldHierarchy(response, "pendingIntent")) as? PendingIntent
+                        ?: findPendingIntentInObject(response, maxDepth = 1)
                     if (respPi != null) {
                         result[viewId] = respPi
                     }
@@ -1985,6 +2042,25 @@ class IslandNotificationListener : NotificationListenerService() {
             Log.d("DynamicIsland", "extractClickPendingIntents unavailable: ${e.javaClass.simpleName}")
             result
         }
+    }
+
+    private fun findPendingIntentInObject(target: Any, maxDepth: Int): PendingIntent? {
+        if (maxDepth < 0) return null
+        var cls: Class<*>? = target.javaClass
+        while (cls != null && cls != Any::class.java) {
+            for (field in cls.declaredFields) {
+                val value = runCatching {
+                    field.isAccessible = true
+                    field.get(target)
+                }.getOrNull() ?: continue
+                if (value is PendingIntent) return value
+                if (maxDepth > 0 && !field.type.isPrimitive && value !is CharSequence && value !is Number) {
+                    findPendingIntentInObject(value, maxDepth - 1)?.let { return it }
+                }
+            }
+            cls = cls.superclass
+        }
+        return null
     }
 
     private fun readFieldHierarchy(target: Any, fieldName: String): Any? {
