@@ -15,6 +15,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dynamicisland.app.model.IslandTheme
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 fun AudioVisualizerView(
@@ -129,6 +133,92 @@ fun AudioVisualizerView(
                     topLeft = Offset(left, top),
                     size = Size(barWidth, currentBarH),
                     cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Full-width scrolling voice-listening waveform shared by both Nothing and Regular Recording expanded cards.
+ */
+@Composable
+fun LiveVoiceWaveform(
+    isRecording: Boolean,
+    isNothingStyle: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val scrollPhase = if (isRecording) {
+        val transition = rememberInfiniteTransition(label = "live_voice_wave")
+        val phase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "voice_phase"
+        )
+        phase
+    } else {
+        0f
+    }
+
+    val nothingRed = Color(0xFFD71921)
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 4f || h <= 4f) return@Canvas
+
+        val barCount = if (isNothingStyle) 20 else 24
+        val step = w / barCount
+        val centerY = h / 2f
+
+        for (i in 0 until barCount) {
+            val env = sin((i.toFloat() / (barCount - 1).coerceAtLeast(1)) * PI).toFloat()
+                .coerceIn(0.35f, 1f)
+            val amp = if (isRecording) {
+                val x = i * 0.52f
+                val w1 = sin(x - scrollPhase * 2f)
+                val w2 = cos(x * 1.4f + scrollPhase * 3f)
+                val w3 = sin(x * 0.28f + scrollPhase)
+                ((0.46f + 0.26f * w1 + 0.16f * w2 + 0.12f * w3) * env).coerceIn(0.16f, 1f)
+            } else {
+                0.18f + 0.08f * env
+            }
+
+            val cx = (i + 0.5f) * step
+
+            if (isNothingStyle) {
+                val maxDots = 5
+                val activeDots = if (isRecording) (amp * maxDots).roundToInt().coerceIn(1, maxDots) else 1
+                val dotR = (step * 0.18f).coerceIn(1.8.dp.toPx(), 2.8.dp.toPx())
+                val dotGap = dotR * 2.5f
+                val span = (activeDots - 1) * dotGap
+                val startY = centerY - span / 2f
+
+                for (d in 0 until activeDots) {
+                    val isPeak = isRecording && amp > 0.72f && (d == 0 || d == activeDots - 1)
+                    drawCircle(
+                        color = if (isPeak) nothingRed else Color.White.copy(
+                            alpha = if (isRecording) (0.55f + 0.45f * amp) else 0.35f
+                        ),
+                        radius = dotR,
+                        center = Offset(cx, startY + d * dotGap)
+                    )
+                }
+            } else {
+                val barW = (step * 0.36f).coerceIn(2.dp.toPx(), 3.2.dp.toPx())
+                val barH = (h * amp).coerceAtLeast(barW * 1.4f)
+                val isHot = isRecording && amp > 0.76f
+                drawRoundRect(
+                    color = if (isHot) nothingRed else Color.White.copy(
+                        alpha = if (isRecording) (0.50f + 0.50f * amp) else 0.35f
+                    ),
+                    topLeft = Offset(cx - barW / 2f, centerY - barH / 2f),
+                    size = Size(barW, barH),
+                    cornerRadius = CornerRadius(barW / 2f, barW / 2f)
                 )
             }
         }

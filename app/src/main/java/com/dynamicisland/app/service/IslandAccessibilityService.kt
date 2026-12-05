@@ -292,6 +292,10 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                     stateManager.clearAllTasks()
                     stateManager.postTask(com.dynamicisland.app.model.TimerTask(label = "Tea Timer", remainingSeconds = 120, totalSeconds = 300, isRunning = true, autoDismissSeconds = null))
                 }
+                "recording" -> {
+                    stateManager.clearAllTasks()
+                    stateManager.postTask(com.dynamicisland.app.model.VoiceRecordingTask(durationSeconds = 42L, isRecording = true, autoDismissSeconds = null))
+                }
                 "progress" -> {
                     stateManager.clearAllTasks()
                     stateManager.postTask(com.dynamicisland.app.model.ProgressTask(title = "Sharing via QuickShare", progressPercent = 68, speedText = "32 MB/s", autoDismissSeconds = null))
@@ -343,6 +347,20 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                         )
                     )
                 }
+                "notification_short" -> {
+                    stateManager.clearAllTasks()
+                    stateManager.postTask(
+                        com.dynamicisland.app.model.NotificationTask(
+                            id = "msg_short",
+                            title = "Mom",
+                            message = "Ok, see you!",
+                            packageName = "com.whatsapp",
+                            appName = "WhatsApp",
+                            accentColor = 0xFF25D366L,
+                            autoDismissSeconds = null
+                        )
+                    )
+                }
                 "split" -> {
                     stateManager.clearAllTasks()
                     stateManager.postTask(com.dynamicisland.app.model.MediaTask(title = "Blinding Lights", artist = "The Weeknd", isPlaying = true, packageName = "app.morphe.android.apps.youtube.music", autoDismissSeconds = null))
@@ -362,6 +380,32 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                     settingsRepo.applyPreset(com.dynamicisland.app.model.CutoutPosition.CENTER_PUNCH_HOLE)
                     stateManager.clearAllTasks()
                     stateManager.collapseIsland()
+                }
+                "earbuds" -> {
+                    stateManager.clearAllTasks()
+                    stateManager.postTask(com.dynamicisland.app.model.EarbudsTask(deviceName = "Ear (a)", leftBattery = 82, rightBattery = 80, caseBattery = 64, overallBattery = 80, autoDismissSeconds = null))
+                }
+                "hotspot" -> {
+                    stateManager.clearAllTasks()
+                    stateManager.postTask(com.dynamicisland.app.model.HotspotTask(connectedDevices = 2, isEnabled = true, autoDismissSeconds = null))
+                }
+                "face_scanning" -> {
+                    stateManager.clearAllTasks()
+                    stateManager.postTask(com.dynamicisland.app.model.FaceUnlockAlert(isUnlocking = true, isError = false, autoDismissSeconds = null))
+                }
+                "face_unlocked" -> {
+                    stateManager.clearAllTasks()
+                    stateManager.postTask(com.dynamicisland.app.model.FaceUnlockAlert(isUnlocking = false, isError = false, autoDismissSeconds = null))
+                }
+                "face_error" -> {
+                    stateManager.clearAllTasks()
+                    stateManager.postTask(com.dynamicisland.app.model.FaceUnlockAlert(isUnlocking = false, isError = true, autoDismissSeconds = null))
+                }
+                "theme_nothing" -> {
+                    settingsRepo.updateConfig(settingsRepo.configFlow.value.copy(theme = com.dynamicisland.app.model.IslandTheme.NOTHING))
+                }
+                "theme_regular" -> {
+                    settingsRepo.updateConfig(settingsRepo.configFlow.value.copy(theme = com.dynamicisland.app.model.IslandTheme.REGULAR))
                 }
                 "demo_all", "run_all" -> stateManager.startAutomatedDemo()
                 "stop_demo" -> stateManager.stopAutomatedDemo()

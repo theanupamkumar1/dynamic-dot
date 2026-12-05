@@ -55,16 +55,20 @@ import com.dynamicisland.app.model.DeliveryRideTask
 import com.dynamicisland.app.model.DndAlert
 import com.dynamicisland.app.model.EarbudsTask
 import com.dynamicisland.app.model.FaceUnlockAlert
+import com.dynamicisland.app.model.FlashlightAlert
 import com.dynamicisland.app.model.FlightModeAlert
+import com.dynamicisland.app.model.HotspotTask
 import com.dynamicisland.app.model.IslandMode
 import com.dynamicisland.app.model.IslandTask
 import com.dynamicisland.app.model.MediaTask
 import com.dynamicisland.app.model.NavigationTask
 import com.dynamicisland.app.model.NotificationTask
+import com.dynamicisland.app.model.ProgressTask
 import com.dynamicisland.app.model.RingerAlert
 import com.dynamicisland.app.model.ScreenshotAlert
 import com.dynamicisland.app.model.TimerTask
 import com.dynamicisland.app.model.VoiceRecordingTask
+import com.dynamicisland.app.model.WifiAlert
 import com.dynamicisland.app.model.IslandTheme
 import com.dynamicisland.app.util.NotificationFilterHelper
 import kotlin.math.abs
@@ -83,6 +87,7 @@ fun DynamicIslandOverlay(
 
     val view = LocalView.current
     val isForegroundMatching by stateManager.isForegroundAppMatching.collectAsState()
+    val isKeyboardActive by stateManager.isKeyboardInputActive.collectAsState()
 
     if (mode == IslandMode.HIDDEN || primaryTask == null || (config.hideInForeground && isForegroundMatching)) {
         return
@@ -105,13 +110,7 @@ fun DynamicIslandOverlay(
     }
 
     val currentTaskSnapshot = primaryTask
-    val isNavWithDistance = (currentTaskSnapshot as? NavigationTask)?.distanceText?.isNotBlank() == true
-    val isDeliveryWithEta = (currentTaskSnapshot as? DeliveryRideTask)?.etaText?.isNotBlank() == true
     val faceUnlockTask = currentTaskSnapshot as? FaceUnlockAlert
-    val hasCompactTimerText = (currentTaskSnapshot is TimerTask) ||
-        (currentTaskSnapshot is VoiceRecordingTask) ||
-        ((currentTaskSnapshot as? CallTask)?.isIncoming == false) ||
-        isNavWithDistance
 
     // Face Unlock choreographed micro-compression bounce, unlock halo burst, and error shake
     var faceMicroCompress by remember { mutableStateOf(false) }
@@ -130,13 +129,15 @@ fun DynamicIslandOverlay(
             faceShakeOffsetDp.animateTo(
                 targetValue = 0f,
                 animationSpec = keyframes {
-                    durationMillis = 280
+                    durationMillis = 340
                     0f at 0
-                    -7f at 50
-                    7f at 100
-                    -4f at 150
-                    4f at 200
-                    0f at 280
+                    -7f at 48
+                    7f at 96
+                    -5f at 144
+                    5f at 192
+                    -3f at 240
+                    3f at 288
+                    0f at 340
                 }
             )
         } else if (!faceUnlockTask.isUnlocking) {
@@ -164,39 +165,65 @@ fun DynamicIslandOverlay(
         label = "face_micro_compress"
     )
 
+    val isNothingTheme = config.theme == IslandTheme.NOTHING
+    val notificationCardSize = if (mode == IslandMode.EXPANDED && currentTaskSnapshot is NotificationTask) {
+        NotificationFilterHelper.computeNotificationCardSizeDp(
+            title = currentTaskSnapshot.title,
+            appName = currentTaskSnapshot.appName,
+            message = currentTaskSnapshot.message,
+            actionCount = currentTaskSnapshot.actions.size,
+            hasInlineReply = config.enableInlineReply && currentTaskSnapshot.replyActionIntent != null,
+            hasBigPicture = config.showNotificationImages && currentTaskSnapshot.bigPicture != null,
+            maxNotificationLines = config.maxNotificationLines,
+            maxExpandedWidthDp = config.expandedWidth,
+            isKeyboardActive = isKeyboardActive
+        )
+    } else null
+
     // Animated dimensions based on mode:
-    // Every compact pill keeps the camera cutout gap centered and flanks it cleanly with left/right icons or live counters.
+    // Every compact pill keeps the camera cutout gap dead-center and sizes wings tightly to their content.
     val targetWidth = when {
+        mode == IslandMode.EXPANDED && notificationCardSize != null -> notificationCardSize.widthDp.dp
         mode == IslandMode.EXPANDED -> config.expandedWidth.dp
         mode == IslandMode.AMBIENT -> (config.cutoutGap + 16f).dp
-        faceUnlockTask != null -> {
-            val extra = if (!faceUnlockTask.isUnlocking && !faceUnlockTask.isError) 84f else 72f
-            maxOf(config.pillWidth, config.cutoutGap + extra).dp
-        }
-        isNavWithDistance || isDeliveryWithEta -> maxOf(config.pillWidth, config.cutoutGap + 116f).dp
-        hasCompactTimerText -> maxOf(config.pillWidth, config.cutoutGap + 88f).dp
-        else -> maxOf(config.pillWidth, config.cutoutGap + 60f).dp
+        else -> maxOf(config.pillWidth, config.cutoutGap + compactWingExtraWidth(currentTaskSnapshot, isNothingTheme)).dp
     }
 
     val targetHeight = when {
-        mode == IslandMode.EXPANDED && currentTaskSnapshot is NotificationTask -> {
-            val visibleLines = ((currentTaskSnapshot.message.length / 34) + currentTaskSnapshot.message.count { it == '\n' } + 1)
-                .coerceIn(1, config.maxNotificationLines.coerceAtLeast(2).coerceAtMost(8))
-            val textExtra = ((visibleLines - 2).coerceAtLeast(0) * 18f)
-            val imageExtra = if (config.showNotificationImages && currentTaskSnapshot.bigPicture != null) 80f else 0f
-            val hasControls = currentTaskSnapshot.actions.isNotEmpty() || (config.enableInlineReply && currentTaskSnapshot.replyActionIntent != null)
-            val controlsExtra = if (hasControls) 24f else 0f
-            (config.expandedHeight + textExtra + imageExtra + controlsExtra)
-                .coerceIn(config.expandedHeight, 336f).dp
-        }
+        mode == IslandMode.EXPANDED && notificationCardSize != null ->
+            notificationCardSize.heightDp.dp
+        mode == IslandMode.EXPANDED && isNothingTheme && currentTaskSnapshot is MediaTask ->
+            maxOf(config.expandedHeight, 204f).dp
+        mode == IslandMode.EXPANDED && currentTaskSnapshot is NavigationTask ->
+            if (isNothingTheme) 196.dp
+            else if (currentTaskSnapshot.progressPercent != null) 142.dp
+            else 128.dp
         mode == IslandMode.EXPANDED && currentTaskSnapshot is DeliveryRideTask ->
-            maxOf(config.expandedHeight, 162f).dp
+            maxOf(config.expandedHeight, 166f).dp
         mode == IslandMode.EXPANDED && currentTaskSnapshot is CallTask && currentTaskSnapshot.isIncoming ->
             106.dp
         mode == IslandMode.EXPANDED && currentTaskSnapshot is CallTask && !currentTaskSnapshot.isIncoming ->
-            maxOf(config.expandedHeight, 178f).dp
-        mode == IslandMode.EXPANDED && currentTaskSnapshot is EarbudsTask ->
+            if (isNothingTheme) 144.dp else 152.dp
+        mode == IslandMode.EXPANDED && currentTaskSnapshot is VoiceRecordingTask ->
             116.dp
+        mode == IslandMode.EXPANDED && currentTaskSnapshot is TimerTask ->
+            if (isNothingTheme) 136.dp else 106.dp
+        mode == IslandMode.EXPANDED && currentTaskSnapshot is ChargingAlert ->
+            if (isNothingTheme) 112.dp else 104.dp
+        mode == IslandMode.EXPANDED && currentTaskSnapshot is ProgressTask ->
+            112.dp
+        mode == IslandMode.EXPANDED && (
+            currentTaskSnapshot is EarbudsTask ||
+                currentTaskSnapshot is HotspotTask ||
+                currentTaskSnapshot is RingerAlert ||
+                currentTaskSnapshot is FaceUnlockAlert ||
+                currentTaskSnapshot is BluetoothAlert ||
+                currentTaskSnapshot is FlashlightAlert ||
+                currentTaskSnapshot is WifiAlert ||
+                currentTaskSnapshot is DndAlert ||
+                currentTaskSnapshot is FlightModeAlert ||
+                currentTaskSnapshot is ScreenshotAlert
+            ) -> if (isNothingTheme) 110.dp else 106.dp
         mode == IslandMode.EXPANDED -> config.expandedHeight.dp
         else -> config.pillHeight.dp
     }
@@ -526,7 +553,7 @@ fun DynamicIslandOverlay(
                             )
                             faceUnlockTask != null && faceUnlockTask.isError -> Modifier.border(
                                 width = 1.4.dp,
-                                color = Color(0xFFD71921),
+                                color = if (isNothingTheme) Color(0xFFE5252A) else Color(0xFFD71921),
                                 shape = RoundedCornerShape(animatedRadius)
                             )
                             faceUnlockTask != null && faceHaloAlpha.value > 0.01f -> Modifier.border(
@@ -537,17 +564,12 @@ fun DynamicIslandOverlay(
                             )
                             faceUnlockTask != null && faceUnlockTask.isUnlocking -> Modifier.border(
                                 width = 1.1.dp,
-                                color = if (config.theme == IslandTheme.NOTHING) Color(0xFFD71921).copy(alpha = 0.7f) else Color(0xFF60A5FA).copy(alpha = 0.55f),
+                                color = if (config.theme == IslandTheme.NOTHING) Color.White.copy(alpha = 0.40f) else Color(0xFF60A5FA).copy(alpha = 0.55f),
                                 shape = RoundedCornerShape(animatedRadius)
                             )
                             config.theme == IslandTheme.NOTHING -> Modifier.border(
                                 width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.35f),
-                                        Color.White.copy(alpha = 0.10f)
-                                    )
-                                ),
+                                color = Color(0xFF242424),
                                 shape = RoundedCornerShape(animatedRadius)
                             )
                             else -> Modifier.border(
@@ -619,5 +641,39 @@ fun DynamicIslandOverlay(
                 )
             }
         }
+    }
+}
+
+private fun compactWingExtraWidth(task: IslandTask?, isNothingTheme: Boolean): Float {
+    return when (task) {
+        is FaceUnlockAlert -> if (!task.isUnlocking && !task.isError) 84f else 72f
+        is DeliveryRideTask -> when {
+            isNothingTheme -> 104f
+            task.etaText.isNotBlank() -> 108f
+            else -> 64f
+        }
+        is NavigationTask -> {
+            val label = task.distanceText.ifBlank { compactNavEta(task.etaText) }
+            when {
+                label.isBlank() -> 60f
+                label.length <= 5 -> 90f
+                else -> 106f
+            }
+        }
+        is TimerTask -> if (formatPillClock(task.remainingSeconds).length <= 4) 82f else 92f
+        is VoiceRecordingTask -> if (formatPillClock(task.durationSeconds).length <= 4) 82f else 92f
+        is CallTask -> if (task.isIncoming) {
+            60f
+        } else if (formatPillClock(task.durationSeconds).length <= 4) {
+            82f
+        } else {
+            92f
+        }
+        is ChargingAlert -> if (isNothingTheme) 82f else 60f
+        is EarbudsTask -> if (isNothingTheme) 82f else 60f
+        is ProgressTask -> if (isNothingTheme) 82f else 60f
+        is DndAlert -> if (isNothingTheme) 90f else 60f
+        is HotspotTask -> 76f
+        else -> 60f
     }
 }

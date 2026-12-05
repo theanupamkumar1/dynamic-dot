@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,13 +47,16 @@ fun SplitBubbleView(
                 val sec = task.remainingSeconds % 60
                 Text(
                     text = String.format("%d:%02d", min, sec),
-                    color = Color(0xFFFF9F0A), // iOS Amber
+                    color = if (theme == IslandTheme.NOTHING) NothingRed else Color(0xFFFF9F0A),
                     fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (theme == IslandTheme.NOTHING) DotoFontFamily else FontFamily.Default
                 )
             }
             is MediaTask -> {
-                val waveColor = if (dynamicWaveColor && task.accentColor != null) {
+                val waveColor = if (theme == IslandTheme.NOTHING) {
+                    Color.White
+                } else if (dynamicWaveColor && task.accentColor != null) {
                     Color(task.accentColor)
                 } else {
                     Color(0xFF22C55E)
@@ -60,17 +64,19 @@ fun SplitBubbleView(
                 AudioVisualizerView(
                     isPlaying = task.isPlaying,
                     barColor = waveColor,
+                    theme = IslandTheme.REGULAR,
                     width = 14.dp,
                     height = 12.dp
                 )
             }
             is NavigationTask -> {
+                val navColor = if (theme == IslandTheme.NOTHING) NothingRed else Color(0xFF0A84FF)
                 val maneuverBmp = task.maneuverBitmap
                 if (maneuverBmp != null && !maneuverBmp.isRecycled) {
                     Image(
                         bitmap = maneuverBmp.asImageBitmap(),
                         contentDescription = "Nav",
-                        colorFilter = if (task.tintManeuverWhite) ColorFilter.tint(Color(0xFF0A84FF)) else null,
+                        colorFilter = if (task.tintManeuverWhite) ColorFilter.tint(navColor) else null,
                         modifier = Modifier.size(16.dp)
                     )
                 } else {
@@ -84,7 +90,7 @@ fun SplitBubbleView(
                             else -> Icons.Default.Straight
                         },
                         contentDescription = "Nav",
-                        tint = Color(0xFF0A84FF), // iOS Blue
+                        tint = navColor,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -149,16 +155,17 @@ fun SplitBubbleView(
                 Icon(
                     imageVector = deliveryRideIcon(task.kind),
                     contentDescription = task.appName.ifBlank { "Delivery / Ride" },
-                    tint = deliveryRideAccent(task),
+                    tint = if (theme == IslandTheme.NOTHING) NothingRed else deliveryRideAccent(task),
                     modifier = Modifier.size(16.dp)
                 )
             }
             is ProgressTask -> {
                 Text(
                     text = "${task.progressPercent}%",
-                    color = Color.White,
+                    color = if (theme == IslandTheme.NOTHING) NothingRed else Color.White,
                     fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (theme == IslandTheme.NOTHING) DotoFontFamily else FontFamily.Default
                 )
             }
             is SecondaryCalibrationTask -> {

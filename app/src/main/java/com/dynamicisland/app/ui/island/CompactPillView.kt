@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,13 +57,16 @@ fun CompactPillView(
     val defaultWaveGreen = Color(0xFF22C55E)
     val textFontFamily = if (theme == IslandTheme.NOTHING) FontFamily.Monospace else FontFamily.Default
 
-    Row(
+    CompactCutoutPillLayout(
+        cutoutGapDp = cutoutGapDp,
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+            .padding(horizontal = 8.dp)
     ) {
+        if (theme == IslandTheme.NOTHING) {
+            NothingCompactPillContent(task = task, cutoutGapDp = cutoutGapDp)
+            return@CompactCutoutPillLayout
+        }
         when (task) {
             // 1. MUSIC & MEDIA PLAYBACK (AUTHENTIC APPLE iOS DYNAMIC ISLAND LOOK)
             is MediaTask -> {
@@ -178,7 +182,9 @@ fun CompactPillView(
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
                     )
                 }
             }
@@ -209,7 +215,9 @@ fun CompactPillView(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
                 )
             }
 
@@ -241,10 +249,18 @@ fun CompactPillView(
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                val navRightText = task.distanceText.ifBlank { compactNavEta(task.etaText) }
+                if (navRightText.isNotBlank()) {
+                    Text(
+                        text = navRightText,
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
+                } else {
                     Box(
                         modifier = Modifier
                             .size(16.dp)
@@ -257,17 +273,6 @@ fun CompactPillView(
                             contentDescription = "Navigation",
                             tint = Color(0xFF0A84FF),
                             modifier = Modifier.size(10.dp)
-                        )
-                    }
-                    if (task.distanceText.isNotBlank()) {
-                        Text(
-                            text = task.distanceText,
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip
                         )
                     }
                 }
@@ -308,7 +313,9 @@ fun CompactPillView(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
                 )
             }
 
@@ -399,8 +406,9 @@ fun CompactPillView(
                 }
             }
 
-            // 8. HOTSPOT / TETHERING (Hotspot Icon + Signal Wave flanking cutout)
+            // 8. HOTSPOT / TETHERING (Hotspot Icon + Connected Device Count flanking cutout)
             is HotspotTask -> {
+                val deviceCount = task.connectedDevices ?: 0
                 Box(
                     modifier = Modifier
                         .size(20.dp)
@@ -418,12 +426,26 @@ fun CompactPillView(
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
-                Icon(
-                    imageVector = Icons.Default.GraphicEq,
-                    contentDescription = "Active",
-                    tint = nothingGreen,
-                    modifier = Modifier.size(16.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Devices,
+                        contentDescription = "Connected Devices",
+                        tint = nothingGreen,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = "$deviceCount",
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
+                }
             }
 
             // 9. SILENT / VIBRATE / RING MODE ALERTS (Icon flanking cutout, zero "Silent mode" text)
@@ -843,11 +865,60 @@ fun CompactPillView(
     }
 }
 
-private fun formatPillClock(totalSeconds: Long): String {
+@Composable
+private fun CompactCutoutPillLayout(
+    cutoutGapDp: Float,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Layout(
+        content = content,
+        modifier = modifier
+    ) { measurables, constraints ->
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        val gapPx = cutoutGapDp.dp.roundToPx().coerceAtMost(w)
+        val wingMaxW = ((w - gapPx) / 2).coerceAtLeast(0)
+        val childConstraints = constraints.copy(
+            minWidth = 0,
+            maxWidth = wingMaxW,
+            minHeight = 0
+        )
+        val placeables = measurables.map { it.measure(childConstraints) }
+        layout(w, h) {
+            if (placeables.size >= 3) {
+                val left = placeables[0]
+                val right = placeables[placeables.lastIndex]
+                left.placeRelative(0, (h - left.height) / 2)
+                right.placeRelative((w - right.width).coerceAtLeast(0), (h - right.height) / 2)
+            } else {
+                var x = 0
+                placeables.forEach { p ->
+                    p.placeRelative(x, (h - p.height) / 2)
+                    x += p.width
+                }
+            }
+        }
+    }
+}
+
+internal fun formatPillClock(totalSeconds: Long): String {
     val safe = totalSeconds.coerceAtLeast(0L)
     val mins = safe / 60L
     val secs = safe % 60L
     return String.format("%d:%02d", mins, secs)
+}
+
+internal fun compactNavEta(etaRaw: String): String {
+    val t = etaRaw.trim()
+    if (t.isEmpty()) return ""
+    Regex("""\b(\d+\s*(?:min|hr|h))\b""", RegexOption.IGNORE_CASE).find(t)?.let {
+        return it.groupValues[1].replace(Regex("""\s+"""), " ")
+    }
+    Regex("""\b(\d{1,2}:\d{2}(?:\s*[ap]m)?)\b""", RegexOption.IGNORE_CASE).find(t)?.let {
+        return it.groupValues[1].replace(Regex("""\s+"""), "")
+    }
+    return t.take(8)
 }
 
 internal fun deliveryRideIcon(kind: DeliveryRideKind): androidx.compose.ui.graphics.vector.ImageVector {
@@ -876,4 +947,530 @@ internal fun deliveryRideTagLabel(task: DeliveryRideTask): String {
         DeliveryRideKind.PARCEL_DELIVERY -> "PARCEL"
     }
     return if (task.appName.isNotBlank()) "${task.appName.uppercase()} · $fallbackType" else fallbackType
+}
+
+/**
+ * Nothing OS Dot-Matrix & Monochrome Compact Pills (matching Section 01-04 specs)
+ */
+@Composable
+private fun NothingCompactPillContent(
+    task: IslandTask,
+    cutoutGapDp: Float
+) {
+    when (task) {
+        // 01. MUSIC (Album Cover + Standard Bar Waveform in Crisp White)
+        is MediaTask -> {
+            if (task.albumArt != null) {
+                Image(
+                    bitmap = task.albumArt.asImageBitmap(),
+                    contentDescription = "Album Art",
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFFFF2D55), Color(0xFFFA233B)))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MusicNote,
+                        contentDescription = "Music",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            AudioVisualizerView(
+                isPlaying = task.isPlaying,
+                barColor = Color.White,
+                theme = IslandTheme.REGULAR,
+                width = 18.dp,
+                height = 14.dp
+            )
+        }
+
+        // 02. CALL (Caller Profile Photo / Initial Avatar + Red/White Status)
+        is CallTask -> {
+            if (task.callerPhoto != null) {
+                Image(
+                    bitmap = task.callerPhoto.asImageBitmap(),
+                    contentDescription = task.callerName,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, NothingRed, CircleShape)
+                )
+            } else {
+                val initial = task.callerName
+                    .firstOrNull { it.isLetterOrDigit() }
+                    ?.uppercaseChar()
+                    ?.toString()
+                    ?: "C"
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF18181B))
+                        .border(1.dp, NothingRed, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = initial,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = DotoFontFamily
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            if (task.isIncoming) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(NothingRed),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Call,
+                        contentDescription = "Incoming Call",
+                        tint = Color.White,
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+            } else {
+                Text(
+                    text = formatPillClock(task.durationSeconds),
+                    color = NothingRed,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = DotoFontFamily,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
+                )
+            }
+        }
+
+        // 03. TIMER / STOPWATCH (Pulsing Red Dot + Doto MM:SS)
+        is TimerTask -> {
+            val dotAlpha = if (task.isRunning) {
+                val tr = rememberInfiniteTransition(label = "n_timer_dot")
+                val a by tr.animateFloat(1f, 0.25f, infiniteRepeatable(tween(550), RepeatMode.Reverse), label = "ntd")
+                a
+            } else 0.45f
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .border(1.dp, Color(0xFF2A2A2A), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background((if (task.isStopwatch) Color.White else NothingRed).copy(alpha = dotAlpha))
+                )
+            }
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            Text(
+                text = formatPillClock(task.remainingSeconds),
+                color = if (task.isRunning) Color.White else Color(0xFFA1A1AA),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = DotoFontFamily,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip
+            )
+        }
+
+        // 03b. MAPS / NAVIGATION (Crisp Turn Arrow + Doto Distance "200 m")
+        is NavigationTask -> {
+            val maneuverBmp = task.maneuverBitmap
+            if (maneuverBmp != null && !maneuverBmp.isRecycled) {
+                Image(
+                    bitmap = maneuverBmp.asImageBitmap(),
+                    contentDescription = "Maneuver",
+                    colorFilter = if (task.tintManeuverWhite) ColorFilter.tint(NothingRed) else null,
+                    modifier = Modifier.size(17.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = when (task.direction) {
+                        NavDirection.TURN_LEFT, NavDirection.TURN_SLIGHT_LEFT -> Icons.Default.TurnLeft
+                        NavDirection.TURN_RIGHT, NavDirection.TURN_SLIGHT_RIGHT -> Icons.Default.TurnRight
+                        NavDirection.U_TURN -> Icons.Default.UTurnLeft
+                        NavDirection.ROUNDABOUT -> Icons.Default.Refresh
+                        NavDirection.DESTINATION -> Icons.Default.Flag
+                        NavDirection.STRAIGHT -> Icons.Default.Straight
+                    },
+                    contentDescription = "Navigation",
+                    tint = NothingRed,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            val navRightText = task.distanceText.ifBlank { compactNavEta(task.etaText) }
+            if (navRightText.isNotBlank()) {
+                Text(
+                    text = navRightText,
+                    color = Color.White,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = DotoFontFamily,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(NothingRed)
+                )
+            }
+        }
+
+        // 03c. DELIVERY / CAB RIDE ("ORDER •••• 6m" or "RIDE •••• 3m" in Nothing Red)
+        is DeliveryRideTask -> {
+            val tag = when (task.kind) {
+                DeliveryRideKind.CAB_RIDE -> "RIDE"
+                DeliveryRideKind.PARCEL_DELIVERY -> "PACK"
+                else -> "ORDER"
+            }
+            Text(
+                text = tag,
+                color = Color(0xFFD4D4D8),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.sp,
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            Text(
+                text = task.etaText.ifBlank { "${task.progressPercent ?: 50}%" },
+                color = NothingRed,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = DotoFontFamily,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
+        // 04a. SCREEN / VOICE RECORDING (Blinking Red Dot + Doto 00:42)
+        is VoiceRecordingTask -> {
+            val alpha = if (task.isRecording) {
+                val tr = rememberInfiniteTransition(label = "n_rec")
+                val a by tr.animateFloat(1f, 0.25f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "nr")
+                a
+            } else 0.45f
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(NothingRed.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(NothingRed.copy(alpha = alpha))
+                )
+            }
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            Text(
+                text = formatPillClock(task.durationSeconds),
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = DotoFontFamily,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip
+            )
+        }
+
+        // 04b. FACE UNLOCK (Radial Ring Vector Face + Animated Padlock, zero text inside pill)
+        is FaceUnlockAlert -> {
+            RadialRingFaceIcon(
+                isUnlocking = task.isUnlocking,
+                isError = task.isError,
+                sizeDp = 20.dp
+            )
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            AnimatedApplePadlock(
+                isUnlocking = task.isUnlocking,
+                isError = task.isError,
+                theme = IslandTheme.NOTHING,
+                sizeDp = 18.dp
+            )
+        }
+
+        // 02a. CHARGING (Bolt + Doto 78%)
+        is ChargingAlert -> {
+            Icon(
+                imageVector = if (task.isLowBattery) Icons.Default.BatteryAlert else Icons.Default.Bolt,
+                contentDescription = "Charging",
+                tint = if (task.isLowBattery || task.isFastCharging) NothingRed else Color.White,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            Text(
+                text = "${task.batteryPercent}%",
+                color = Color.White,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = DotoFontFamily,
+                maxLines = 1
+            )
+        }
+
+        // 02b. EARBUDS (White Headphones + Dotted Battery Arc)
+        is EarbudsTask -> {
+            Icon(
+                imageVector = Icons.Default.Headphones,
+                contentDescription = "Earbuds",
+                tint = Color.White,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            val batt = task.overallBattery ?: listOfNotNull(task.leftBattery, task.rightBattery).takeIf { it.isNotEmpty() }?.average()?.toInt()
+            if (batt != null) {
+                Text(
+                    text = "$batt%",
+                    color = NothingRed,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = DotoFontFamily
+                )
+            } else {
+                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(NothingRed))
+            }
+        }
+
+        // 04c. HOTSPOT (Red Wifi/Tethering + Connected Device Count in Doto)
+        is HotspotTask -> {
+            val deviceCount = task.connectedDevices ?: 0
+            Icon(
+                imageVector = Icons.Default.WifiTethering,
+                contentDescription = "Hotspot",
+                tint = NothingRed,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Devices,
+                    contentDescription = "Connected Devices",
+                    tint = Color(0xFFA1A1AA),
+                    modifier = Modifier.size(11.dp)
+                )
+                Text(
+                    text = "$deviceCount",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = DotoFontFamily,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
+                )
+            }
+        }
+
+        // 04d. FOCUS / DND (Moon + "FOCUS")
+        is DndAlert -> {
+            Icon(
+                imageVector = Icons.Default.DarkMode,
+                contentDescription = "Focus",
+                tint = Color.White,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            Text(
+                text = if (task.isEnabled) "FOCUS" else "OFF",
+                color = if (task.isEnabled) NothingRed else Color(0xFFA1A1AA),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+
+        // 02e. RINGER / GLYPH (Icon + Mini Glyph Wave)
+        is RingerAlert -> {
+            Icon(
+                imageVector = when (task.state) {
+                    RingerState.SILENT -> Icons.Default.NotificationsOff
+                    RingerState.VIBRATE -> Icons.Default.Vibration
+                    RingerState.RING -> Icons.Default.NotificationsActive
+                },
+                contentDescription = "Ringer",
+                tint = if (task.state == RingerState.SILENT) NothingRed else Color.White,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            NothingGlyphWaveBars(highlightColor = NothingRed, isPulsing = true, heightDp = 14.dp)
+        }
+
+        // 04f. NEARBY SHARE / PROGRESS (Icon + Red Doto 64%)
+        is ProgressTask -> {
+            Icon(
+                imageVector = Icons.Default.Share,
+                contentDescription = "Share",
+                tint = Color.White,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            Text(
+                text = "${task.progressPercent}%",
+                color = NothingRed,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = DotoFontFamily
+            )
+        }
+
+        is BluetoothAlert -> {
+            Icon(
+                imageVector = if (task.isConnected) Icons.Default.Bluetooth else Icons.Default.BluetoothDisabled,
+                contentDescription = "Bluetooth",
+                tint = Color.White,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (task.isConnected) Color.White else NothingRed)
+            )
+        }
+
+        is FlashlightAlert -> {
+            Icon(
+                imageVector = if (task.isEnabled) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
+                contentDescription = "Torch",
+                tint = if (task.isEnabled) NothingRed else Color(0xFFA1A1AA),
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (task.isEnabled) NothingRed else Color(0xFF3F3F46))
+            )
+        }
+
+        is WifiAlert -> {
+            Icon(
+                imageVector = if (task.isConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
+                contentDescription = "Wi-Fi",
+                tint = Color.White,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (task.isConnected) Color.White else NothingRed)
+            )
+        }
+
+        is FlightModeAlert -> {
+            Icon(
+                imageVector = Icons.Default.AirplanemodeActive,
+                contentDescription = "Flight",
+                tint = if (task.isEnabled) NothingRed else Color.White,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (task.isEnabled) NothingRed else Color.White)
+            )
+        }
+
+        is ScreenshotAlert -> {
+            Icon(
+                imageVector = Icons.Default.Screenshot,
+                contentDescription = "Screenshot",
+                tint = Color.White,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .border(1.dp, NothingRed, RoundedCornerShape(4.dp))
+            )
+        }
+
+        is NotificationTask -> {
+            if (task.largeIcon != null) {
+                Image(
+                    bitmap = task.largeIcon.asImageBitmap(),
+                    contentDescription = "Avatar",
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, Color(0xFF2E2E2E), CircleShape)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Sms,
+                    contentDescription = "Message",
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            if (task.appIcon != null) {
+                Image(
+                    bitmap = task.appIcon.asImageBitmap(),
+                    contentDescription = task.appName,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(NothingRed)
+                )
+            }
+        }
+
+        is CalibrationTask -> {
+            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(NothingRed))
+            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color.White))
+        }
+
+        else -> {
+            Spacer(modifier = Modifier.width(1.dp))
+        }
+    }
 }

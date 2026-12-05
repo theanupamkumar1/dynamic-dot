@@ -161,11 +161,136 @@ fun AnimatedApplePadlock(
             style = Stroke(width = strokePx)
         )
 
-        // Keyhole center dot
+        // Keyhole center dot (#E5252A on error OR Nothing unlock, matches Radial Ring spec)
+        val keyholeColor = when {
+            isNothing && (targetUnlocked || isError) -> Color(0xFFE5252A)
+            else -> strokeColor
+        }
         drawCircle(
-            color = strokeColor,
+            color = keyholeColor,
             radius = 1.35f * s,
             center = Offset(12f * s, 16f * s)
+        )
+    }
+}
+
+/**
+ * Radial Ring Vector Face Icon (Nothing OS Face Unlock Spec):
+ * - Outer ring (#27272A scanning, #FFFFFF success, #E5252A error)
+ * - Rotating white sweeping progress arc + #E5252A red leading dot while scanning
+ * - Minimalist vertical capsule eyes + animated mouth (neutral -> smile -> frown)
+ */
+@Composable
+fun RadialRingFaceIcon(
+    isUnlocking: Boolean,
+    isError: Boolean = false,
+    sizeDp: Dp = 20.dp,
+    modifier: Modifier = Modifier
+) {
+    val isSuccess = !isUnlocking && !isError
+    val infiniteTransition = rememberInfiniteTransition(label = "radial_face_arc")
+    val arcRotation by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "radial_arc_spin"
+    )
+
+    val faceColor by animateColorAsState(
+        targetValue = if (isError) Color(0xFFE5252A) else Color.White,
+        animationSpec = tween(durationMillis = 180),
+        label = "radial_face_color"
+    )
+    val ringBaseColor by animateColorAsState(
+        targetValue = when {
+            isError -> Color(0xFFE5252A)
+            isSuccess -> Color.White
+            else -> Color(0xFF27272A)
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "radial_ring_base"
+    )
+
+    Canvas(modifier = modifier.size(sizeDp)) {
+        val s = size.minDimension / 24f
+        val center = Offset(12f * s, 12f * s)
+        val ringR = 9.2f * s
+
+        // Outer ring
+        drawCircle(
+            color = ringBaseColor,
+            radius = ringR,
+            center = center,
+            style = Stroke(width = 1.8f * s)
+        )
+
+        // Sweeping white progress arc + #E5252A red leading dot during scan
+        if (isUnlocking && !isError) {
+            rotate(degrees = arcRotation, pivot = center) {
+                val rect = Rect(
+                    left = center.x - ringR,
+                    top = center.y - ringR,
+                    right = center.x + ringR,
+                    bottom = center.y + ringR
+                )
+                drawArc(
+                    color = Color.White,
+                    startAngle = -90f,
+                    sweepAngle = 132f,
+                    useCenter = false,
+                    topLeft = Offset(rect.left, rect.top),
+                    size = Size(rect.width, rect.height),
+                    style = Stroke(width = 2.0f * s, cap = StrokeCap.Round)
+                )
+                // Red leading dot at 12-o'clock start tip (rotates at leading edge)
+                drawCircle(
+                    color = Color(0xFFE5252A),
+                    radius = 1.5f * s,
+                    center = Offset(12f * s, 2.8f * s)
+                )
+            }
+        }
+
+        // Minimalist vertical dash eyes
+        drawLine(
+            color = faceColor,
+            start = Offset(9.2f * s, 9.8f * s),
+            end = Offset(9.2f * s, 11.2f * s),
+            strokeWidth = 2.0f * s,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = faceColor,
+            start = Offset(14.8f * s, 9.8f * s),
+            end = Offset(14.8f * s, 11.2f * s),
+            strokeWidth = 2.0f * s,
+            cap = StrokeCap.Round
+        )
+
+        // Expression mouth: Frown on error, Smile on success, Neutral curve on scan
+        val mouthPath = Path().apply {
+            when {
+                isError -> {
+                    moveTo(9.2f * s, 15.8f * s)
+                    quadraticTo(12.0f * s, 13.7f * s, 14.8f * s, 15.8f * s)
+                }
+                isSuccess -> {
+                    moveTo(8.8f * s, 14.2f * s)
+                    quadraticTo(12.0f * s, 17.2f * s, 15.2f * s, 14.2f * s)
+                }
+                else -> {
+                    moveTo(9.6f * s, 14.6f * s)
+                    quadraticTo(12.0f * s, 16.0f * s, 14.4f * s, 14.6f * s)
+                }
+            }
+        }
+        drawPath(
+            path = mouthPath,
+            color = faceColor,
+            style = Stroke(width = 1.9f * s, cap = StrokeCap.Round)
         )
     }
 }
