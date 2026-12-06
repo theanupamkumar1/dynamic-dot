@@ -44,23 +44,43 @@ val NothingDimDot = Color(0xFF2A2A2A)
 val DotoFontFamily: FontFamily = FontFamily(
     Font(
         resId = R.font.doto,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(400),
+            FontVariation.Setting("ROND", 100f)
+        )
+    ),
+    Font(
+        resId = R.font.doto,
         weight = FontWeight.Medium,
-        variationSettings = FontVariation.Settings(FontVariation.weight(500))
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(500),
+            FontVariation.Setting("ROND", 100f)
+        )
     ),
     Font(
         resId = R.font.doto,
         weight = FontWeight.SemiBold,
-        variationSettings = FontVariation.Settings(FontVariation.weight(600))
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(600),
+            FontVariation.Setting("ROND", 100f)
+        )
     ),
     Font(
         resId = R.font.doto,
         weight = FontWeight.Bold,
-        variationSettings = FontVariation.Settings(FontVariation.weight(700))
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(700),
+            FontVariation.Setting("ROND", 100f)
+        )
     ),
     Font(
         resId = R.font.doto,
         weight = FontWeight.ExtraBold,
-        variationSettings = FontVariation.Settings(FontVariation.weight(800))
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(800),
+            FontVariation.Setting("ROND", 100f)
+        )
     )
 )
 
@@ -86,12 +106,16 @@ fun NothingDotRing(
             if (size.minDimension <= 2f) return@Canvas
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = ((size.minDimension / 2f) - 4.dp.toPx()).coerceAtLeast(2f)
-            val dotRadius = 1.8.dp.toPx()
-            val activeIndex = (dotCount * progress.coerceIn(0f, 1f)).toInt()
+            val dotRadius = 1.65.dp.toPx()
+            val effectiveDotCount = maxOf(
+                dotCount,
+                ((2.0 * PI * radius) / 4.2.dp.toPx()).roundToInt()
+            ).coerceAtLeast(8)
+            val activeIndex = (effectiveDotCount * progress.coerceIn(0f, 1f)).toInt()
 
-            for (i in 0 until dotCount) {
+            for (i in 0 until effectiveDotCount) {
                 // Start from top (-90 degrees) and rotate clockwise
-                val angle = Math.toRadians((i * (360.0 / dotCount)) - 90.0)
+                val angle = Math.toRadians((i * (360.0 / effectiveDotCount)) - 90.0)
                 val x = center.x + (radius * cos(angle)).toFloat()
                 val y = center.y + (radius * sin(angle)).toFloat()
                 val isActive = i <= activeIndex
@@ -530,12 +554,13 @@ fun NothingDotMatrixBar(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             if (w <= 4f || dotCount <= 1) return@Canvas
-            val activeCount = (clamped * dotCount).roundToInt().coerceIn(0, dotCount)
-            val step = w / dotCount.toFloat()
+            val effectiveDotCount = maxOf(dotCount, (w / 4.4.dp.toPx()).roundToInt()).coerceAtLeast(2)
+            val activeCount = (clamped * effectiveDotCount).roundToInt().coerceIn(0, effectiveDotCount)
+            val step = w / effectiveDotCount.toFloat()
             val cy = size.height / 2f
-            val baseR = 1.6.dp.toPx()
+            val baseR = 1.4.dp.toPx()
 
-            for (i in 0 until dotCount) {
+            for (i in 0 until effectiveDotCount) {
                 val cx = (i * step) + (step / 2f)
                 val isHead = activeCount > 0 && i == activeCount - 1
                 val isFilled = i < activeCount
@@ -544,9 +569,77 @@ fun NothingDotMatrixBar(
                     isFilled -> filledColor
                     else -> NothingDimDot
                 }
-                val r = if (isHead) 2.25.dp.toPx() else if (isFilled) 1.75.dp.toPx() else baseR
+                val r = if (isHead) 2.0.dp.toPx() else if (isFilled) 1.55.dp.toPx() else baseR
                 drawCircle(color = color, radius = r, center = Offset(cx, cy))
             }
+        }
+    }
+}
+
+/**
+ * Nothing OS Solid Red Media Seek Bar with White Circular Notch
+ */
+@Composable
+fun NothingSolidSeekBar(
+    fraction: Float,
+    modifier: Modifier = Modifier,
+    activeColor: Color = NothingRed,
+    trackColor: Color = Color(0xFF424242),
+    thumbColor: Color = Color.White,
+    onSeekFraction: ((Float) -> Unit)? = null
+) {
+    val clamped = fraction.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(18.dp)
+            .then(
+                if (onSeekFraction != null) {
+                    Modifier
+                        .pointerInput(Unit) {
+                            detectTapGestures { offset ->
+                                onSeekFraction((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
+                            }
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                onSeekFraction((change.position.x / size.width.toFloat()).coerceIn(0f, 1f))
+                            }
+                        }
+                } else Modifier
+            ),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            if (w <= 4f) return@Canvas
+            val cy = size.height / 2f
+            val trackH = 5.dp.toPx()
+            val thumbR = 5.5.dp.toPx()
+            val usableW = (w - thumbR * 2f).coerceAtLeast(1f)
+            val thumbX = thumbR + (usableW * clamped)
+            val corner = CornerRadius(trackH / 2f, trackH / 2f)
+
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(0f, cy - trackH / 2f),
+                size = Size(w, trackH),
+                cornerRadius = corner
+            )
+            if (thumbX > 0f) {
+                drawRoundRect(
+                    color = activeColor,
+                    topLeft = Offset(0f, cy - trackH / 2f),
+                    size = Size(thumbX.coerceAtMost(w), trackH),
+                    cornerRadius = corner
+                )
+            }
+            drawCircle(
+                color = thumbColor,
+                radius = thumbR,
+                center = Offset(thumbX, cy)
+            )
         }
     }
 }

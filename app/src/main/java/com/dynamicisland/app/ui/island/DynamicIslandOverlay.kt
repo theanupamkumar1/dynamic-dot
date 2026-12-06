@@ -273,8 +273,6 @@ fun DynamicIslandOverlay(
     val fullTargetHeight = when {
         effectiveMode == IslandMode.EXPANDED && notificationCardSize != null ->
             notificationCardSize.heightDp.dp
-        effectiveMode == IslandMode.EXPANDED && isNothingTheme && currentTaskSnapshot is MediaTask ->
-            maxOf(config.expandedHeight, 204f).dp
         effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is NavigationTask ->
             if (isNothingTheme) 196.dp
             else if (currentTaskSnapshot.progressPercent != null) 142.dp

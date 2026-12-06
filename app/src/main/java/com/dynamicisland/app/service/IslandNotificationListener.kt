@@ -1250,6 +1250,52 @@ class IslandNotificationListener : NotificationListenerService() {
             mediaProgressJob?.cancel()
         }
 
+        stateManager.onMediaLikeToggle = { liked ->
+            activeMediaController?.let { controller ->
+                try {
+                    val custom = controller.playbackState?.customActions?.firstOrNull { ca ->
+                        val key = "${ca.action} ${ca.name}".lowercase()
+                        key.contains("like") || key.contains("heart") || key.contains("favorite") ||
+                            key.contains("thumb") || key.contains("love") || key.contains("save")
+                    }
+                    if (custom != null) {
+                        controller.transportControls?.sendCustomAction(custom, null)
+                    } else {
+                        when (controller.ratingType) {
+                            android.media.Rating.RATING_HEART ->
+                                controller.transportControls?.setRating(android.media.Rating.newHeartRating(liked))
+                            android.media.Rating.RATING_THUMB_UP_DOWN ->
+                                controller.transportControls?.setRating(android.media.Rating.newThumbRating(liked))
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+
+        stateManager.onMediaLoopShuffleToggle = { mode ->
+            activeMediaController?.let { controller ->
+                try {
+                    val actions = controller.playbackState?.customActions.orEmpty()
+                    val match = when (mode) {
+                        1 -> actions.firstOrNull {
+                            "${it.action} ${it.name}".lowercase().contains("shuffle")
+                        }
+                        2 -> actions.firstOrNull {
+                            val k = "${it.action} ${it.name}".lowercase()
+                            k.contains("repeat") || k.contains("loop")
+                        }
+                        else -> actions.firstOrNull {
+                            val k = "${it.action} ${it.name}".lowercase()
+                            k.contains("repeat") || k.contains("loop") || k.contains("shuffle")
+                        }
+                    }
+                    if (match != null) {
+                        controller.transportControls?.sendCustomAction(match, null)
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+
         stateManager.onCallHangup = {
             var handled = false
             activeCallNotification?.let { sbn ->

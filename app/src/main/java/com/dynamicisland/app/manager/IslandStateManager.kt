@@ -109,6 +109,8 @@ class IslandStateManager private constructor() {
     var onMediaPrevious: (() -> Unit)? = null
     var onMediaSeek: ((Long) -> Unit)? = null
     var onMediaStop: (() -> Unit)? = null
+    var onMediaLikeToggle: ((Boolean) -> Unit)? = null
+    var onMediaLoopShuffleToggle: ((Int) -> Unit)? = null
     var onCallHangup: (() -> Unit)? = null
     var onCallAnswer: (() -> Unit)? = null
     var onCallMuteToggle: (() -> Unit)? = null

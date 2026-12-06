@@ -53,6 +53,7 @@ internal fun NothingExpandedMediaContent(
     val currentMs = task.playbackPositionMs.coerceIn(0L, durationMs)
     val fraction = (currentMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     var liked by remember(task.title) { mutableStateOf(false) }
+    var loopShuffleMode by remember(task.packageName) { mutableStateOf(0) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -111,8 +112,7 @@ internal fun NothingExpandedMediaContent(
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = DotoFontFamily,
-                        lineHeight = 19.sp,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -137,14 +137,10 @@ internal fun NothingExpandedMediaContent(
             )
         }
 
-        // 36-Dot Interactive Scrubber + Monospace Timestamps
+        // Solid Red Interactive Scrubber with White Notch + Monospace Timestamps
         Column(modifier = Modifier.fillMaxWidth()) {
-            NothingDotMatrixBar(
+            NothingSolidSeekBar(
                 fraction = fraction,
-                dotCount = 36,
-                filledColor = Color.White,
-                leadColor = NothingRed,
-                blinkLead = false,
                 onSeekFraction = { f ->
                     stateManager.onMediaSeek?.invoke((f * durationMs).toLong())
                 }
@@ -168,7 +164,7 @@ internal fun NothingExpandedMediaContent(
             }
         }
 
-        // Bottom Controls: Heart, Prev, Solid White Play/Pause, Next, App Output
+        // Bottom Controls: Like, Prev, Solid White Play/Pause, Next, Shuffle/Loop
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -177,11 +173,16 @@ internal fun NothingExpandedMediaContent(
             NothingCircleControl(
                 sizeDp = 36.dp,
                 borderColor = if (liked) NothingRed else Color(0xFF2A2A2A),
-                onClick = { liked = !liked }
+                onClick = {
+                    val nextLiked = !liked
+                    liked = nextLiked
+                    stateManager.notifyExpandedInteraction()
+                    stateManager.onMediaLikeToggle?.invoke(nextLiked)
+                }
             ) {
                 Icon(
                     imageVector = if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    contentDescription = "Favorite",
+                    contentDescription = "Like",
                     tint = if (liked) NothingRed else Color(0xFFD4D4D8),
                     modifier = Modifier.size(16.dp)
                 )
@@ -189,7 +190,10 @@ internal fun NothingExpandedMediaContent(
             NothingCircleControl(
                 sizeDp = 36.dp,
                 borderColor = Color(0xFF2A2A2A),
-                onClick = { stateManager.onMediaPrevious?.invoke() }
+                onClick = {
+                    stateManager.notifyExpandedInteraction()
+                    stateManager.onMediaPrevious?.invoke()
+                }
             ) {
                 Icon(
                     imageVector = Icons.Default.SkipPrevious,
@@ -203,7 +207,10 @@ internal fun NothingExpandedMediaContent(
                     .size(42.dp)
                     .clip(CircleShape)
                     .background(Color.White)
-                    .clickable { stateManager.onMediaPlayPauseToggle?.invoke() },
+                    .clickable {
+                        stateManager.notifyExpandedInteraction()
+                        stateManager.onMediaPlayPauseToggle?.invoke()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -216,7 +223,10 @@ internal fun NothingExpandedMediaContent(
             NothingCircleControl(
                 sizeDp = 36.dp,
                 borderColor = Color(0xFF2A2A2A),
-                onClick = { stateManager.onMediaNext?.invoke() }
+                onClick = {
+                    stateManager.notifyExpandedInteraction()
+                    stateManager.onMediaNext?.invoke()
+                }
             ) {
                 Icon(
                     imageVector = Icons.Default.SkipNext,
@@ -227,16 +237,18 @@ internal fun NothingExpandedMediaContent(
             }
             NothingCircleControl(
                 sizeDp = 36.dp,
-                borderColor = Color(0xFF2A2A2A),
+                borderColor = if (loopShuffleMode != 0) NothingRed else Color(0xFF2A2A2A),
                 onClick = {
-                    stateManager.collapseIsland()
-                    stateManager.onAppLaunchRequest?.invoke(task.packageName)
+                    val nextMode = (loopShuffleMode + 1) % 3
+                    loopShuffleMode = nextMode
+                    stateManager.notifyExpandedInteraction()
+                    stateManager.onMediaLoopShuffleToggle?.invoke(nextMode)
                 }
             ) {
                 Icon(
-                    imageVector = Icons.Default.Smartphone,
-                    contentDescription = "Open Player",
-                    tint = Color(0xFFD4D4D8),
+                    imageVector = if (loopShuffleMode == 2) Icons.Default.Repeat else Icons.Default.Shuffle,
+                    contentDescription = if (loopShuffleMode == 2) "Loop" else "Shuffle",
+                    tint = if (loopShuffleMode != 0) NothingRed else Color(0xFFD4D4D8),
                     modifier = Modifier.size(16.dp)
                 )
             }

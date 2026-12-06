@@ -269,6 +269,8 @@ private fun ExpandedMediaContent(
     val durationMs = task.trackDurationMs.coerceAtLeast(1L)
     val currentMs = task.playbackPositionMs.coerceIn(0L, durationMs)
     val progressFraction = (currentMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    var liked by remember(task.title) { mutableStateOf(false) }
+    var loopShuffleMode by remember(task.packageName) { mutableStateOf(0) }
     val waveColor = if (dynamicWaveColor && task.accentColor != null) {
         Color(task.accentColor)
     } else {
@@ -435,18 +437,20 @@ private fun ExpandedMediaContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: AirPlay / Audio output button
+            // Left: Like / Favorite button
             IconButton(
                 onClick = {
-                    stateManager.collapseIsland()
-                    stateManager.onAppLaunchRequest?.invoke(task.packageName)
+                    val nextLiked = !liked
+                    liked = nextLiked
+                    stateManager.notifyExpandedInteraction()
+                    stateManager.onMediaLikeToggle?.invoke(nextLiked)
                 },
                 modifier = Modifier.size(38.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Airplay,
-                    contentDescription = "AirPlay",
-                    tint = Color.White.copy(alpha = 0.65f),
+                    imageVector = if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "Like",
+                    tint = if (liked) Color(0xFFFF2D55) else Color.White.copy(alpha = 0.65f),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -509,18 +513,20 @@ private fun ExpandedMediaContent(
                 }
             }
 
-            // Right: Headphones / Output route icon
+            // Right: Shuffle / Loop mode button (0=Off, 1=Shuffle, 2=Loop)
             IconButton(
                 onClick = {
-                    stateManager.collapseIsland()
-                    stateManager.onAppLaunchRequest?.invoke(task.packageName)
+                    val nextMode = (loopShuffleMode + 1) % 3
+                    loopShuffleMode = nextMode
+                    stateManager.notifyExpandedInteraction()
+                    stateManager.onMediaLoopShuffleToggle?.invoke(nextMode)
                 },
                 modifier = Modifier.size(38.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Headphones,
-                    contentDescription = "Audio Output",
-                    tint = Color.White.copy(alpha = 0.65f),
+                    imageVector = if (loopShuffleMode == 2) Icons.Default.Repeat else Icons.Default.Shuffle,
+                    contentDescription = if (loopShuffleMode == 2) "Loop" else "Shuffle",
+                    tint = if (loopShuffleMode != 0) waveColor else Color.White.copy(alpha = 0.65f),
                     modifier = Modifier.size(20.dp)
                 )
             }
