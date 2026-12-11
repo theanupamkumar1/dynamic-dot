@@ -64,7 +64,8 @@ data class ChargingAlert(
     val isFastCharging: Boolean = false,
     val wattage: String = "",
     val isLowBattery: Boolean = false,
-    val isFullyCharged: Boolean = false
+    val isFullyCharged: Boolean = false,
+    val chargeTimeRemainingMs: Long? = null
 ) : IslandTask
 
 enum class RingerState { RING, VIBRATE, SILENT }
@@ -92,7 +93,9 @@ data class FlashlightAlert(
     override val priority: TaskPriority = TaskPriority.TRANSIENT_ALERT,
     override val timestamp: Long = System.currentTimeMillis(),
     override val autoDismissSeconds: Long? = 3L,
-    val isEnabled: Boolean
+    val isEnabled: Boolean,
+    val strengthLevel: Int = 1,
+    val maxStrengthLevel: Int = 1
 ) : IslandTask
 
 data class WifiAlert(
@@ -314,7 +317,8 @@ data class CalibrationTask(
     override val priority: TaskPriority = TaskPriority.NOTIFICATION,
     override val timestamp: Long = System.currentTimeMillis(),
     override val autoDismissSeconds: Long? = null,
-    val showSplit: Boolean = false
+    val showSplit: Boolean = false,
+    val showEdgePaddingPreview: Boolean = false
 ) : IslandTask
 
 data class SecondaryCalibrationTask(
@@ -365,7 +369,15 @@ data class HotspotTask(
 ) : IslandTask
 
 /**
- * Face Unlock Alert
+ * Biometric Unlock Method
+ */
+enum class UnlockMethod {
+    FACE,
+    FINGERPRINT
+}
+
+/**
+ * Face / Fingerprint Unlock Alert
  */
 data class FaceUnlockAlert(
     override val id: String = "face_unlock_alert",
@@ -373,7 +385,8 @@ data class FaceUnlockAlert(
     override val timestamp: Long = System.currentTimeMillis(),
     override val autoDismissSeconds: Long? = 3L,
     val isUnlocking: Boolean = true,
-    val isError: Boolean = false
+    val isError: Boolean = false,
+    val unlockMethod: UnlockMethod = UnlockMethod.FACE
 ) : IslandTask
 
 /**

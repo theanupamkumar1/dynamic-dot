@@ -1,11 +1,14 @@
 package com.dynamicisland.app.ui.settings
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -25,6 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -70,11 +75,46 @@ internal fun ActivitiesTabContent(
     config: CutoutConfig,
     isNothing: Boolean,
     hasSecureHeadsUpPermission: Boolean,
+    hasCompanionAssociation: Boolean,
     nativeHeadsUpEnabled: Boolean,
     settingsRepo: SettingsRepository,
     onNativeHeadsUpChanged: (Boolean) -> Unit,
+    onCompanionAssociated: () -> Unit,
     onOpenAppsSheet: () -> Unit
 ) {
+    val companionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK || NativeHeadsUpHelper.hasCompanionDeviceAssociation(context)) {
+            onCompanionAssociated()
+            Toast.makeText(
+                context,
+                "One-Tap Channel Mode enabled! Native pop-ups will stay hidden.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    val startCompanionPairing = {
+        val activity = context as? Activity
+        if (activity != null) {
+            NativeHeadsUpHelper.requestCompanionAssociation(
+                activity = activity,
+                launcher = companionLauncher,
+                onAssociated = {
+                    onCompanionAssociated()
+                    Toast.makeText(
+                        context,
+                        "One-Tap Channel Mode enabled!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                onError = { msg ->
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+    }
     // 1. Exclusive Features (Carousel Demo + Toggles)
     FlagshipSectionLabel(text = "Exclusive Features", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
@@ -88,7 +128,8 @@ internal fun ActivitiesTabContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(FlagshipColors.segmentedBg(isNothing))
+                .background(FlagshipColors.canvas(isNothing))
+                .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(14.dp))
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -99,7 +140,7 @@ internal fun ActivitiesTabContent(
                         .weight(1f)
                         .clip(RoundedCornerShape(11.dp))
                         .then(
-                            if (selected) Modifier.background(FlagshipColors.primaryBrush(isNothing))
+                            if (selected) Modifier.background(FlagshipColors.accentPrimary(isNothing))
                             else Modifier
                         )
                         .clickable { scope.launch { pagerState.animateScrollToPage(index) } }
@@ -108,7 +149,7 @@ internal fun ActivitiesTabContent(
                 ) {
                     Text(
                         text = label,
-                        color = if (selected) FlagshipColors.accentOnPrimary(isNothing) else Color(0xFFA1A1AA),
+                        color = if (selected) Color.White else FlagshipColors.inkMuted(isNothing),
                         fontSize = 11.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         fontFamily = if (selected && isNothing) FontFamily.Monospace else FontFamily.Default
@@ -125,8 +166,8 @@ internal fun ActivitiesTabContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (isNothing) Color(0xFF0A0A0A) else Color.Black.copy(alpha = 0.38f))
-                .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+                .background(FlagshipColors.canvas(isNothing))
+                .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(16.dp))
         ) { page ->
             when (page) {
                 0 -> DualSplitSampleAnimation(isNothing = isNothing)
@@ -152,13 +193,13 @@ internal fun ActivitiesTabContent(
                         .clip(CircleShape)
                         .background(
                             if (active) FlagshipColors.accentPrimary(isNothing)
-                            else Color.White.copy(alpha = 0.2f)
+                            else FlagshipColors.inkPrimary(isNothing).copy(alpha = 0.18f)
                         )
                 )
             }
         }
 
-        FlagshipDivider()
+        FlagshipDivider(isNothing)
 
         FlagshipToggleRow(
             title = "Dual-Island Split",
@@ -167,7 +208,7 @@ internal fun ActivitiesTabContent(
             isNothing = isNothing,
             onCheckedChange = { settingsRepo.updateConfig(config.copy(enableAutoSplit = it)) }
         )
-        FlagshipDivider()
+        FlagshipDivider(isNothing)
         FlagshipToggleRow(
             title = "Triple-Pill Split",
             subtitle = "Show left & right bubbles beside main pill for 3 live activities",
@@ -189,6 +230,7 @@ internal fun ActivitiesTabContent(
             subtitle = NativeHeadsUpHelper.resolveSummary(
                 hideNativePopups = config.blockNativeHeadsUp,
                 hasSecurePermission = hasSecureHeadsUpPermission,
+                hasCompanionAssociation = hasCompanionAssociation,
                 nativeHeadsUpCurrentlyEnabled = nativeHeadsUpEnabled
             ),
             checked = config.blockNativeHeadsUp,
@@ -197,66 +239,75 @@ internal fun ActivitiesTabContent(
                 settingsRepo.updateConfig(config.copy(blockNativeHeadsUp = checked))
                 if (hasSecureHeadsUpPermission) {
                     NativeHeadsUpHelper.applyNativeHeadsUpChoice(context, checked)
+                } else if (hasCompanionAssociation) {
+                    NativeHeadsUpHelper.triggerChannelSync(context)
+                } else if (checked) {
+                    startCompanionPairing()
                 }
                 onNativeHeadsUpChanged(NativeHeadsUpHelper.isNativeHeadsUpEnabled(context))
             }
         )
-        if (config.blockNativeHeadsUp && !hasSecureHeadsUpPermission) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
+        if (config.blockNativeHeadsUp) {
+            if (!hasSecureHeadsUpPermission && !hasCompanionAssociation) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = { startCompanionPairing() },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = FlagshipColors.accentPrimary(isNothing),
+                        contentColor = FlagshipColors.accentOnPrimary(isNothing)
+                    )
+                ) {
+                    Text(
+                        text = "Enable One-Tap Mode (Pick Any Device)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { NativeHeadsUpHelper.openSystemNotificationSettings(context) },
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                border = BorderStroke(1.dp, FlagshipColors.cardBorder(isNothing)),
+                shape = RoundedCornerShape(14.dp)
             ) {
-                OutlinedButton(
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(
-                            ClipData.newPlainText("ADB Command", NativeHeadsUpHelper.ADB_GRANT_COMMAND)
-                        )
-                        Toast.makeText(
-                            context,
-                            "ADB command copied! Run once via ADB.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    },
-                    modifier = Modifier.weight(1f),
-                    border = BorderStroke(1.dp, FlagshipColors.accentPrimary(isNothing).copy(alpha = 0.5f)),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("Copy ADB Grant", fontSize = 11.sp, color = FlagshipColors.accentText(isNothing))
-                }
-                OutlinedButton(
-                    onClick = { NativeHeadsUpHelper.openSystemNotificationSettings(context) },
-                    modifier = Modifier.weight(1f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("App Pop-Up Settings", fontSize = 11.sp, color = Color.White)
-                }
+                Text("App Pop-Up Settings", fontSize = 11.5.sp, color = FlagshipColors.inkPrimary(isNothing))
             }
         }
 
-        FlagshipDivider()
+        FlagshipDivider(isNothing)
 
         Text(
-            text = "Landscape Island Position",
-            color = Color.White,
+            text = "Landscape Mode",
+            color = FlagshipColors.inkPrimary(isNothing),
             fontSize = 13.5.sp,
             fontWeight = FontWeight.SemiBold
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
-            text = "Place island at top center or lock onto camera cutout in landscape",
-            color = Color(0xFFA1A1AA),
+            text = "Position at top/camera, hide in all landscape apps, or hide in games only",
+            color = FlagshipColors.inkMuted(isNothing),
             fontSize = 11.5.sp
         )
         Spacer(modifier = Modifier.height(8.dp))
         FlagshipSegmentedControl(
-            options = listOf("Top Center", "At Camera"),
-            selectedIndex = if (config.landscapePosition == "camera") 1 else 0,
+            options = listOf("Top", "Camera", "Hide All", "Games"),
+            selectedIndex = when (config.landscapePosition) {
+                "camera" -> 1
+                "hide" -> 2
+                "games" -> 3
+                else -> 0
+            },
             isNothing = isNothing,
             onSelect = { idx ->
-                val mode = if (idx == 1) "camera" else "top"
+                val mode = when (idx) {
+                    1 -> "camera"
+                    2 -> "hide"
+                    3 -> "games"
+                    else -> "top"
+                }
                 settingsRepo.updateConfig(config.copy(landscapePosition = mode))
             }
         )
@@ -276,7 +327,7 @@ internal fun ActivitiesTabContent(
             isNothing = isNothing,
             onCheckedChange = { settingsRepo.updateConfig(config.copy(enableInlineReply = it)) }
         )
-        FlagshipDivider()
+        FlagshipDivider(isNothing)
         FlagshipToggleRow(
             title = "Inline Media Previews",
             subtitle = "Show photo attachments in expanded card",
@@ -349,7 +400,7 @@ internal fun ActivitiesTabContent(
                                 .clip(RoundedCornerShape(9.dp))
                                 .border(
                                     1.dp,
-                                    if (isNothing) Color(0xFF303030) else Color.White.copy(alpha = 0.14f),
+                                    FlagshipColors.cardBorder(isNothing),
                                     RoundedCornerShape(9.dp)
                                 )
                         )
@@ -359,13 +410,14 @@ internal fun ActivitiesTabContent(
                         modifier = Modifier
                             .size(28.dp)
                             .clip(RoundedCornerShape(9.dp))
-                            .background(if (isNothing) Color(0xFF202020) else Color.White.copy(alpha = 0.08f)),
+                            .background(FlagshipColors.canvas(isNothing))
+                            .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(9.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Apps,
                             contentDescription = null,
-                            tint = Color(0xFFD4D4D8),
+                            tint = FlagshipColors.inkPrimary(isNothing),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -374,13 +426,14 @@ internal fun ActivitiesTabContent(
                     modifier = Modifier
                         .height(28.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (isNothing) Color(0xFF202020) else Color.White.copy(alpha = 0.07f))
+                        .background(FlagshipColors.canvas(isNothing))
+                        .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(10.dp))
                         .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (config.allowedPackages.isEmpty()) "All" else "${config.allowedPackages.size}",
-                        color = Color(0xFFD4D4D8),
+                        color = FlagshipColors.inkPrimary(isNothing),
                         fontSize = if (isNothing) 9.5.sp else 11.sp,
                         fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
                         fontWeight = FontWeight.SemiBold
@@ -391,7 +444,7 @@ internal fun ActivitiesTabContent(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "Manage",
-                    color = Color(0xFFA1A1AA),
+                    color = FlagshipColors.inkMuted(isNothing),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -399,7 +452,7 @@ internal fun ActivitiesTabContent(
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = "Manage Notification Sources",
-                    tint = Color(0xFFA1A1AA),
+                    tint = FlagshipColors.inkMuted(isNothing),
                     modifier = Modifier.size(16.dp)
                 )
             }

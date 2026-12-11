@@ -31,10 +31,10 @@ class DynamicIslandApp : Application() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 "dynamic_island_core_channel",
-                "Dynamic Island Core Service",
+                "Dynamic Dot Core Service",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Keeps Dynamic Island running 24/7 seamlessly in background"
+                description = "Keeps Dynamic Dot running 24/7 seamlessly in background"
                 setShowBadge(false)
             }
             val notificationManager = getSystemService(NotificationManager::class.java)

@@ -62,30 +62,34 @@ object OrientationHelper {
         val (camX, camY) = calculateCameraCenter(rotation, config, density, screenW, screenH)
 
         if (!isLandscape) {
-            // PORTRAIT
+            // PORTRAIT: Keep x, y, width, and gravity identical between compact and expanded so
+            // WindowManager.updateViewLayout never shifts the Surface left/right/up/down mid-morph.
+            val hasSideBubbles = config.enableAutoSplit || config.enableTrippleStack
+            val pillW = (maxOf(config.pillWidth, config.cutoutGap + if (hasSideBubbles) 112f else 60f) * density).toInt()
+            val pillH = (config.pillHeight * density).toInt()
+            val splitExtra = if (hasSideBubbles) {
+                ((config.splitSpacing + config.secondarySize + 20f) * 2f * density).toInt()
+            } else {
+                (64 * density).toInt()
+            }
+            val unifiedWidth = screenW
+            val unifiedY = ((config.offsetY - 4f) * density).toInt().coerceAtLeast(0)
+
             return if (isExpanded) {
                 val maxExpandedH = maxOf(config.expandedHeight + 170f, 350f)
                 WindowBounds(
                     x = 0,
-                    y = (config.offsetY * density).toInt(),
-                    width = (config.expandedWidth * density).toInt() + (8 * density).toInt(),
+                    y = unifiedY,
+                    width = unifiedWidth,
                     height = minOf((maxExpandedH * density).toInt(), screenH - (24 * density).toInt()),
                     gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 )
             } else {
-                val hasSideBubbles = config.enableAutoSplit || config.enableTrippleStack
-                val pillW = (maxOf(config.pillWidth, config.cutoutGap + if (hasSideBubbles) 112f else 60f) * density).toInt()
-                val pillH = (config.pillHeight * density).toInt()
-                val splitExtra = if (hasSideBubbles) {
-                    ((config.splitSpacing + config.secondarySize + 20f) * 2f * density).toInt()
-                } else {
-                    (64 * density).toInt()
-                }
                 WindowBounds(
-                    x = (config.offsetX * density).toInt(),
-                    y = ((config.offsetY - 4f) * density).toInt().coerceAtLeast(0),
-                    width = maxOf(pillW + splitExtra, (240 * density).toInt()).coerceAtMost(screenW),
-                    height = maxOf(pillH + (28 * density).toInt(), (64 * density).toInt()),
+                    x = 0,
+                    y = unifiedY,
+                    width = unifiedWidth,
+                    height = maxOf(pillH + (20 * density).toInt(), (56 * density).toInt()),
                     gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 )
             }

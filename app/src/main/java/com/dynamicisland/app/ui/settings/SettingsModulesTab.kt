@@ -43,8 +43,8 @@ internal fun SettingsModulesTabContent(
     onOpenSheet: (ActiveSheet) -> Unit
 ) {
     val corePermissionsOk = hasOverlayPermission &&
-        hasNotificationAccess &&
-        isBatteryOptIgnored
+        hasAccessibilityPermission &&
+        hasNotificationAccess
 
     if (!corePermissionsOk) {
         FlagshipSectionLabel(text = "Required Permissions", isNothing = isNothing)
@@ -55,8 +55,9 @@ internal fun SettingsModulesTabContent(
             if (!hasOverlayPermission) {
                 PermissionRow(
                     title = "Display Over Other Apps",
-                    subtitle = "Required to render the pill over apps",
-                    accent = Color(0xFF3B82F6),
+                    subtitle = "Allows the Dynamic Dot pill to appear on top of other apps.",
+                    accent = FlagshipColors.accentPrimary(isNothing),
+                    isNothing = isNothing,
                     onClick = {
                         try {
                             context.startActivity(
@@ -70,36 +71,32 @@ internal fun SettingsModulesTabContent(
                 )
                 needsDivider = true
             }
-            if (!hasNotificationAccess) {
-                if (needsDivider) FlagshipDivider()
+            if (!hasAccessibilityPermission) {
+                if (needsDivider) FlagshipDivider(isNothing)
                 PermissionRow(
-                    title = "Notification Listener",
-                    subtitle = "Reads live chats, calls & music",
-                    accent = Color(0xFF3B82F6),
+                    title = "Accessibility Service",
+                    subtitle = "Keeps the pill above the status bar and makes it tap-and-swipe interactable.",
+                    accent = FlagshipColors.accentPrimary(isNothing),
+                    isNothing = isNothing,
                     onClick = {
                         try {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         } catch (_: Exception) {}
                     }
                 )
                 needsDivider = true
             }
-            if (!isBatteryOptIgnored) {
-                if (needsDivider) FlagshipDivider()
+            if (!hasNotificationAccess) {
+                if (needsDivider) FlagshipDivider(isNothing)
                 PermissionRow(
-                    title = "Unrestricted Battery",
-                    subtitle = "Keeps Nothing OS from killing the service",
-                    accent = Color(0xFFFF453A),
+                    title = "Notification Listener",
+                    subtitle = "Reads live notifications, music playback, timers & calls for the island.",
+                    accent = FlagshipColors.accentPrimary(isNothing),
+                    isNothing = isNothing,
                     onClick = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            try {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                                        data = Uri.parse("package:${context.packageName}")
-                                    }
-                                )
-                            } catch (_: Exception) {}
-                        }
+                        try {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        } catch (_: Exception) {}
                     }
                 )
             }
@@ -110,21 +107,21 @@ internal fun SettingsModulesTabContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF102619).copy(alpha = 0.7f))
-                .border(1.dp, Color(0xFF34D399).copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+                .background(FlagshipColors.card(isNothing))
+                .border(1.dp, FlagshipColors.accentPrimary(isNothing).copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Default.CheckCircle,
                 contentDescription = null,
-                tint = FlagshipColors.EmeraldActive,
+                tint = FlagshipColors.accentPrimary(isNothing),
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Core overlay & notification permissions active",
-                color = Color(0xFFD1FAE5),
+                text = "All required permissions active",
+                color = FlagshipColors.inkPrimary(isNothing),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -132,70 +129,12 @@ internal fun SettingsModulesTabContent(
         Spacer(modifier = Modifier.height(14.dp))
     }
 
-    // Optional Accessibility Status (Status Bar Priority vs Overlay-Only GPay-Safe Fallback)
-    FlagshipSectionLabel(text = "Overlay Layer (Optional)", isNothing = isNothing)
-    Spacer(modifier = Modifier.height(10.dp))
-
-    FlagshipCard(isNothing = isNothing) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                Text(
-                    text = if (hasAccessibilityPermission) {
-                        "Accessibility Overlay Active"
-                    } else {
-                        "Overlay-Only Fallback Active"
-                    },
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (hasAccessibilityPermission) {
-                        "Draws above status bar. Turn off in Accessibility if sideloaded APKs are flagged by Google Pay / UPI."
-                    } else {
-                        "GPay/UPI safe for sideloaded builds. Enable Accessibility for status bar priority."
-                    },
-                    color = Color(0xFFA1A1AA),
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(
-                        if (hasAccessibilityPermission) Color(0xFF27272A)
-                        else FlagshipColors.accentPrimary(isNothing)
-                    )
-                    .clickable {
-                        try {
-                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                        } catch (_: Exception) {}
-                    }
-                    .padding(horizontal = 11.dp, vertical = 7.dp)
-            ) {
-                Text(
-                    text = if (hasAccessibilityPermission) "Manage" else "Enable",
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-    }
-    Spacer(modifier = Modifier.height(18.dp))
-
     // 4 Consolidated Master Module Cards
     FlagshipSectionLabel(text = "System Modules", isNothing = isNothing)
     Spacer(modifier = Modifier.height(4.dp))
     Text(
         text = "Tap any category to open detailed controls, or flip its master switch.",
-        color = Color(0xFF71717A),
+        color = FlagshipColors.inkMuted(isNothing),
         fontSize = 11.5.sp,
         modifier = Modifier.padding(horizontal = 4.dp)
     )
@@ -277,7 +216,7 @@ internal fun SettingsModulesTabContent(
         MasterModuleCard(
             title = "Lockscreen & Privacy",
             summary = if (privacyOn) {
-                "${if (config.showOnLockscreen) "Visible on lock" else "Hidden on lock"} • ${if (config.enableFaceUnlock) "Face ID widget on" else "Face ID widget off"}"
+                "${if (config.showOnLockscreen) "Visible on lock" else "Hidden on lock"} • ${if (config.enableFaceUnlock) "Biometric unlock on" else "Biometric unlock off"}"
             } else {
                 "Module disabled"
             },
@@ -296,6 +235,86 @@ internal fun SettingsModulesTabContent(
                 )
             }
         )
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // Optional OEM Background Stability Tip (opens standard App Info; no restricted permission)
+    FlagshipSectionLabel(text = "Background Stability", isNothing = isNothing)
+    Spacer(modifier = Modifier.height(10.dp))
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(FlagshipColors.card(isNothing))
+            .border(BorderStroke(1.dp, FlagshipColors.cardBorder(isNothing)), RoundedCornerShape(24.dp))
+            .clickable {
+                try {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                    )
+                } catch (_: Exception) {}
+            }
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FlagshipColors.canvas(isNothing))
+                    .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.BatterySaver,
+                    contentDescription = null,
+                    tint = FlagshipColors.accentHighlight(isNothing),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = "Keep Active on All Devices",
+                    color = FlagshipColors.inkPrimary(isNothing),
+                    fontSize = if (isNothing) 12.sp else 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "If the pill pauses on Xiaomi, Oppo, Vivo or Realme, set Battery to Unrestricted in App Info.",
+                    color = FlagshipColors.inkMuted(isNothing),
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(FlagshipColors.canvas(isNothing))
+                .border(1.dp, FlagshipColors.cardBorder(isNothing), CircleShape)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "App Info",
+                color = FlagshipColors.inkPrimary(isNothing),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 
@@ -329,16 +348,11 @@ private fun MasterModuleCard(
                     .size(40.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(
-                        when {
-                            isNothing && enabled -> FlagshipColors.NothingRed
-                            isNothing -> Color(0xFF202020)
-                            enabled -> FlagshipColors.BlueEnd.copy(alpha = 0.2f)
-                            else -> Color.White.copy(alpha = 0.05f)
-                        }
+                        if (enabled) FlagshipColors.accentPrimary(isNothing) else FlagshipColors.canvas(isNothing)
                     )
                     .border(
-                        width = if (!isNothing && enabled) 1.dp else 0.dp,
-                        color = if (!isNothing && enabled) FlagshipColors.BlueEnd.copy(alpha = 0.35f) else Color.Transparent,
+                        width = if (enabled) 0.dp else 1.dp,
+                        color = if (enabled) Color.Transparent else FlagshipColors.cardBorder(isNothing),
                         shape = RoundedCornerShape(14.dp)
                     ),
                 contentAlignment = Alignment.Center
@@ -346,11 +360,7 @@ private fun MasterModuleCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = when {
-                        enabled && isNothing -> Color.White
-                        enabled -> FlagshipColors.BlueText
-                        else -> Color(0xFF71717A)
-                    },
+                    tint = if (enabled) Color.White else FlagshipColors.inkMuted(isNothing),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -361,7 +371,7 @@ private fun MasterModuleCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = title,
-                        color = Color.White,
+                        color = FlagshipColors.inkPrimary(isNothing),
                         fontSize = if (isNothing) 12.sp else 14.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
@@ -370,14 +380,14 @@ private fun MasterModuleCard(
                     Icon(
                         imageVector = Icons.Default.ChevronRight,
                         contentDescription = null,
-                        tint = Color(0xFF71717A),
+                        tint = FlagshipColors.inkMuted(isNothing),
                         modifier = Modifier.size(15.dp)
                     )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = summary,
-                    color = Color(0xFFA1A1AA),
+                    color = FlagshipColors.inkMuted(isNothing),
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -398,6 +408,7 @@ private fun PermissionRow(
     title: String,
     subtitle: String,
     accent: Color,
+    isNothing: Boolean,
     onClick: () -> Unit
 ) {
     Row(
@@ -412,8 +423,8 @@ private fun PermissionRow(
         )
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(text = subtitle, color = Color(0xFFA1A1AA), fontSize = 11.sp)
+            Text(text = title, color = FlagshipColors.inkPrimary(isNothing), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = subtitle, color = FlagshipColors.inkMuted(isNothing), fontSize = 11.sp)
         }
         Spacer(modifier = Modifier.width(8.dp))
         Box(
@@ -425,7 +436,7 @@ private fun PermissionRow(
         ) {
             Text(
                 text = "Fix",
-                color = if (accent == Color(0xFFFF9500)) Color.Black else Color.White,
+                color = Color.White,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold
             )

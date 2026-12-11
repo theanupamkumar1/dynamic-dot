@@ -12,6 +12,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.dynamicisland.app.manager.IslandStateManager
 import com.dynamicisland.app.manager.SettingsRepository
@@ -23,9 +26,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var settingsRepo: SettingsRepository
     private val stateManager = IslandStateManager.instance
     private var requestedRuntimePermsThisSession = false
+    private var showRuntimePermIntro by mutableStateOf(false)
+    private var hasHandledRuntimePermIntro by mutableStateOf(false)
 
     private val runtimePermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            hasHandledRuntimePermIntro = true
             if (results.values.any { it } && settingsRepo.isServiceActiveFlow.value && Settings.canDrawOverlays(this)) {
                 // Restart/notify overlay service so newly granted Telephony / Bluetooth monitors attach immediately
                 startOverlayService()
@@ -40,18 +46,40 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         stateManager.attachIpcContext(applicationContext)
         settingsRepo = SettingsRepository.getInstance(this)
-        requestMissingHardwareAndCallPermissionsOnce()
+        val missingRuntimePerms = getMissingHardwareAndCallPermissions()
+        if (missingRuntimePerms.isNotEmpty()) {
+            showRuntimePermIntro = true
+        } else {
+            hasHandledRuntimePermIntro = true
+        }
 
         if (settingsRepo.isServiceActiveFlow.value && Settings.canDrawOverlays(this)) {
             startOverlayService()
         }
 
         setContent {
+            val currentMissing = getMissingHardwareAndCallPermissions()
             SettingsScreen(
                 settingsRepo = settingsRepo,
                 stateManager = stateManager,
-                onStartService = {
+                showRuntimePermIntro = showRuntimePermIntro && currentMissing.isNotEmpty(),
+                hasHandledRuntimePermIntro = hasHandledRuntimePermIntro,
+                needsBluetoothPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    Manifest.permission.BLUETOOTH_CONNECT in currentMissing,
+                needsPhonePermissions = Manifest.permission.READ_PHONE_STATE in currentMissing ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Manifest.permission.ANSWER_PHONE_CALLS in currentMissing),
+                onContinueRuntimePermissions = {
+                    showRuntimePermIntro = false
                     requestMissingHardwareAndCallPermissionsOnce()
+                },
+                onDismissRuntimePermissions = {
+                    showRuntimePermIntro = false
+                    hasHandledRuntimePermIntro = true
+                },
+                onStartService = {
+                    if (getMissingHardwareAndCallPermissions().isNotEmpty() && !requestedRuntimePermsThisSession) {
+                        showRuntimePermIntro = true
+                    }
                     startOverlayService()
                 },
                 onStopService = { stopOverlayService() }
@@ -59,9 +87,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestMissingHardwareAndCallPermissionsOnce() {
-        if (requestedRuntimePermsThisSession) return
-        val needed = buildList {
+    private fun getMissingHardwareAndCallPermissions(): List<String> {
+        return buildList {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 add(Manifest.permission.BLUETOOTH_CONNECT)
             }
@@ -70,12 +97,21 @@ class MainActivity : ComponentActivity() {
                 add(Manifest.permission.ANSWER_PHONE_CALLS)
             }
         }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+    }
+
+    private fun requestMissingHardwareAndCallPermissionsOnce() {
+        if (requestedRuntimePermsThisSession) return
+        val needed = getMissingHardwareAndCallPermissions()
 
         if (needed.isNotEmpty()) {
             requestedRuntimePermsThisSession = true
             try {
                 runtimePermissionLauncher.launch(needed.toTypedArray())
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+                hasHandledRuntimePermIntro = true
+            }
+        } else {
+            hasHandledRuntimePermIntro = true
         }
     }
 

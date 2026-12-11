@@ -36,7 +36,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-val NothingRed = Color(0xFFE5252A)
+val NothingRed = Color(0xFFD71A21)
 val NothingShellBorder = Color(0xFF242424)
 val NothingDimDot = Color(0xFF2A2A2A)
 
@@ -46,7 +46,7 @@ val DotoFontFamily: FontFamily = FontFamily(
         resId = R.font.doto,
         weight = FontWeight.Normal,
         variationSettings = FontVariation.Settings(
-            FontVariation.weight(400),
+            FontVariation.weight(650),
             FontVariation.Setting("ROND", 100f)
         )
     ),
@@ -54,7 +54,7 @@ val DotoFontFamily: FontFamily = FontFamily(
         resId = R.font.doto,
         weight = FontWeight.Medium,
         variationSettings = FontVariation.Settings(
-            FontVariation.weight(500),
+            FontVariation.weight(750),
             FontVariation.Setting("ROND", 100f)
         )
     ),
@@ -62,7 +62,7 @@ val DotoFontFamily: FontFamily = FontFamily(
         resId = R.font.doto,
         weight = FontWeight.SemiBold,
         variationSettings = FontVariation.Settings(
-            FontVariation.weight(600),
+            FontVariation.weight(850),
             FontVariation.Setting("ROND", 100f)
         )
     ),
@@ -70,7 +70,7 @@ val DotoFontFamily: FontFamily = FontFamily(
         resId = R.font.doto,
         weight = FontWeight.Bold,
         variationSettings = FontVariation.Settings(
-            FontVariation.weight(700),
+            FontVariation.weight(900),
             FontVariation.Setting("ROND", 100f)
         )
     ),
@@ -78,7 +78,7 @@ val DotoFontFamily: FontFamily = FontFamily(
         resId = R.font.doto,
         weight = FontWeight.ExtraBold,
         variationSettings = FontVariation.Settings(
-            FontVariation.weight(800),
+            FontVariation.weight(900),
             FontVariation.Setting("ROND", 100f)
         )
     )
@@ -878,14 +878,14 @@ fun NothingEarbudDotRing(
     sizeDp: Dp = 46.dp,
     modifier: Modifier = Modifier
 ) {
-    val totalDots = 16
+    val totalDots = 24
     val activeDots = ((value.coerceIn(0, 100) / 100f) * totalDots).roundToInt()
 
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(modifier = Modifier.size(sizeDp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val c = Offset(size.width / 2f, size.height / 2f)
-                val r = (size.minDimension / 2f) - 3.5.dp.toPx()
+                val r = (size.minDimension / 2f) - 3.dp.toPx()
                 for (i in 0 until totalDots) {
                     val ang = ((i.toFloat() / totalDots) * 2f * PI.toFloat()) - (PI.toFloat() / 2f)
                     val x = c.x + cos(ang) * r
@@ -893,21 +893,21 @@ fun NothingEarbudDotRing(
                     val filled = i < activeDots
                     drawCircle(
                         color = when {
-                            filled && accent -> NothingRed
+                            filled && accent -> Color.White
                             filled -> Color.White
-                            else -> NothingDimDot
+                            else -> Color(0xFF3F3F46)
                         },
-                        radius = (if (filled) 1.7.dp else 1.25.dp).toPx(),
+                        radius = (if (filled) 1.65.dp else 1.25.dp).toPx(),
                         center = Offset(x, y)
                     )
                 }
             }
             Text(
                 text = "$value",
-                color = Color.White,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace
+                color = if (accent) NothingRed else Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = DotoFontFamily
             )
         }
         Spacer(modifier = Modifier.height(3.dp))

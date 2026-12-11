@@ -153,6 +153,12 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                         return@any false
                     }
                     val title = win.title?.toString().orEmpty()
+                    if (title.contains("Screenshot", ignoreCase = true) ||
+                        title.contains("Volume", ignoreCase = true) ||
+                        title.contains("NavigationBar", ignoreCase = true)
+                    ) {
+                        return@any false
+                    }
                     win.getBoundsInScreen(boundsRect)
                     val isFullHeightSystemShade = boundsRect.height() > (screenH / 2)
                     val isShadeTitle = title.contains("NotificationShade", ignoreCase = true) ||
@@ -607,6 +613,7 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
     }
 
     private fun observeStateForHitboxResizing() {
+        var lastAppliedMode: IslandMode? = null
         serviceScope.launch {
             kotlinx.coroutines.flow.combine(
                 stateManager.islandMode,
@@ -615,6 +622,12 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             ) { mode, config, keyboardActive -> Triple(mode, config, keyboardActive) }
                 .collectLatest { (mode, config, keyboardActive) ->
                     if (isVisibleAndUnlocked) {
+                        val isShrinkingFromExpanded =
+                            lastAppliedMode == IslandMode.EXPANDED && mode != IslandMode.EXPANDED
+                        if (isShrinkingFromExpanded) {
+                            delay(if (config.animationStyle == "expand") 420L else 680L)
+                        }
+                        lastAppliedMode = mode
                         applyWindowLayout(mode, config, keyboardActive)
                     }
                 }
@@ -702,14 +715,7 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             params.width = bounds.width
             params.height = bounds.height
 
-            // Smooth origin animation when transitioning between expanded and collapsed in portrait
-            if (!isLandscape && previousMode == IslandMode.EXPANDED && !isExpanded && config.offsetX != 0f) {
-                animateWindowX(params, view, fromX = 0, toX = bounds.x)
-            } else if (!isLandscape && previousMode != IslandMode.EXPANDED && isExpanded && config.offsetX != 0f) {
-                animateWindowX(params, view, fromX = bounds.x, toX = 0)
-            } else {
-                params.x = bounds.x
-            }
+            params.x = bounds.x
 
             params.y = bounds.y
             if (!isExpanded || !isKeyboardActive) {

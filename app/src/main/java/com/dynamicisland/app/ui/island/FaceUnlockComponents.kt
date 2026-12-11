@@ -11,7 +11,13 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.scale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -184,9 +190,11 @@ fun AnimatedApplePadlock(
 fun RadialRingFaceIcon(
     isUnlocking: Boolean,
     isError: Boolean = false,
+    theme: IslandTheme = IslandTheme.NOTHING,
     sizeDp: Dp = 20.dp,
     modifier: Modifier = Modifier
 ) {
+    val isNothing = theme == IslandTheme.NOTHING
     val isSuccess = !isUnlocking && !isError
     val infiniteTransition = rememberInfiniteTransition(label = "radial_face_arc")
     val arcRotation by infiniteTransition.animateFloat(
@@ -199,15 +207,24 @@ fun RadialRingFaceIcon(
         label = "radial_arc_spin"
     )
 
+    val errorRed = if (isNothing) Color(0xFFE5252A) else Color(0xFFEF4444)
+    val successColor = if (isNothing) Color.White else Color(0xFF10B981)
+    val scanArcColor = if (isNothing) Color.White else Color(0xFF3B82F6)
+    val scanTipColor = if (isNothing) Color(0xFFE5252A) else Color(0xFF38BDF8)
+
     val faceColor by animateColorAsState(
-        targetValue = if (isError) Color(0xFFE5252A) else Color.White,
+        targetValue = when {
+            isError -> errorRed
+            isSuccess -> successColor
+            else -> Color.White
+        },
         animationSpec = tween(durationMillis = 180),
         label = "radial_face_color"
     )
     val ringBaseColor by animateColorAsState(
         targetValue = when {
-            isError -> Color(0xFFE5252A)
-            isSuccess -> Color.White
+            isError -> errorRed
+            isSuccess -> successColor
             else -> Color(0xFF27272A)
         },
         animationSpec = tween(durationMillis = 200),
@@ -237,7 +254,7 @@ fun RadialRingFaceIcon(
                     bottom = center.y + ringR
                 )
                 drawArc(
-                    color = Color.White,
+                    color = scanArcColor,
                     startAngle = -90f,
                     sweepAngle = 132f,
                     useCenter = false,
@@ -245,9 +262,9 @@ fun RadialRingFaceIcon(
                     size = Size(rect.width, rect.height),
                     style = Stroke(width = 2.0f * s, cap = StrokeCap.Round)
                 )
-                // Red leading dot at 12-o'clock start tip (rotates at leading edge)
+                // Leading dot at 12-o'clock start tip (rotates at leading edge)
                 drawCircle(
-                    color = Color(0xFFE5252A),
+                    color = scanTipColor,
                     radius = 1.5f * s,
                     center = Offset(12f * s, 2.8f * s)
                 )
@@ -408,6 +425,113 @@ fun CutoutCameraScanner(
             color = Color(0xFF1E3A8A).copy(alpha = 0.85f),
             radius = lensR * 0.42f,
             center = center
+        )
+    }
+}
+
+/**
+ * Animated Fingerprint Unlocking Icon for both Regular (Emerald/Blue) and Dot-Matrix (White/Red) themes.
+ */
+@Composable
+fun AnimatedFingerprintIcon(
+    isUnlocking: Boolean,
+    isError: Boolean = false,
+    theme: IslandTheme = IslandTheme.REGULAR,
+    sizeDp: Dp = 20.dp,
+    modifier: Modifier = Modifier
+) {
+    val isNothing = theme == IslandTheme.NOTHING
+    val isSuccess = !isUnlocking && !isError
+    var popped by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isSuccess) {
+        if (isSuccess) {
+            popped = true
+        } else {
+            popped = false
+        }
+    }
+
+    val popScale by animateFloatAsState(
+        targetValue = if (popped) 1f else 0.78f,
+        animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMediumLow),
+        label = "fp_pop_scale"
+    )
+    val errorRed = if (isNothing) Color(0xFFE5252A) else Color(0xFFEF4444)
+    val successColor = if (isNothing) Color.White else Color(0xFF10B981)
+    val scanArcColor = if (isNothing) Color.White else Color(0xFF3B82F6)
+    val scanTipColor = if (isNothing) Color(0xFFE5252A) else Color(0xFF38BDF8)
+
+    val fpColor by animateColorAsState(
+        targetValue = when {
+            isError -> errorRed
+            isSuccess -> successColor
+            else -> Color.White
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "fp_tint"
+    )
+    val ringBaseColor by animateColorAsState(
+        targetValue = when {
+            isError -> errorRed
+            isSuccess -> successColor
+            else -> if (isNothing) Color(0xFF27272A) else Color(0xFF3B82F6).copy(alpha = 0.25f)
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "fp_ring_base"
+    )
+
+    val infiniteTransition = rememberInfiniteTransition(label = "fp_ring")
+    val ringSpin by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 820, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "fp_spin"
+    )
+
+    Box(
+        modifier = modifier
+            .size(sizeDp)
+            .scale(if (isSuccess) popScale else 1f),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(sizeDp)) {
+            val s = size.minDimension / 24f
+            val r = 9.2f * s
+            val c = Offset(12f * s, 12f * s)
+            drawCircle(
+                color = ringBaseColor,
+                radius = r,
+                center = c,
+                style = Stroke(width = 1.6f * s)
+            )
+            if (isUnlocking && !isError) {
+                rotate(degrees = ringSpin, pivot = c) {
+                    drawArc(
+                        color = scanArcColor,
+                        startAngle = -90f,
+                        sweepAngle = 132f,
+                        useCenter = false,
+                        topLeft = Offset(c.x - r, c.y - r),
+                        size = Size(r * 2f, r * 2f),
+                        style = Stroke(width = 1.8f * s, cap = StrokeCap.Round)
+                    )
+                    drawCircle(
+                        color = scanTipColor,
+                        radius = 1.4f * s,
+                        center = Offset(12f * s, 2.8f * s)
+                    )
+                }
+            }
+        }
+        Icon(
+            imageVector = Icons.Default.Fingerprint,
+            contentDescription = "Fingerprint Unlock",
+            tint = fpColor,
+            modifier = Modifier.size(sizeDp * 0.62f)
         )
     }
 }

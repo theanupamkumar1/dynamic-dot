@@ -25,7 +25,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -48,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import com.dynamicisland.app.manager.IslandStateManager
 import com.dynamicisland.app.model.*
 import com.dynamicisland.app.model.TimerTask
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -62,6 +67,97 @@ import java.util.Locale
  * - Minimal, functional, dot-matrix inspired elements
  */
 val LocalCardTheme = compositionLocalOf { IslandTheme.REGULAR }
+
+data class ExpandRevealState(
+    val active: Boolean = true,
+    val isExpandStyle: Boolean = false,
+    val isElasticSpring: Boolean = false
+)
+
+val LocalExpandRevealState = compositionLocalOf { ExpandRevealState() }
+
+@Composable
+fun Modifier.expandStaggerReveal(groupIndex: Int = 0): Modifier {
+    val state = LocalExpandRevealState.current
+    if (!state.isExpandStyle) return this
+    val alphaAnim = remember { Animatable(0f) }
+    val transformAnim = remember { Animatable(0f) }
+    LaunchedEffect(state.active, state.isElasticSpring) {
+        if (state.active) {
+            alphaAnim.snapTo(0f)
+            transformAnim.snapTo(0f)
+            if (state.isElasticSpring) {
+                kotlinx.coroutines.delay(200L + groupIndex * 95L)
+                coroutineScope {
+                    launch {
+                        alphaAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                        )
+                    }
+                    launch {
+                        transformAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(dampingRatio = 0.65f, stiffness = 260f)
+                        )
+                    }
+                }
+            } else {
+                kotlinx.coroutines.delay(300L + groupIndex * 110L)
+                coroutineScope {
+                    launch {
+                        alphaAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)
+                        )
+                    }
+                    launch {
+                        transformAnim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)
+                        )
+                    }
+                }
+            }
+        } else {
+            coroutineScope {
+                launch {
+                    alphaAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing)
+                    )
+                }
+                launch {
+                    transformAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
+                    )
+                }
+            }
+        }
+    }
+    val a = alphaAnim.value.coerceIn(0f, 1f)
+    val t = transformAnim.value
+    val blurDp = ((1f - a) * 12f).coerceAtLeast(0f)
+    val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurDp > 0.25f) {
+        Modifier.blur(blurDp.dp, BlurredEdgeTreatment.Rectangle)
+    } else {
+        Modifier
+    }
+    return this
+        .then(blurMod)
+        .graphicsLayer {
+            alpha = a
+            if (state.isElasticSpring) {
+                translationY = (1f - t) * 14.dp.toPx()
+                val s = 0.90f + 0.10f * t
+                scaleX = s
+                scaleY = s
+            } else {
+                translationY = (1f - t) * 12.dp.toPx()
+            }
+        }
+}
 
 @Composable
 fun getCardFont(): FontFamily {
@@ -117,12 +213,18 @@ fun ExpandedCardView(
                 .padding(start = 14.dp, end = 14.dp, top = 20.dp, bottom = 12.dp)
         ) {
             val isNothingTheme = theme == IslandTheme.NOTHING
-            when (task) {
-                is MediaTask -> if (isNothingTheme) {
-                    NothingExpandedMediaContent(task, stateManager)
-                } else {
-                    ExpandedMediaContent(task, stateManager, theme, dynamicWaveColor)
-                }
+            val useOuterReveal = !(task is MediaTask || task is NotificationTask)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (useOuterReveal) Modifier.expandStaggerReveal(0) else Modifier)
+            ) {
+                when (task) {
+                    is MediaTask -> if (isNothingTheme) {
+                        NothingExpandedMediaContent(task, stateManager)
+                    } else {
+                        ExpandedMediaContent(task, stateManager, theme, dynamicWaveColor)
+                    }
                 is CallTask -> if (isNothingTheme) {
                     NothingExpandedCallContent(task, stateManager, onCollapse)
                 } else {
@@ -178,19 +280,7 @@ fun ExpandedCardView(
                     ExpandedBluetoothContent(task)
                 }
                 is FlashlightAlert -> if (isNothingTheme) {
-                    NothingExpandedSimpleAlert(
-                        icon = if (task.isEnabled) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
-                        title = if (task.isEnabled) "Flashlight On" else "Flashlight Off",
-                        subtitle = if (task.isEnabled) "REAR LED TORCH ACTIVE" else "TORCH OFF",
-                        accentDotColor = if (task.isEnabled) NothingRed else Color(0xFF52525B),
-                        actionLabel = if (task.isEnabled) "Turn off" else null,
-                        onAction = if (task.isEnabled) {
-                            {
-                                stateManager.onTorchTurnOff?.invoke()
-                                stateManager.collapseIsland()
-                            }
-                        } else null
-                    )
+                    NothingExpandedFlashlightContent(task, stateManager)
                 } else {
                     ExpandedFlashlightContent(task, stateManager)
                 }
@@ -205,12 +295,7 @@ fun ExpandedCardView(
                     ExpandedWifiContent(task)
                 }
                 is DndAlert -> if (isNothingTheme) {
-                    NothingExpandedSimpleAlert(
-                        icon = Icons.Default.DarkMode,
-                        title = if (task.isEnabled) "Focus · DND" else "DND Off",
-                        subtitle = if (task.isEnabled) "INTERRUPTIONS PAUSED" else "ALERTS ALLOWED",
-                        accentDotColor = if (task.isEnabled) NothingRed else Color(0xFF52525B)
-                    )
+                    NothingExpandedDndContent(task)
                 } else {
                     ExpandedDndContent(task)
                 }
@@ -252,6 +337,7 @@ fun ExpandedCardView(
                 is NotificationTask -> ExpandedNotificationContent(task, stateManager, onCollapse)
                 else -> ExpandedGenericContent(task)
             }
+            }
         }
     }
 }
@@ -286,6 +372,7 @@ private fun ExpandedMediaContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .expandStaggerReveal(0)
                 .clip(RoundedCornerShape(14.dp))
                 .clickable {
                     stateManager.collapseIsland()
@@ -363,6 +450,7 @@ private fun ExpandedMediaContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .expandStaggerReveal(1)
                 .padding(horizontal = 2.dp)
         ) {
             BoxWithConstraints(
@@ -433,7 +521,9 @@ private fun ExpandedMediaContent(
 
         // Bottom: Apple iOS Media Playback Controls
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .expandStaggerReveal(2),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -875,58 +965,74 @@ private fun ExpandedTimerContent(
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Left: Nothing Dot Ring with Timer or Stopwatch icon
-        NothingDotRing(
-            progress = progress,
-            sizeDp = 58.dp,
-            dotCount = 28,
-            activeColor = accent
+        // Left: Solid Circular Progress Ring with Hourglass/Timer Icon
+        Box(
+            modifier = Modifier.size(48.dp),
+            contentAlignment = Alignment.Center
         ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokeW = 3.dp.toPx()
+                drawCircle(color = Color(0xFF262A38), style = Stroke(strokeW))
+                drawArc(
+                    color = accent,
+                    startAngle = -90f,
+                    sweepAngle = progress * 360f,
+                    useCenter = false,
+                    style = Stroke(strokeW, cap = StrokeCap.Round)
+                )
+            }
             Icon(
                 imageVector = if (isStopwatch) Icons.Default.Timer else Icons.Default.HourglassEmpty,
                 contentDescription = if (isStopwatch) "Stopwatch" else "Timer",
-                tint = Color.White,
+                tint = accent,
                 modifier = Modifier.size(20.dp)
             )
         }
 
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
-        // Center: Label + Large Time
+        // Center: Eyebrow + Tabular Time + Label
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = task.label.ifEmpty { if (isStopwatch) "Stopwatch" else "Timer" },
-                color = accent.copy(alpha = 0.85f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                text = (if (isStopwatch) "STOPWATCH" else "TIMER"),
+                color = accent,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
                 fontFamily = getCardFont()
             )
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = formatSeconds(task.remainingSeconds),
                 color = Color.White,
-                fontSize = 24.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = getCardFont()
+                fontFamily = getCardFont(),
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+            )
+            Text(
+                text = task.label.ifEmpty { if (isStopwatch) "Stopwatch" else "Timer" },
+                color = Color(0xFF8E93A6),
+                fontSize = 12.sp,
+                fontFamily = getCardFont(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
-        // Right Action Buttons: Cancel/Stop (X) and Pause/Resume (Solid White Circle)
+        // Right Action Buttons: Cancel (X) and Pause/Resume (Solid White Circle)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Cancel (X)
             Box(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.12f))
-                    .border(0.75.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                    .background(Color(0xFF1F2230))
                     .clickable {
                         stateManager.onTimerCancel?.invoke()
                         stateManager.removeTask(task.id)
@@ -942,10 +1048,9 @@ private fun ExpandedTimerContent(
                 )
             }
 
-            // Pause / Resume (Solid White Circle with Black Icon)
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
                     .background(Color.White)
                     .clickable {
@@ -973,7 +1078,7 @@ private fun ExpandedNavigationContent(
     task: NavigationTask,
     stateManager: IslandStateManager
 ) {
-    val navBlue = Color(0xFF0A84FF)
+    val navBlue = Color(0xFF4DA3FF)
     val directionLabel = when (task.direction) {
         NavDirection.TURN_LEFT -> "Turn left"
         NavDirection.TURN_SLIGHT_LEFT -> "Bear left"
@@ -1014,10 +1119,9 @@ private fun ExpandedNavigationContent(
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(navBlue.copy(alpha = 0.2f))
-                    .border(1.dp, navBlue.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+                    .background(navBlue.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center
             ) {
                 val maneuverBmp = task.maneuverBitmap
@@ -1025,8 +1129,8 @@ private fun ExpandedNavigationContent(
                     Image(
                         bitmap = maneuverBmp.asImageBitmap(),
                         contentDescription = directionLabel,
-                        colorFilter = if (task.tintManeuverWhite) ColorFilter.tint(Color.White) else null,
-                        modifier = Modifier.size(30.dp)
+                        colorFilter = if (task.tintManeuverWhite) ColorFilter.tint(navBlue) else null,
+                        modifier = Modifier.size(24.dp)
                     )
                 } else {
                     Icon(
@@ -1039,28 +1143,30 @@ private fun ExpandedNavigationContent(
                             NavDirection.STRAIGHT -> Icons.Default.Straight
                         },
                         contentDescription = directionLabel,
-                        tint = Color.White,
-                        modifier = Modifier.size(30.dp)
+                        tint = navBlue,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = headlineText,
                     color = Color.White,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
                     fontFamily = getCardFont(),
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = bodyInstruction,
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 13.sp,
+                    color = Color(0xFF8E93A6),
+                    fontSize = 12.sp,
                     fontFamily = getCardFont(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1071,62 +1177,37 @@ private fun ExpandedNavigationContent(
                 Spacer(modifier = Modifier.width(10.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(navBlue.copy(alpha = 0.2f))
-                        .border(1.dp, navBlue.copy(alpha = 0.45f), RoundedCornerShape(50))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(navBlue.copy(alpha = 0.18f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
                         text = compactNavEta(cleanEtaText),
-                        color = Color.White,
+                        color = navBlue,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         fontFamily = getCardFont(),
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                         maxLines = 1
                     )
                 }
             }
         }
 
-        // Only render route progress bar when notification actually provides progress
-        if (task.progressPercent != null) {
+        val routePct = ((task.progressPercent ?: 70) / 100f).coerceIn(0.05f, 1f)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color(0xFF262A38))
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.20f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth((task.progressPercent / 100f).coerceIn(0f, 1f))
-                        .clip(CircleShape)
-                        .background(navBlue)
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = task.appName.ifEmpty { "Navigation" },
-                color = navBlue,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = getCardFont(),
-                maxLines = 1
-            )
-            Text(
-                text = directionLabel,
-                color = Color.White.copy(alpha = 0.72f),
-                fontSize = 12.sp,
-                fontFamily = getCardFont(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                    .fillMaxHeight()
+                    .fillMaxWidth(routePct)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(navBlue)
             )
         }
     }
@@ -1140,7 +1221,15 @@ private fun ExpandedVoiceRecordingContent(
     task: VoiceRecordingTask,
     stateManager: IslandStateManager
 ) {
-    val nothingRed = Color(0xFFD71921)
+    val recRed = Color(0xFFFF453A)
+    val inf = rememberInfiniteTransition(label = "rec_bars")
+    val phase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.28318f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
+        label = "rec_phase"
+    )
+    val baseHeights = remember { listOf(4f, 10f, 16f, 8f, 14f, 6f, 12f, 5f, 9f, 15f, 7f, 11f, 4f) }
 
     Column(
         modifier = Modifier
@@ -1148,90 +1237,69 @@ private fun ExpandedVoiceRecordingContent(
             .padding(horizontal = 4.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Header: Status indicator on left + crisp live duration on right
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (task.isRecording) nothingRed else Color.White.copy(alpha = 0.4f))
-                )
-                Text(
-                    text = if (task.isRecording) "Recording..." else "Recording paused",
-                    color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = getCardFont()
-                )
-            }
-
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(if (task.isRecording) recRed else Color.White.copy(alpha = 0.4f))
+            )
+            Text(
+                text = if (task.isRecording) "Recording" else "Paused",
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = getCardFont(),
+                modifier = Modifier.weight(1f)
+            )
             Text(
                 text = formatSeconds(task.durationSeconds),
                 color = Color.White,
-                fontSize = 19.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = getCardFont()
+                fontFamily = getCardFont(),
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
             )
         }
 
-        // Bottom: Full-width live running voice listening waveform + Stop / Pause controls
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LiveVoiceWaveform(
-                isRecording = task.isRecording,
-                isNothingStyle = false,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(34.dp)
-            )
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                baseHeights.forEachIndexed { idx, base ->
+                    val animatedH = if (task.isRecording) {
+                        val mod = 0.65f + 0.35f * kotlin.math.sin(phase + idx * 0.7f)
+                        (base * mod).coerceIn(4f, 16f)
+                    } else base * 0.5f
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(animatedH.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(recRed)
+                    )
+                }
+            }
 
-            Spacer(modifier = Modifier.width(14.dp))
-
-            // Right Action Buttons: Stop (White Circle) & Pause
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Stop (Solid White Circle with Black Square)
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable {
-                            val handled = stateManager.onRecordingStop?.invoke() == true
-                            if (!handled || task.id == "mic_recording_task" || task.id == "voice_recording_task") {
-                                stateManager.removeTask(task.id)
-                            }
-                            stateManager.collapseIsland()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color.Black)
-                    )
-                }
-
                 // Pause / Resume
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                        .background(Color(0xFF1F2230))
                         .clickable {
                             val handled = stateManager.onRecordingToggle?.invoke() == true
                             if (handled || task.id == "mic_recording_task" || task.id == "voice_recording_task") {
@@ -1247,6 +1315,29 @@ private fun ExpandedVoiceRecordingContent(
                         modifier = Modifier.size(18.dp)
                     )
                 }
+
+                // Stop (Solid White Circle with Black Square)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable {
+                            val handled = stateManager.onRecordingStop?.invoke() == true
+                            if (!handled || task.id == "mic_recording_task" || task.id == "voice_recording_task") {
+                                stateManager.removeTask(task.id)
+                            }
+                            stateManager.collapseIsland()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color.Black)
+                    )
+                }
             }
         }
     }
@@ -1259,57 +1350,93 @@ private fun ExpandedVoiceRecordingContent(
 private fun ExpandedChargingContent(task: ChargingAlert) {
     val ringColor = when {
         task.isLowBattery -> Color(0xFFEF4444)
-        task.isFullyCharged -> Color(0xFF3B82F6)
-        else -> Color(0xFF00D26A)
+        task.isFullyCharged -> Color(0xFF4DA3FF)
+        else -> Color(0xFF30D158)
     }
 
     val subtitle = when {
-        task.isLowBattery -> "Low Battery (< 15%)"
-        task.isFullyCharged -> "Battery Full (100%)"
+        task.isLowBattery -> "Low battery (< 15%)"
+        task.isFullyCharged -> "Battery full (100%)"
         task.wattage.isNotEmpty() -> task.wattage
         else -> "Charging"
+    }
+
+    val remainingLabel = task.chargeTimeRemainingMs?.let { ms ->
+        val totalMins = (ms / 60_000L).coerceAtLeast(1L)
+        val hrs = totalMins / 60L
+        val mins = totalMins % 60L
+        if (hrs > 0L) "${hrs}h ${mins}m" else "$mins min"
     }
 
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: Nothing Dot Ring with Lightning Bolt
-        NothingDotRing(
-            progress = (task.batteryPercent / 100f).coerceIn(0f, 1f),
-            sizeDp = 58.dp,
-            dotCount = 28,
-            activeColor = ringColor
+        // Left: Solid Circular Ring with Lightning Bolt
+        Box(
+            modifier = Modifier.size(56.dp),
+            contentAlignment = Alignment.Center
         ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokeW = 3.dp.toPx()
+                drawCircle(color = Color(0xFF262A38), style = Stroke(strokeW))
+                drawArc(
+                    color = ringColor,
+                    startAngle = -90f,
+                    sweepAngle = (task.batteryPercent / 100f).coerceIn(0f, 1f) * 360f,
+                    useCenter = false,
+                    style = Stroke(strokeW, cap = StrokeCap.Round)
+                )
+            }
             Icon(
                 imageVector = if (task.isLowBattery) Icons.Default.BatteryAlert else Icons.Default.Bolt,
                 contentDescription = "Battery Alert",
-                tint = Color.White,
-                modifier = Modifier.size(24.dp)
+                tint = ringColor,
+                modifier = Modifier.size(22.dp)
             )
         }
 
-        Spacer(modifier = Modifier.width(20.dp))
+        Spacer(modifier = Modifier.width(14.dp))
 
-        // Right: Large Percentage + Charging Subtitle
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "${task.batteryPercent}%",
                 color = Color.White,
-                fontSize = 32.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = getCardFont(),
-                letterSpacing = (-0.5).sp
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                color = Color.White.copy(alpha = 0.60f),
-                fontSize = 13.5.sp,
-                fontFamily = getCardFont()
+                color = Color(0xFF8E93A6),
+                fontSize = 12.sp,
+                fontFamily = getCardFont(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+        }
+
+        if (remainingLabel != null && task.isCharging && !task.isFullyCharged) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(ringColor.copy(alpha = 0.18f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = remainingLabel,
+                    color = ringColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = getCardFont(),
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+                )
+            }
         }
     }
 }
@@ -1332,56 +1459,20 @@ private fun ExpandedEarbudsContent(task: EarbudsTask) {
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: Sleek Dark Orb with Dual-Stem Earbuds Silhouette
+        // Left: Rounded Tile with Headphones Icon
         Box(
             modifier = Modifier
-                .size(50.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF1C1C1E))
-                .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.size(30.dp)) {
-                val w = size.width
-                val h = size.height
-                // Left earbud head + stem
-                drawCircle(
-                    color = Color.White,
-                    radius = w * 0.14f,
-                    center = androidx.compose.ui.geometry.Offset(w * 0.30f, h * 0.32f)
-                )
-                drawLine(
-                    color = Color.White,
-                    start = androidx.compose.ui.geometry.Offset(w * 0.34f, h * 0.38f),
-                    end = androidx.compose.ui.geometry.Offset(w * 0.34f, h * 0.78f),
-                    strokeWidth = w * 0.11f,
-                    cap = StrokeCap.Round
-                )
-                drawCircle(
-                    color = Color(0xFF1C1C1E),
-                    radius = w * 0.04f,
-                    center = androidx.compose.ui.geometry.Offset(w * 0.25f, h * 0.31f)
-                )
-
-                // Right earbud head + stem
-                drawCircle(
-                    color = Color.White,
-                    radius = w * 0.14f,
-                    center = androidx.compose.ui.geometry.Offset(w * 0.70f, h * 0.32f)
-                )
-                drawLine(
-                    color = Color.White,
-                    start = androidx.compose.ui.geometry.Offset(w * 0.66f, h * 0.38f),
-                    end = androidx.compose.ui.geometry.Offset(w * 0.66f, h * 0.78f),
-                    strokeWidth = w * 0.11f,
-                    cap = StrokeCap.Round
-                )
-                drawCircle(
-                    color = Color(0xFF1C1C1E),
-                    radius = w * 0.04f,
-                    center = androidx.compose.ui.geometry.Offset(w * 0.75f, h * 0.31f)
-                )
-            }
+            Icon(
+                imageVector = Icons.Default.Headphones,
+                contentDescription = "Headphones",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
         }
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -1489,54 +1580,41 @@ private fun ExpandedHotspotContent(task: HotspotTask) {
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: Dotted Antenna Waves
-        NothingHotspotWaves(sizeDp = 54.dp)
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(iosGreen.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Link,
+                contentDescription = "Hotspot",
+                tint = iosGreen,
+                modifier = Modifier.size(22.dp)
+            )
+        }
 
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "Hotspot on",
                 color = Color.White,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 fontFamily = getCardFont()
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = if (deviceCount == 1) "1 device connected" else "$deviceCount devices connected",
-                color = Color.White.copy(alpha = 0.65f),
-                fontSize = 12.5.sp,
-                fontFamily = getCardFont()
-            )
-        }
-
-        // Read-only connected device count badge
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(iosGreen.copy(alpha = 0.16f))
-                .border(1.dp, iosGreen.copy(alpha = 0.4f), RoundedCornerShape(50))
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Devices,
-                contentDescription = "Connected Devices",
-                tint = iosGreen,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = "$deviceCount",
-                color = Color.White,
-                fontSize = 13.sp,
+                color = Color(0xFF8E93A6),
+                fontSize = 12.sp,
                 fontFamily = getCardFont(),
-                fontWeight = FontWeight.Bold
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
             )
         }
     }
@@ -1667,68 +1745,275 @@ private fun ExpandedFlashlightContent(
     stateManager: IslandStateManager
 ) {
     val torchYellow = if (task.isEnabled) Color(0xFFFFD60A) else Color(0xFF71717A)
-    Row(
+    val hasStrengthControl = task.isEnabled && task.maxStrengthLevel > 1
+    var sliderLevel by remember(task.strengthLevel, task.maxStrengthLevel) {
+        mutableFloatStateOf(task.strengthLevel.coerceIn(1, task.maxStrengthLevel.coerceAtLeast(1)).toFloat())
+    }
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 4.dp),
+        verticalArrangement = if (hasStrengthControl) Arrangement.SpaceBetween else Arrangement.Center
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Box(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(torchYellow.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (task.isEnabled) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
+                        contentDescription = "Flashlight",
+                        tint = torchYellow,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = if (task.isEnabled) "Flashlight on" else "Flashlight off",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = getCardFont()
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    val sub = if (!task.isEnabled) {
+                        "Torch turned off"
+                    } else if (hasStrengthControl) {
+                        val pct = ((sliderLevel.toInt().coerceIn(1, task.maxStrengthLevel) * 100f) / task.maxStrengthLevel).toInt()
+                        "Brightness $pct%"
+                    } else {
+                        "Rear LED torch active"
+                    }
+                    Text(
+                        text = sub,
+                        color = Color(0xFF8E93A6),
+                        fontSize = 12.sp,
+                        fontFamily = getCardFont(),
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+                    )
+                }
+            }
+            if (task.isEnabled) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(torchYellow.copy(alpha = 0.18f))
+                        .clickable {
+                            stateManager.onTorchTurnOff?.invoke()
+                            stateManager.collapseIsland()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "Turn off",
+                        color = torchYellow,
+                        fontSize = 12.sp,
+                        fontFamily = getCardFont(),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+        if (hasStrengthControl) {
+            Row(
                 modifier = Modifier
-                    .size(50.dp)
-                    .clip(CircleShape)
-                    .background(torchYellow.copy(alpha = 0.18f))
-                    .border(1.dp, torchYellow.copy(alpha = 0.45f), CircleShape),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = if (task.isEnabled) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
-                    contentDescription = "Flashlight",
-                    tint = torchYellow,
-                    modifier = Modifier.size(24.dp)
+                    imageVector = Icons.Default.LightMode,
+                    contentDescription = "Torch intensity",
+                    tint = Color(0xFF8E93A6),
+                    modifier = Modifier.size(16.dp)
                 )
-            }
-            Spacer(modifier = Modifier.width(14.dp))
-            Column {
-                Text(
-                    text = if (task.isEnabled) "Flashlight On" else "Flashlight Off",
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = getCardFont()
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (task.isEnabled) "Rear LED torch active" else "Torch turned off",
-                    color = Color.White.copy(alpha = 0.60f),
-                    fontSize = 12.sp,
-                    fontFamily = getCardFont()
+                Spacer(modifier = Modifier.width(10.dp))
+                Slider(
+                    value = sliderLevel,
+                    onValueChange = { next ->
+                        sliderLevel = next
+                        stateManager.notifyExpandedInteraction()
+                        val target = next.toInt().coerceIn(1, task.maxStrengthLevel)
+                        if (target != task.strengthLevel) {
+                            stateManager.onTorchStrengthChange?.invoke(target)
+                        }
+                    },
+                    valueRange = 1f..task.maxStrengthLevel.toFloat(),
+                    steps = (task.maxStrengthLevel - 2).coerceAtLeast(0),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = torchYellow,
+                        inactiveTrackColor = Color(0xFF262A38),
+                        activeTickColor = Color.Transparent,
+                        inactiveTickColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(30.dp)
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val anyPressed = event.changes.any { it.pressed }
+                                    stateManager.isExpandedChildDragging = anyPressed
+                                }
+                            }
+                        }
                 )
             }
         }
-        if (task.isEnabled) {
-            Button(
-                onClick = {
-                    stateManager.onTorchTurnOff?.invoke()
-                    stateManager.collapseIsland()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF202020)),
-                shape = RoundedCornerShape(18.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, torchYellow.copy(alpha = 0.45f)),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                modifier = Modifier.height(34.dp)
+    }
+}
+
+@Composable
+private fun NothingExpandedFlashlightContent(
+    task: FlashlightAlert,
+    stateManager: IslandStateManager
+) {
+    val hasStrengthControl = task.isEnabled && task.maxStrengthLevel > 1
+    var sliderLevel by remember(task.strengthLevel, task.maxStrengthLevel) {
+        mutableFloatStateOf(task.strengthLevel.coerceIn(1, task.maxStrengthLevel.coerceAtLeast(1)).toFloat())
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 6.dp),
+        verticalArrangement = if (hasStrengthControl) Arrangement.SpaceBetween else Arrangement.Center
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                NothingCircleControl(sizeDp = 46.dp, borderColor = Color(0xFF2A2A2A), onClick = {}) {
+                    Icon(
+                        imageVector = if (task.isEnabled) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
+                        contentDescription = "Flashlight",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = if (task.isEnabled) "Flashlight On" else "Flashlight Off",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = DotoFontFamily,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(if (task.isEnabled) NothingRed else Color(0xFF52525B))
+                        )
+                    }
+                    val sub = if (!task.isEnabled) {
+                        "TORCH OFF"
+                    } else if (hasStrengthControl) {
+                        val pct = ((sliderLevel.toInt().coerceIn(1, task.maxStrengthLevel) * 100f) / task.maxStrengthLevel).toInt()
+                        "INTENSITY $pct%"
+                    } else {
+                        "REAR LED TORCH ACTIVE"
+                    }
+                    Text(
+                        text = sub,
+                        color = Color(0xFFA1A1AA),
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 1.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (task.isEnabled) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, Color(0xFF2E2E2E), RoundedCornerShape(50))
+                        .background(Color(0xFF141414))
+                        .clickable {
+                            stateManager.onTorchTurnOff?.invoke()
+                            stateManager.collapseIsland()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "TURN OFF",
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+        }
+        if (hasStrengthControl) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Turn off",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontFamily = getCardFont(),
-                    fontWeight = FontWeight.SemiBold
+                Icon(
+                    imageVector = Icons.Default.LightMode,
+                    contentDescription = "Intensity",
+                    tint = NothingRed,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Slider(
+                    value = sliderLevel,
+                    onValueChange = { next ->
+                        sliderLevel = next
+                        stateManager.notifyExpandedInteraction()
+                        val target = next.toInt().coerceIn(1, task.maxStrengthLevel)
+                        if (target != task.strengthLevel) {
+                            stateManager.onTorchStrengthChange?.invoke(target)
+                        }
+                    },
+                    valueRange = 1f..task.maxStrengthLevel.toFloat(),
+                    steps = (task.maxStrengthLevel - 2).coerceAtLeast(0),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = NothingRed,
+                        inactiveTrackColor = Color(0xFF2A2A2A),
+                        activeTickColor = Color.White.copy(alpha = 0.5f),
+                        inactiveTickColor = Color(0xFF52525B)
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(28.dp)
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val anyPressed = event.changes.any { it.pressed }
+                                    stateManager.isExpandedChildDragging = anyPressed
+                                }
+                            }
+                        }
                 )
             }
         }
@@ -1748,13 +2033,59 @@ private fun ExpandedDndContent(task: DndAlert) {
 
 @Composable
 private fun ExpandedFlightModeContent(task: FlightModeAlert) {
-    val accent = if (task.isEnabled) Color(0xFFFF9F0A) else Color(0xFF00D26A)
-    ExpandedSimpleAlertCard(
-        icon = Icons.Default.AirplanemodeActive,
-        accent = accent,
-        title = if (task.isEnabled) "Airplane Mode On" else "Airplane Mode Off",
-        subtitle = if (task.isEnabled) "Wireless radios disabled" else "Wireless radios active"
-    )
+    val accent = if (task.isEnabled) Color(0xFFFF9F0A) else Color(0xFF30D158)
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(accent.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.AirplanemodeActive,
+                contentDescription = "Airplane Mode",
+                tint = accent,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Airplane mode",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = getCardFont()
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = if (task.isEnabled) "Wireless radios off" else "Wireless radios active",
+                color = Color(0xFF8E93A6),
+                fontSize = 12.sp,
+                fontFamily = getCardFont()
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(accent.copy(alpha = 0.18f))
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = if (task.isEnabled) "On" else "Off",
+                color = accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = getCardFont()
+            )
+        }
+    }
 }
 
 @Composable
@@ -1766,15 +2097,16 @@ private fun ExpandedFaceUnlockContent(task: FaceUnlockAlert) {
         isUnlocked -> if (isNothing) Color.White else Color(0xFF10B981)
         else -> if (isNothing) Color.White else Color(0xFF60A5FA)
     }
+    val isFingerprint = task.unlockMethod == UnlockMethod.FINGERPRINT
     val statusTitle = when {
         task.isError -> "Try Again"
-        isUnlocked -> "Unlocked"
+        isUnlocked -> if (isFingerprint) "Fingerprint Unlocked" else "Unlocked"
         else -> "Scanning"
     }
     val statusSubtitle = when {
-        task.isError -> "Face not recognized"
+        task.isError -> if (isFingerprint) "Fingerprint not recognized" else "Face not recognized"
         isUnlocked -> "Biometric verification"
-        else -> "Looking for face..."
+        else -> if (isFingerprint) "Touch sensor..." else "Looking for face..."
     }
 
     Row(
@@ -1793,12 +2125,21 @@ private fun ExpandedFaceUnlockContent(task: FaceUnlockAlert) {
                     .border(1.dp, accent.copy(alpha = 0.42f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                CutoutCameraScanner(
-                    isUnlocking = task.isUnlocking,
-                    isError = task.isError,
-                    theme = LocalCardTheme.current,
-                    sizeDp = 28.dp
-                )
+                if (isFingerprint) {
+                    AnimatedFingerprintIcon(
+                        isUnlocking = task.isUnlocking,
+                        isError = task.isError,
+                        theme = LocalCardTheme.current,
+                        sizeDp = 28.dp
+                    )
+                } else {
+                    RadialRingFaceIcon(
+                        isUnlocking = task.isUnlocking,
+                        isError = task.isError,
+                        theme = LocalCardTheme.current,
+                        sizeDp = 28.dp
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(14.dp))
             Column {
@@ -1839,12 +2180,87 @@ private fun ExpandedFaceUnlockContent(task: FaceUnlockAlert) {
 
 @Composable
 private fun ExpandedScreenshotContent(task: ScreenshotAlert) {
-    ExpandedSimpleAlertCard(
-        icon = Icons.Default.Screenshot,
-        accent = Color(0xFF0A84FF),
-        title = "Screenshot Saved",
-        subtitle = "Captured to gallery"
-    )
+    val blue = Color(0xFF4DA3FF)
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (task.thumbnail != null) {
+            Image(
+                bitmap = task.thumbnail.asImageBitmap(),
+                contentDescription = "Screenshot preview",
+                modifier = Modifier
+                    .width(44.dp)
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .width(44.dp)
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFFFF9A8A), Color(0xFF8F9BFF)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Screenshot,
+                    contentDescription = "Screenshot",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Screenshot saved",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = getCardFont()
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Added to gallery",
+                color = Color(0xFF8E93A6),
+                fontSize = 12.sp,
+                fontFamily = getCardFont()
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(blue.copy(alpha = 0.18f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "Share",
+                    color = blue,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = getCardFont()
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.18f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "Edit",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = getCardFont()
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -1998,24 +2414,22 @@ private fun ExpandedDeliveryRideContent(
                     bitmap = task.appIcon.asImageBitmap(),
                     contentDescription = task.appName,
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, accent.copy(alpha = 0.50f), RoundedCornerShape(12.dp))
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
                 )
             } else {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accent.copy(alpha = 0.20f))
-                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(accent.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = deliveryRideIcon(task.kind),
                         contentDescription = deliveryRideTagLabel(task),
                         tint = accent,
-                        modifier = Modifier.size(23.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -2024,10 +2438,11 @@ private fun ExpandedDeliveryRideContent(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = deliveryRideTagLabel(task),
+                    text = task.appName.ifBlank { deliveryRideTagLabel(task) }.uppercase(),
                     color = accent,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
                     fontFamily = getCardFont(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -2035,8 +2450,8 @@ private fun ExpandedDeliveryRideContent(
                 Text(
                     text = task.title.ifBlank { "Live Status" },
                     color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
                     fontFamily = getCardFont(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -2044,7 +2459,7 @@ private fun ExpandedDeliveryRideContent(
                 if (task.statusText.isNotBlank()) {
                     Text(
                         text = task.statusText,
-                        color = Color.White.copy(alpha = 0.68f),
+                        color = Color(0xFF8E93A6),
                         fontSize = 12.sp,
                         fontFamily = getCardFont(),
                         maxLines = 1,
@@ -2059,110 +2474,78 @@ private fun ExpandedDeliveryRideContent(
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .background(accent.copy(alpha = 0.18f))
-                        .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = task.etaText,
                         color = accent,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
                         fontFamily = getCardFont(),
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                         maxLines = 1
                     )
                 }
             }
         }
 
-        // Middle: 4-Stage Milestone Stepper + Leading Vehicle/Courier Tracker
-        Column(modifier = Modifier.fillMaxWidth()) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(24.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                val edgePad = 10.dp
-                val trackSpan = (maxWidth - edgePad * 2).coerceAtLeast(1.dp)
-
-                // Background track aligned cleanly between center of first & last milestone dots
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = edgePad)
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.16f))
-                )
-                // Active filled track ending strictly at the vehicle icon center
-                Box(
-                    modifier = Modifier
-                        .padding(start = edgePad)
-                        .width(trackSpan * animatedFraction)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(accent)
-                )
-                // 4 Stage Milestone Dots
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 5.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+        // Middle: Clean 4-Node Dot & Bar Stepper (Catalog.dc.html style)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top
+        ) {
+            stages.forEachIndexed { idx, label ->
+                val isCompleted = idx < activeIdx
+                val isCurrent = idx == activeIdx
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(56.dp)
                 ) {
-                    stages.indices.forEach { idx ->
-                        val reached = animatedFraction >= (idx / 3f) - 0.02f || idx <= activeIdx
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(if (reached) accent else Color(0xFF27272A))
-                                .then(
-                                    if (!reached) Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                                    else Modifier
-                                )
-                        )
+                    Box(
+                        modifier = Modifier.height(18.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when {
+                            isCurrent -> Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black)
+                                    .border(3.dp, accent, CircleShape)
+                            )
+                            isCompleted -> Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(accent)
+                            )
+                            else -> Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF333333))
+                            )
+                        }
                     }
-                }
-                // Moving Vehicle / Courier Badge locked to the leading tip of animatedFraction
-                Box(
-                    modifier = Modifier
-                        .offset(x = trackSpan * animatedFraction)
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(accent)
-                        .border(1.5.dp, Color.Black, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = deliveryRideIcon(task.kind),
-                        contentDescription = null,
-                        tint = Color.Black,
-                        modifier = Modifier.size(12.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(3.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                stages.forEachIndexed { idx, label ->
+                    Spacer(modifier = Modifier.height(5.dp))
                     Text(
                         text = label,
-                        color = when {
-                            idx == activeIdx -> Color.White
-                            idx < activeIdx -> Color.White.copy(alpha = 0.70f)
-                            else -> Color.White.copy(alpha = 0.38f)
-                        },
-                        fontSize = 9.5.sp,
-                        fontWeight = if (idx == activeIdx) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isCurrent) Color.White else Color(0xFF8E93A6),
+                        fontSize = 10.5.sp,
+                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
                         fontFamily = getCardFont(),
                         maxLines = 1
+                    )
+                }
+                if (idx < stages.lastIndex) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(top = 7.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (idx < activeIdx) accent else Color(0xFF262A38))
                     )
                 }
             }
@@ -2239,8 +2622,11 @@ private fun ExpandedDeliveryRideContent(
 // ==========================================
 @Composable
 private fun ExpandedProgressContent(task: ProgressTask) {
+    val blue = Color(0xFF4DA3FF)
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 4.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
@@ -2251,41 +2637,42 @@ private fun ExpandedProgressContent(task: ProgressTask) {
             Text(
                 text = task.title,
                 color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
                 fontFamily = getCardFont()
             )
             Text(
                 text = "${task.progressPercent}%",
                 color = Color.White,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = getCardFont()
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = getCardFont(),
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
             )
         }
 
-        // Progress Bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.20f))
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color(0xFF262A38))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth((task.progressPercent / 100f).coerceIn(0f, 1f))
-                    .clip(CircleShape)
-                    .background(Color.White)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(blue)
             )
         }
 
         Text(
             text = task.speedText,
-            color = Color.White.copy(alpha = 0.50f),
+            color = Color(0xFF8E93A6),
             fontSize = 12.sp,
-            fontFamily = getCardFont()
+            fontFamily = getCardFont(),
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
         )
     }
 }
@@ -2318,8 +2705,10 @@ private fun ExpandedNotificationContent(
         com.dynamicisland.app.manager.SettingsRepository.getInstance(context).configFlow
     }.collectAsState()
 
-    val appAccent = remember(task.packageName, task.accentColor) {
+    val isNothing = LocalCardTheme.current == IslandTheme.NOTHING
+    val appAccent = remember(task.packageName, task.accentColor, isNothing) {
         when {
+            isNothing -> NothingRed
             task.packageName.contains("whatsapp") -> Color(0xFF25D366)
             task.accentColor != null -> Color(task.accentColor)
             else -> Color(0xFF0A84FF)
@@ -2346,7 +2735,9 @@ private fun ExpandedNotificationContent(
                 .verticalScroll(rememberScrollState())
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .expandStaggerReveal(0),
                 verticalAlignment = Alignment.Top
             ) {
                 // Circular Contact Avatar (or initial / app icon fallback)
@@ -2377,7 +2768,7 @@ private fun ExpandedNotificationContent(
                                 color = Color.Black,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
-                                fontFamily = getCardFont()
+                                fontFamily = if (isNothing) DotoFontFamily else getCardFont()
                             )
                         } else {
                             Icon(
@@ -2394,11 +2785,12 @@ private fun ExpandedNotificationContent(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${task.appName} • Now",
+                        text = if (isNothing) "${task.appName.uppercase()} · NOW" else "${task.appName} • Now",
                         color = appAccent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = if (isNothing) 11.sp else 12.sp,
+                        fontWeight = if (isNothing) FontWeight.Bold else FontWeight.SemiBold,
                         fontFamily = getCardFont(),
+                        letterSpacing = if (isNothing) 0.8.sp else 0.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -2406,9 +2798,9 @@ private fun ExpandedNotificationContent(
                     Text(
                         text = task.title.ifEmpty { task.appName },
                         color = Color.White,
-                        fontSize = 15.sp,
+                        fontSize = if (isNothing) 17.sp else 15.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = getCardFont(),
+                        fontFamily = if (isNothing) DotoFontFamily else getCardFont(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -2562,6 +2954,7 @@ private fun ExpandedNotificationContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .expandStaggerReveal(1)
                         .padding(top = 8.dp)
                         .heightIn(min = 38.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2571,12 +2964,23 @@ private fun ExpandedNotificationContent(
                         val isReplyAction = config.enableInlineReply &&
                             task.replyActionIntent != null &&
                             (act.title.contains("reply", ignoreCase = true) || act.actionIntent == task.replyActionIntent)
+                        val isPrimaryPill = isNothing && isReplyAction
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 36.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.14f))
+                                .background(
+                                    when {
+                                        isPrimaryPill -> Color.White
+                                        isNothing -> Color(0xFF0A0A0A)
+                                        else -> Color.White.copy(alpha = 0.14f)
+                                    }
+                                )
+                                .then(
+                                    if (isNothing && !isPrimaryPill) Modifier.border(1.dp, Color(0xFF2E2E2E), RoundedCornerShape(50))
+                                    else Modifier
+                                )
                                 .clickable {
                                     if (isReplyAction) {
                                         stateManager.setKeyboardInputActive(true)
@@ -2591,8 +2995,8 @@ private fun ExpandedNotificationContent(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = act.title,
-                                color = Color.White,
+                                text = if (isNothing) act.title.uppercase() else act.title,
+                                color = if (isPrimaryPill) Color.Black else Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 fontFamily = getCardFont(),
@@ -2661,7 +3065,7 @@ private fun ExpandedAmbientContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Nothing OS 3.0",
+                text = "Dynamic Dot",
                 color = Color.White.copy(alpha = 0.35f),
                 fontSize = 11.sp,
                 fontFamily = getCardFont()

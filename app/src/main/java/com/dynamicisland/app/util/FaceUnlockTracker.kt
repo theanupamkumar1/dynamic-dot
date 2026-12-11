@@ -13,6 +13,7 @@ class FaceUnlockTracker {
         NONE,
         SHOW_SCANNING,
         SHOW_UNLOCKED,
+        SHOW_FINGERPRINT_UNLOCKED,
         SHOW_ERROR,
         DISMISS
     }
@@ -22,11 +23,17 @@ class FaceUnlockTracker {
     private var cameraClosedMs = 0L
     private var closedWhileLocked = false
     private var resolvedForCycle = false
+    private var wasLockedThisCycle = false
     private var lastResolvedAction = Action.NONE
+
+    fun onLockedObserved() {
+        wasLockedThisCycle = true
+    }
 
     fun onFrontCameraUnavailable(nowMs: Long, isKeyguardLocked: Boolean, isInteractive: Boolean): Action {
         if (!isKeyguardLocked || !isInteractive) return Action.NONE
         frontCameraOpen = true
+        wasLockedThisCycle = true
         scanStartMs = nowMs
         cameraClosedMs = 0L
         closedWhileLocked = false
@@ -95,17 +102,26 @@ class FaceUnlockTracker {
         }
     }
 
-    fun onKeyguardDismissed(): Action {
-        if (resolvedForCycle && lastResolvedAction == Action.SHOW_UNLOCKED) {
+    fun onKeyguardDismissed(hasFingerprintHardware: Boolean = false): Action {
+        if (resolvedForCycle && (lastResolvedAction == Action.SHOW_UNLOCKED || lastResolvedAction == Action.SHOW_FINGERPRINT_UNLOCKED)) {
+            wasLockedThisCycle = false
             return Action.NONE
         }
-        if (!frontCameraOpen && closedWhileLocked && !resolvedForCycle && cameraClosedMs > 0L) {
-            // Skip-Lockscreen Face Unlock dismissed Keyguard before delayed settle callback fired.
-            val scanDurationMs = cameraClosedMs - scanStartMs
+        // Fast Face Unlock: keyguard dismissed while front camera was open OR right after it closed
+        if (frontCameraOpen || (!frontCameraOpen && closedWhileLocked && !resolvedForCycle && cameraClosedMs > 0L)) {
+            frontCameraOpen = false
+            closedWhileLocked = false
+            wasLockedThisCycle = false
             resolvedForCycle = true
-            val act = if (scanDurationMs >= MIN_SCAN_DURATION_MS) Action.SHOW_UNLOCKED else Action.DISMISS
-            lastResolvedAction = act
-            return act
+            lastResolvedAction = Action.SHOW_UNLOCKED
+            return Action.SHOW_UNLOCKED
+        }
+        // Fingerprint / PIN unlock when device was locked without opening front camera
+        if (wasLockedThisCycle && hasFingerprintHardware) {
+            wasLockedThisCycle = false
+            resolvedForCycle = true
+            lastResolvedAction = Action.SHOW_FINGERPRINT_UNLOCKED
+            return Action.SHOW_FINGERPRINT_UNLOCKED
         }
         val hadActive = frontCameraOpen || closedWhileLocked || lastResolvedAction != Action.NONE
         reset()
@@ -132,7 +148,7 @@ class FaceUnlockTracker {
     companion object {
         const val FAST_SETTLE_MS = 180L
         const val SLOW_ERROR_SETTLE_MS = 340L
-        const val MIN_SCAN_DURATION_MS = 100L
+        const val MIN_SCAN_DURATION_MS = 0L
         const val FAILURE_MIN_SCAN_MS = 2600L
     }
 }

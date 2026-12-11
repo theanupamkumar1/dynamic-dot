@@ -37,6 +37,25 @@ class DeliveryRideParserTest {
         assertEquals(72, parsed.progressPercent)
         assertFalse(parsed.isCompleted)
 
+        // Swiggy/Zomato notifications mentioning "pickup" or "driver" must stay FOOD_DELIVERY
+        val swiggyWithPickup = DeliveryRideParser.parseDeliveryRide(
+            pkg = "in.swiggy.android",
+            appName = "Swiggy",
+            rawTitle = "Delivery partner at pickup",
+            rawBody = "Driver is on the way with your order · Arriving in 12 mins",
+            rawSubText = ""
+        )
+        assertEquals(DeliveryRideKind.FOOD_DELIVERY, swiggyWithPickup.kind)
+
+        val zomatoWithPickup = DeliveryRideParser.parseDeliveryRide(
+            pkg = "com.application.zomato",
+            appName = "Zomato",
+            rawTitle = "Order waiting for pickup",
+            rawBody = "Arriving in 15 mins",
+            rawSubText = ""
+        )
+        assertEquals(DeliveryRideKind.FOOD_DELIVERY, zomatoWithPickup.kind)
+
         // Swiggy Instamart or Blinkit must map to GROCERY_DELIVERY
         val grocery = DeliveryRideParser.parseDeliveryRide(
             pkg = "com.grofers.customerapp",
@@ -115,6 +134,41 @@ class DeliveryRideParserTest {
                 hasProgress = false,
                 title = "Rate your previous trip",
                 text = "How was your ride with Amit?"
+            )
+        )
+
+        // Myntra / Flipkart / Amazon sale countdown & promo notifications must NEVER trigger DeliveryRideTask
+        assertFalse(
+            DeliveryRideParser.isDeliveryOrRideNotification(
+                pkg = "com.myntra.android",
+                channelId = "promo",
+                category = null,
+                isOngoing = true,
+                hasProgress = true,
+                title = "Hurry! Offer Ends In 👉 1:38:53",
+                text = "Shop @ End Of Reason Sale"
+            )
+        )
+        assertFalse(
+            DeliveryRideParser.isDeliveryOrRideNotification(
+                pkg = "com.flipkart.android",
+                channelId = "offers",
+                category = null,
+                isOngoing = false,
+                hasProgress = false,
+                title = "Big Billion Days Deal!",
+                text = "Min. 50% off on sneakers · Shop now"
+            )
+        )
+        assertFalse(
+            DeliveryRideParser.isDeliveryOrRideNotification(
+                pkg = "com.grofers.customerapp",
+                channelId = "promo",
+                category = null,
+                isOngoing = false,
+                hasProgress = false,
+                title = "Blinkit Weekend Steals",
+                text = "Fresh mangoes starting at ₹99"
             )
         )
 

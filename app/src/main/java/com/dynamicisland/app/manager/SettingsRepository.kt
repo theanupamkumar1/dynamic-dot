@@ -109,9 +109,11 @@ class SettingsRepository(context: Context) {
             putFloat(KEY_PILL_WIDTH, config.pillWidth)
             putFloat(KEY_PILL_HEIGHT, config.pillHeight)
             putFloat(KEY_PILL_RADIUS, config.pillRadius)
+            putFloat(KEY_PILL_EDGE_PADDING, config.pillEdgePadding)
             putFloat(KEY_CUTOUT_GAP, config.cutoutGap)
             putFloat(KEY_SPLIT_SPACING, config.splitSpacing)
             putBoolean(KEY_HAPTICS, config.enableHaptics)
+            putBoolean(KEY_ALERT_HAPTICS, config.enableAlertHaptics)
             putBoolean(KEY_AUTO_SPLIT, config.enableAutoSplit)
             putBoolean(KEY_TRIPPLE_STACK, config.enableTrippleStack)
             putBoolean(KEY_SWIPE_DISMISS, config.enableSwipeDismiss)
@@ -137,6 +139,7 @@ class SettingsRepository(context: Context) {
             putInt(KEY_EXPANDED_TIMEOUT_SECONDS, config.expandedTimeoutSeconds)
             putInt(KEY_SINGLE_TAP_ACTION, config.singleTapAction)
             putInt(KEY_LONG_PRESS_ACTION, config.longPressAction)
+            putInt(KEY_RIGHT_SWIPE_ACTION, config.rightSwipeAction)
             putBoolean(KEY_ENABLE_INLINE_REPLY, config.enableInlineReply)
             putInt(KEY_MAX_NOTIFICATION_LINES, config.maxNotificationLines)
             putBoolean(KEY_SHOW_NOTIFICATION_IMAGES, config.showNotificationImages)
@@ -179,6 +182,18 @@ class SettingsRepository(context: Context) {
 
     fun markInitialCutoutAutoDetected() {
         prefs.edit().putBoolean(KEY_INITIAL_CUTOUT_AUTO_DETECTED, true).apply()
+    }
+
+    private val uiPrefs: SharedPreferences = appContext.getSharedPreferences("dynamic_dot_ui_prefs", Context.MODE_PRIVATE)
+
+    fun hasCompletedOnboarding(): Boolean {
+        return uiPrefs.getBoolean(KEY_ONBOARDING_COMPLETED, false) ||
+            prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+    }
+
+    fun markOnboardingCompleted() {
+        uiPrefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, true).commit()
+        prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, true).commit()
     }
 
     fun saveCurrentAsCustomPreset(name: String): CustomPreset {
@@ -370,9 +385,11 @@ class SettingsRepository(context: Context) {
             pillWidth = prefs.getFloat(KEY_PILL_WIDTH, 108f),
             pillHeight = prefs.getFloat(KEY_PILL_HEIGHT, 34f),
             pillRadius = prefs.getFloat(KEY_PILL_RADIUS, 17f),
+            pillEdgePadding = prefs.getFloat(KEY_PILL_EDGE_PADDING, 5f),
             cutoutGap = prefs.getFloat(KEY_CUTOUT_GAP, 32f),
             splitSpacing = prefs.getFloat(KEY_SPLIT_SPACING, 10f),
             enableHaptics = prefs.getBoolean(KEY_HAPTICS, true),
+            enableAlertHaptics = prefs.getBoolean(KEY_ALERT_HAPTICS, true),
             enableAutoSplit = prefs.getBoolean(KEY_AUTO_SPLIT, true),
             enableTrippleStack = prefs.getBoolean(KEY_TRIPPLE_STACK, true),
             enableSwipeDismiss = prefs.getBoolean(KEY_SWIPE_DISMISS, true),
@@ -401,12 +418,13 @@ class SettingsRepository(context: Context) {
             expandedTimeoutSeconds = prefs.getInt(KEY_EXPANDED_TIMEOUT_SECONDS, 4),
             singleTapAction = prefs.getInt(KEY_SINGLE_TAP_ACTION, 1),
             longPressAction = prefs.getInt(KEY_LONG_PRESS_ACTION, 0),
+            rightSwipeAction = prefs.getInt(KEY_RIGHT_SWIPE_ACTION, 0),
             enableInlineReply = prefs.getBoolean(KEY_ENABLE_INLINE_REPLY, true),
             maxNotificationLines = prefs.getInt(KEY_MAX_NOTIFICATION_LINES, 6),
             showNotificationImages = prefs.getBoolean(KEY_SHOW_NOTIFICATION_IMAGES, true),
             blockNativeHeadsUp = prefs.getBoolean(KEY_BLOCK_NATIVE_HEADS_UP, false),
             animationStyle = prefs.getString(KEY_ANIMATION_STYLE, null)
-                ?: if (prefs.getBoolean(KEY_LEGACY_FAST_ANIMATIONS, false)) "expand" else "spring",
+                ?: "expand",
             landscapePosition = prefs.getString(KEY_LANDSCAPE_POSITION, "top") ?: "top",
             experienceMode = prefs.getString(KEY_EXPERIENCE_MODE, "balanced") ?: "balanced"
         )
@@ -414,6 +432,7 @@ class SettingsRepository(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "dynamic_island_settings"
+        private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_SERVICE_ACTIVE = "service_active"
         private const val KEY_POSITION = "position"
         private const val KEY_OFFSET_X = "offset_x"
@@ -421,9 +440,11 @@ class SettingsRepository(context: Context) {
         private const val KEY_PILL_WIDTH = "pill_width"
         private const val KEY_PILL_HEIGHT = "pill_height"
         private const val KEY_PILL_RADIUS = "pill_radius"
+        private const val KEY_PILL_EDGE_PADDING = "pill_edge_padding"
         private const val KEY_CUTOUT_GAP = "cutout_gap"
         private const val KEY_SPLIT_SPACING = "split_spacing"
         private const val KEY_HAPTICS = "enable_haptics"
+        private const val KEY_ALERT_HAPTICS = "enable_alert_haptics"
         private const val KEY_AUTO_SPLIT = "enable_auto_split"
         private const val KEY_TRIPPLE_STACK = "enable_tripple_stack"
         private const val KEY_SWIPE_DISMISS = "enable_swipe_dismiss"
@@ -451,6 +472,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_EXPANDED_TIMEOUT_SECONDS = "expanded_timeout_seconds"
         private const val KEY_SINGLE_TAP_ACTION = "single_tap_action"
         private const val KEY_LONG_PRESS_ACTION = "long_press_action"
+        private const val KEY_RIGHT_SWIPE_ACTION = "right_swipe_action"
         private const val KEY_ENABLE_INLINE_REPLY = "enable_inline_reply"
         private const val KEY_MAX_NOTIFICATION_LINES = "max_notification_lines"
         private const val KEY_SHOW_NOTIFICATION_IMAGES = "show_notification_images"

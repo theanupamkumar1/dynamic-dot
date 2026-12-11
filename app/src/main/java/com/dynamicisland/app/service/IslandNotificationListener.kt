@@ -6,9 +6,11 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Person
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -41,6 +43,7 @@ import com.dynamicisland.app.manager.IslandStateManager
 import com.dynamicisland.app.model.*
 import com.dynamicisland.app.util.ClockNotificationKind
 import com.dynamicisland.app.util.DeliveryRideParser
+import com.dynamicisland.app.util.NativeHeadsUpHelper
 import com.dynamicisland.app.util.NotificationFilterHelper
 import kotlinx.coroutines.*
 import java.util.concurrent.ConcurrentHashMap
@@ -75,9 +78,35 @@ class IslandNotificationListener : NotificationListenerService() {
         }
     }
 
+    private val channelSyncReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == NativeHeadsUpHelper.ACTION_SYNC_HEADS_UP_CHANNELS) {
+                val cfg = try {
+                    com.dynamicisland.app.manager.SettingsRepository.getInstance(applicationContext).configFlow.value
+                } catch (_: Exception) {
+                    com.dynamicisland.app.model.CutoutConfig()
+                }
+                scope.launch(Dispatchers.IO) {
+                    NativeHeadsUpHelper.syncAllPackagesHeadsUpChannels(
+                        this@IslandNotificationListener,
+                        cfg.blockNativeHeadsUp
+                    )
+                }
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         setupStateCallbacks()
+        try {
+            val filter = IntentFilter(NativeHeadsUpHelper.ACTION_SYNC_HEADS_UP_CHANNELS)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(channelSyncReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(channelSyncReceiver, filter)
+            }
+        } catch (_: Exception) {}
         try {
             initMediaSessionManager()
         } catch (_: Exception) {}
@@ -86,6 +115,20 @@ class IslandNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         initMediaSessionManager()
+        try {
+            val cfg = com.dynamicisland.app.manager.SettingsRepository.getInstance(applicationContext).configFlow.value
+            if (cfg.blockNativeHeadsUp &&
+                !NativeHeadsUpHelper.hasWriteSecureSettings(applicationContext) &&
+                NativeHeadsUpHelper.hasCompanionDeviceAssociation(applicationContext)
+            ) {
+                scope.launch(Dispatchers.IO) {
+                    NativeHeadsUpHelper.syncAllPackagesHeadsUpChannels(
+                        this@IslandNotificationListener,
+                        true
+                    )
+                }
+            }
+        } catch (_: Exception) {}
         try {
             // On service reconnect, only restore active ongoing tasks (Calls, Nav, Timers)
             // and record existing notifications so old shade notifications don't pop up as new alerts.
@@ -136,9 +179,34 @@ class IslandNotificationListener : NotificationListenerService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        try {
+            unregisterReceiver(channelSyncReceiver)
+        } catch (_: Exception) {}
         scope.cancel()
         mediaProgressJob?.cancel()
         activeMediaController?.unregisterCallback(mediaCallback)
+    }
+
+    override fun onNotificationChannelModified(
+        pkg: String?,
+        user: android.os.UserHandle?,
+        channel: android.app.NotificationChannel?,
+        modificationType: Int
+    ) {
+        super.onNotificationChannelModified(pkg, user, channel, modificationType)
+        if (pkg == null || user == null || channel == null) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            channel.importance >= NotificationManager.IMPORTANCE_HIGH
+        ) {
+            val cfg = try {
+                com.dynamicisland.app.manager.SettingsRepository.getInstance(applicationContext).configFlow.value
+            } catch (_: Exception) {
+                null
+            } ?: return
+            if (cfg.blockNativeHeadsUp && !NativeHeadsUpHelper.hasWriteSecureSettings(applicationContext)) {
+                NativeHeadsUpHelper.downgradeChannelIfNeeded(this, pkg, user, channel)
+            }
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -162,6 +230,7 @@ class IslandNotificationListener : NotificationListenerService() {
             return
         }
 
+        if (!com.dynamicisland.app.manager.SettingsRepository.getInstance(applicationContext).isServiceActiveFlow.value) return
         val config = try {
             com.dynamicisland.app.manager.SettingsRepository.getInstance(applicationContext).configFlow.value
         } catch (_: Exception) {
@@ -443,7 +512,7 @@ class IslandNotificationListener : NotificationListenerService() {
                 )
             )
             if (shouldAutoExpandIncoming && !stateManager.isKeyboardInputActive.value) {
-                stateManager.expandIsland(autoCollapseSeconds = null)
+                // Incoming calls stay in compact pill so they don't collide with native/Truecaller UI; tap to expand.
             }
             return
         } else {

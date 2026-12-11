@@ -74,8 +74,11 @@ class HardwareEventReceiver(
     private val initialFrontCameraReported = mutableSetOf<String>()
     private val faceUnlockTracker = FaceUnlockTracker()
     private val faceCheckToken = Any()
+    private val unlockSyncToken = Any()
     @Volatile private var activeTorchCameraId: String? = null
     @Volatile private var lastCallState: Int = TelephonyManager.CALL_STATE_IDLE
+    @Volatile private var lastDeviceLocked: Boolean? = null
+    @Volatile private var lastInteractive: Boolean? = null
 
     fun registerExtraMonitors(context: Context) {
         val appContext = context.applicationContext
@@ -149,6 +152,10 @@ class HardwareEventReceiver(
             }
             lastWifiConnected = onWifi
         }
+        val km = context.applicationContext.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        lastDeviceLocked = isDeviceCurrentlyLocked(km)
+        lastInteractive = pm?.isInteractive ?: true
     }
 
     fun unregisterExtraMonitors(context: Context) {
@@ -184,6 +191,7 @@ class HardwareEventReceiver(
             cameraAvailabilityCallback = null
         }
         mainHandler.removeCallbacksAndMessages(faceCheckToken)
+        mainHandler.removeCallbacksAndMessages(unlockSyncToken)
         faceUnlockTracker.reset()
         unregisterCallStateMonitor(appContext)
     }
@@ -299,6 +307,18 @@ class HardwareEventReceiver(
         }
     }
 
+    private fun getTorchStrengthInfo(cm: CameraManager, cameraId: String): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return 1 to 1
+        return try {
+            val max = cm.getCameraCharacteristics(cameraId)
+                .get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
+            val current = if (max > 1) cm.getTorchStrengthLevel(cameraId).coerceIn(1, max) else 1
+            current to max
+        } catch (_: Exception) {
+            1 to 1
+        }
+    }
+
     private fun registerTorchMonitor(context: Context) {
         try {
             val cm = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
@@ -310,7 +330,15 @@ class HardwareEventReceiver(
                     if (!hadKnownState) {
                         if (enabled) {
                             activeTorchCameraId = cameraId
-                            stateManager.postTask(FlashlightAlert(isEnabled = true, autoDismissSeconds = null))
+                            val (level, max) = getTorchStrengthInfo(cm, cameraId)
+                            stateManager.postTask(
+                                FlashlightAlert(
+                                    isEnabled = true,
+                                    autoDismissSeconds = null,
+                                    strengthLevel = level,
+                                    maxStrengthLevel = max
+                                )
+                            )
                         }
                         return
                     }
@@ -318,7 +346,15 @@ class HardwareEventReceiver(
                     if (enabled) {
                         activeTorchCameraId = cameraId
                         if (shouldEmit("torch_on", 600L)) {
-                            stateManager.postTask(FlashlightAlert(isEnabled = true, autoDismissSeconds = null))
+                            val (level, max) = getTorchStrengthInfo(cm, cameraId)
+                            stateManager.postTask(
+                                FlashlightAlert(
+                                    isEnabled = true,
+                                    autoDismissSeconds = null,
+                                    strengthLevel = level,
+                                    maxStrengthLevel = max
+                                )
+                            )
                         }
                     } else {
                         if (activeTorchCameraId == cameraId) {
@@ -328,6 +364,20 @@ class HardwareEventReceiver(
                             stateManager.removeTask("flashlight_alert")
                         }
                     }
+                }
+
+                override fun onTorchStrengthLevelChanged(cameraId: String, newStrengthLevel: Int) {
+                    if (torchStateByCamera[cameraId] != true) return
+                    activeTorchCameraId = cameraId
+                    val (_, max) = getTorchStrengthInfo(cm, cameraId)
+                    stateManager.postTask(
+                        FlashlightAlert(
+                            isEnabled = true,
+                            autoDismissSeconds = null,
+                            strengthLevel = newStrengthLevel.coerceIn(1, max.coerceAtLeast(1)),
+                            maxStrengthLevel = max.coerceAtLeast(1)
+                        )
+                    )
                 }
 
                 override fun onTorchModeUnavailable(cameraId: String) {
@@ -350,6 +400,32 @@ class HardwareEventReceiver(
                 } catch (_: Exception) {}
                 stateManager.removeTask("flashlight_alert")
             }
+
+            stateManager.onTorchStrengthChange = { requestedLevel ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    try {
+                        val camId = activeTorchCameraId ?: cm.cameraIdList.firstOrNull { id ->
+                            cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                        }
+                        if (camId != null) {
+                            val max = cm.getCameraCharacteristics(camId)
+                                .get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
+                            if (max > 1) {
+                                val clamped = requestedLevel.coerceIn(1, max)
+                                cm.turnOnTorchWithStrengthLevel(camId, clamped)
+                                stateManager.postTask(
+                                    FlashlightAlert(
+                                        isEnabled = true,
+                                        autoDismissSeconds = null,
+                                        strengthLevel = clamped,
+                                        maxStrengthLevel = max
+                                    )
+                                )
+                            }
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
         } catch (_: Exception) {}
     }
 
@@ -368,7 +444,12 @@ class HardwareEventReceiver(
             stateManager.removeTask("face_unlock_alert")
             return
         }
-        applyFaceUnlockAction(faceUnlockTracker.onKeyguardDismissed())
+        val hasFingerprint = try {
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)
+        } catch (_: Exception) {
+            false
+        }
+        applyFaceUnlockAction(faceUnlockTracker.onKeyguardDismissed(hasFingerprint))
     }
 
     private fun applyFaceUnlockAction(action: FaceUnlockTracker.Action) {
@@ -380,7 +461,8 @@ class HardwareEventReceiver(
                         FaceUnlockAlert(
                             isUnlocking = true,
                             isError = false,
-                            autoDismissSeconds = 4L
+                            autoDismissSeconds = 4L,
+                            unlockMethod = com.dynamicisland.app.model.UnlockMethod.FACE
                         )
                     )
                 }
@@ -391,7 +473,20 @@ class HardwareEventReceiver(
                         FaceUnlockAlert(
                             isUnlocking = false,
                             isError = false,
-                            autoDismissSeconds = 2L
+                            autoDismissSeconds = 2L,
+                            unlockMethod = com.dynamicisland.app.model.UnlockMethod.FACE
+                        )
+                    )
+                }
+            }
+            FaceUnlockTracker.Action.SHOW_FINGERPRINT_UNLOCKED -> {
+                if (shouldEmit("fp_unlocked", 900L)) {
+                    stateManager.postTask(
+                        FaceUnlockAlert(
+                            isUnlocking = false,
+                            isError = false,
+                            autoDismissSeconds = 2L,
+                            unlockMethod = com.dynamicisland.app.model.UnlockMethod.FINGERPRINT
                         )
                     )
                 }
@@ -411,6 +506,47 @@ class HardwareEventReceiver(
                 stateManager.removeTask("face_unlock_alert")
             }
             FaceUnlockTracker.Action.NONE -> {}
+        }
+    }
+
+    private fun isDeviceCurrentlyLocked(km: KeyguardManager?): Boolean {
+        if (km == null) return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+            km.isDeviceLocked
+        } else {
+            km.isKeyguardLocked
+        }
+    }
+
+    private fun scheduleUnlockSyncChecks(context: Context) {
+        val appContext = context.applicationContext
+        mainHandler.removeCallbacksAndMessages(unlockSyncToken)
+        val delays = longArrayOf(0L, 100L, 300L, 700L, 1500L)
+        delays.forEach { delayMs ->
+            mainHandler.postAtTime(
+                { checkDeviceUnlockTransition(appContext) },
+                unlockSyncToken,
+                android.os.SystemClock.uptimeMillis() + delayMs
+            )
+        }
+    }
+
+    private fun checkDeviceUnlockTransition(context: Context) {
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val isLocked = isDeviceCurrentlyLocked(km)
+        val isInteractive = pm?.isInteractive ?: true
+        val wasLocked = lastDeviceLocked
+        lastDeviceLocked = isLocked
+        lastInteractive = isInteractive
+
+        if (wasLocked == true && !isLocked && isInteractive) {
+            mainHandler.removeCallbacksAndMessages(unlockSyncToken)
+            onScreenLockStateChanged(true)
+            onFastKeyguardDismissed(context)
+        } else if (isLocked && wasLocked != true) {
+            faceUnlockTracker.onLockedObserved()
+            onScreenLockStateChanged(false)
         }
     }
 
@@ -762,6 +898,7 @@ class HardwareEventReceiver(
     }
 
     override fun onReceive(context: Context, intent: Intent?) {
+        if (!SettingsRepository.getInstance(context).isServiceActiveFlow.value) return
         when (intent?.action) {
             Intent.ACTION_POWER_CONNECTED -> {
                 handleBatteryChange(context, isPluggedEvent = true)
@@ -839,14 +976,26 @@ class HardwareEventReceiver(
             Intent.ACTION_SCREEN_OFF -> {
                 mainHandler.removeCallbacksAndMessages(faceCheckToken)
                 applyFaceUnlockAction(faceUnlockTracker.onScreenOff())
+                faceUnlockTracker.onLockedObserved()
+                lastDeviceLocked = true
+                lastInteractive = false
                 onScreenLockStateChanged(false)
+                scheduleUnlockSyncChecks(context)
             }
             Intent.ACTION_SCREEN_ON -> {
                 val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-                val isLocked = km?.isKeyguardLocked ?: false
+                val isLocked = isDeviceCurrentlyLocked(km) || (km?.isKeyguardLocked == true)
+                if (isLocked) {
+                    faceUnlockTracker.onLockedObserved()
+                }
                 onScreenLockStateChanged(!isLocked)
+                scheduleUnlockSyncChecks(context)
             }
-            Intent.ACTION_USER_PRESENT -> {
+            Intent.ACTION_USER_PRESENT,
+            Intent.ACTION_USER_UNLOCKED -> {
+                mainHandler.removeCallbacksAndMessages(unlockSyncToken)
+                lastDeviceLocked = false
+                lastInteractive = true
                 onScreenLockStateChanged(true)
                 onFastKeyguardDismissed(context)
             }
@@ -891,12 +1040,21 @@ class HardwareEventReceiver(
                     isFast -> "Fast Charging"
                     else -> "Charging"
                 }
+                val chargeTimeMs = if (isCharging && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    try {
+                        val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+                        bm?.computeChargeTimeRemaining()?.takeIf { it > 0L }
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else null
                 stateManager.postTask(
                     ChargingAlert(
                         batteryPercent = pct,
                         isCharging = isCharging,
                         isFastCharging = isFast,
-                        wattage = chargeLabel
+                        wattage = chargeLabel,
+                        chargeTimeRemainingMs = chargeTimeMs
                     )
                 )
             }
@@ -1047,22 +1205,9 @@ class HardwareEventReceiver(
         val state = intent.getIntExtra(WifiManager.EXTRA_WIFI_STATE, WifiManager.WIFI_STATE_UNKNOWN)
         val prev = intent.getIntExtra(WifiManager.EXTRA_PREVIOUS_WIFI_STATE, WifiManager.WIFI_STATE_UNKNOWN)
         if (state == prev) return
-        if (lastWifiState == -1) {
-            lastWifiState = state
-            return
-        }
         lastWifiState = state
-        when (state) {
-            WifiManager.WIFI_STATE_ENABLED -> {
-                if (shouldEmit("wifi_on", 1500L)) {
-                    stateManager.postTask(WifiAlert(isConnected = true, label = "Wi-Fi On"))
-                }
-            }
-            WifiManager.WIFI_STATE_DISABLED -> {
-                if (shouldEmit("wifi_off", 1500L)) {
-                    stateManager.postTask(WifiAlert(isConnected = false, label = "Wi-Fi Off"))
-                }
-            }
+        if (state == WifiManager.WIFI_STATE_DISABLED) {
+            lastWifiConnected = false
         }
     }
 
@@ -1156,6 +1301,9 @@ class HardwareEventReceiver(
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    addAction(Intent.ACTION_USER_UNLOCKED)
+                }
             }
         }
     }

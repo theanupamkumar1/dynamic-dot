@@ -233,10 +233,10 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 channelId,
-                "Dynamic Island Core Service",
+                "Dynamic Dot Core Service",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Keeps Dynamic Island running smoothly"
+                description = "Keeps Dynamic Dot running smoothly"
                 setShowBadge(false)
             }
             notificationManager.createNotificationChannel(channel)
@@ -368,6 +368,7 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
     }
 
     private fun observeStateForHitboxResizing() {
+        var lastAppliedMode: IslandMode? = null
         serviceScope.launch {
             kotlinx.coroutines.flow.combine(
                 stateManager.islandMode,
@@ -385,6 +386,12 @@ class IslandOverlayService : LifecycleService(), SavedStateRegistryOwner, ViewMo
                     attachFallbackOverlayWindow()
                 }
                 composeView?.visibility = View.VISIBLE
+                val isShrinkingFromExpanded =
+                    lastAppliedMode == IslandMode.EXPANDED && mode != IslandMode.EXPANDED
+                if (isShrinkingFromExpanded) {
+                    delay(if (config.animationStyle == "expand") 420L else 680L)
+                }
+                lastAppliedMode = mode
                 applyWindowLayout(mode, config, keyboardActive)
             }
         }

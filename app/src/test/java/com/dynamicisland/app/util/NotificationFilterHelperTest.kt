@@ -616,7 +616,7 @@ class NotificationFilterHelperTest {
             maxNotificationLines = 6,
             maxExpandedWidthDp = 364f
         )
-        assertTrue(shortMsg.widthDp in 248f..270f)
+        assertEquals(364f, shortMsg.widthDp, 0.1f)
         assertTrue(shortMsg.heightDp in 94f..110f)
 
         val twoActionMsg = NotificationFilterHelper.computeNotificationCardSizeDp(
@@ -629,7 +629,7 @@ class NotificationFilterHelperTest {
             maxNotificationLines = 6,
             maxExpandedWidthDp = 364f
         )
-        assertTrue(twoActionMsg.widthDp in 300f..320f)
+        assertEquals(364f, twoActionMsg.widthDp, 0.1f)
         assertTrue(twoActionMsg.heightDp in 130f..155f)
 
         val longMsgWithPhoto = NotificationFilterHelper.computeNotificationCardSizeDp(

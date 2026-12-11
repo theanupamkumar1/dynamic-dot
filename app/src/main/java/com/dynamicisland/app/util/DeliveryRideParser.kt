@@ -72,16 +72,13 @@ object DeliveryRideParser {
         "in.amazon.mshop.android.shopping",
         "com.amazon.mshop.android.shopping",
         "com.flipkart.android",
-        "com.myntra.android",
-        "com.meesho.supply",
-        "com.nykaa.app",
         "com.delhivery",
         "com.bluedart.android",
         "com.porter.android"
     )
 
     private val promoRejectRegex = Regex(
-        """\b(\d+%\s*off|flat\s*(?:₹|rs\.?|inr|\$)?\s*\d+\s*off|coupon|promo\s*code|discount|flash\s*sale|cashback|win\s+₹|craving|hungry\?|miss\s+your|rate\s+your|how\s+was\s+your|review\s+your|refer\s+a\s+friend|order\s+now|book\s+your\s+ride\s+now|weekend\s+deal)\b""",
+        """\b(\d+%\s*off|min\.?\s*\d+%\s*off|up\s*to\s*\d+%\s*off|flat\s*(?:₹|rs\.?|inr|\$)?\s*\d+\s*off|coupon|promo\s*code|discount|flash\s*sale|end\s+of\s+reason\s+sale|midnight\s+steals?|offer\s+ends?\s+in|ends?\s+in|hurry!?|shop\s*now|shop\s*@|grab\s*now|limited\s*time|deal\s+of\s+the\s+day|weekend\s+deal|mega\s+sale|cashback|win\s+₹|craving|hungry\?|miss\s+your|rate\s+your|how\s+was\s+your|review\s+your|refer\s+a\s+friend|order\s+now|book\s+(?:your\s+ride\s+)?now)\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -127,24 +124,36 @@ object DeliveryRideParser {
     fun inferKind(pkg: String, combinedText: String): DeliveryRideKind {
         val p = pkg.lowercase()
         val lower = combinedText.lowercase()
+        // 1. Package-first classification so food/grocery/parcel apps never get mislabeled
+        // as CAB_RIDE just because their text mentions "pickup", "driver", or "auto".
         if (p == "com.ubercab.eats" || p.contains("ubereats")) return DeliveryRideKind.FOOD_DELIVERY
-        if (lower.contains("instamart") || p in groceryPackages ||
+        if (lower.contains("instamart") || lower.contains("amazon now") ||
+            p in groceryPackages ||
             p.contains("blinkit") || p.contains("grofers") || p.contains("zepto") ||
             p.contains("bigbasket") || p.contains("dunzo") || p.contains("instacart")
         ) {
             return DeliveryRideKind.GROCERY_DELIVERY
         }
+        if (p in foodPackages ||
+            p.contains("swiggy") || p.contains("zomato") || p.contains("doordash")
+        ) {
+            return DeliveryRideKind.FOOD_DELIVERY
+        }
         if (p in cabRidePackages ||
             p.contains("ubercab") || p.contains("olacabs") || p.contains("rapido") ||
             p.contains("indrive") || p.contains("nammayatri") || p.contains("blusmart") ||
-            p.contains("lyft") ||
-            Regex("""\b(cab|taxi|auto|captain|driver|pickup|trip\s+started|on\s+trip|pin\s*[:#]?\s*\d{4})\b""").containsMatchIn(lower)
+            p.contains("lyft")
         ) {
             return DeliveryRideKind.CAB_RIDE
         }
-        if (p in parcelPackages ||
-            Regex("""\b(parcel|package|courier|shipment|shipped|dispatched|awb|flipkart|amazon)\b""").containsMatchIn(lower)
-        ) {
+        if (p in parcelPackages) {
+            return DeliveryRideKind.PARCEL_DELIVERY
+        }
+        // 2. Fallback text heuristics only for uncategorized packages
+        if (Regex("""\b(cab|taxi|auto|captain|driver|pickup|trip\s+started|on\s+trip|pin\s*[:#]?\s*\d{4})\b""").containsMatchIn(lower)) {
+            return DeliveryRideKind.CAB_RIDE
+        }
+        if (Regex("""\b(parcel|package|courier|shipment|shipped|dispatched|awb|flipkart|amazon)\b""").containsMatchIn(lower)) {
             return DeliveryRideKind.PARCEL_DELIVERY
         }
         return DeliveryRideKind.FOOD_DELIVERY
@@ -188,23 +197,36 @@ object DeliveryRideParser {
 
         val hasLiveStatus = liveStatusRegex.containsMatchIn(combined)
         val hasStrongPhrase = strongDeliveryOrRidePhraseRegex.containsMatchIn(combined)
+        val hasOtpOrPlate = Regex("""\b(?:otp|pin)\s*[:#\-]?\s*\d{4,6}\b""", RegexOption.IGNORE_CASE).containsMatchIn(combined)
 
-        // Never hijack promo/coupon/rating notifications unless an explicit live status + progress exists
-        if (promoRejectRegex.containsMatchIn(combined) && !hasProgress && !hasStrongPhrase) {
+        // Always reject promotional / sale / offer-countdown notifications (e.g. Myntra/Flipkart/Amazon sales)
+        // unless they carry an explicit delivery/cab tracking phrase or ride OTP.
+        if (promoRejectRegex.containsMatchIn(combined) && !hasStrongPhrase && !hasOtpOrPlate) {
             return false
         }
 
         val knownApp = isDeliveryOrRidePackage(pkg)
         if (knownApp) {
-            val lowerChannel = channelId?.lowercase().orEmpty()
-            val liveChannel = lowerChannel.isNotBlank() && liveChannelRegex.containsMatchIn(lowerChannel)
-            val hasOtpOrEta = shortCriticalText.isNotBlank() ||
-                Regex("""\b\d{1,3}\s*(?:min|mins|m)\b""", RegexOption.IGNORE_CASE).containsMatchIn(combined) ||
-                Regex("""\b(?:otp|pin)\s*[:#\-]?\s*\d{4,6}\b""", RegexOption.IGNORE_CASE).containsMatchIn(combined)
-            return hasProgress ||
-                isOngoing ||
-                hasLiveStatus ||
-                (liveChannel && hasOtpOrEta)
+            val isBroadShoppingApp = lowerPkg in setOf(
+                "in.amazon.mshop.android.shopping",
+                "com.amazon.mshop.android.shopping",
+                "com.flipkart.android"
+            )
+            // Broad shopping apps (Amazon/Flipkart) must be live ongoing/progress/quick-delivery (e.g. Amazon Now / Minutes)
+            // and explicitly carry live delivery status — never treat ordinary shopping alerts as tracking.
+            if (isBroadShoppingApp) {
+                val hasQuickCommerceHint = Regex("""\b(amazon\s*now|fresh|minutes|arriving\s+in|\d{1,2}\s*mins?\b|out\s+for\s+delivery|delivery\s+partner)\b""", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(combined)
+                return (isOngoing || hasProgress || shortCriticalText.isNotBlank()) && (hasLiveStatus || hasQuickCommerceHint)
+            }
+
+            // Quick delivery (Blinkit, Zepto, bbnow, Swiggy, Zomato) & Cabs (Ola, Uber, Rapido):
+            // Must be live panel data (ongoing / progress / Live Update chip) OR carry explicit active tracking status.
+            return isOngoing ||
+                hasProgress ||
+                shortCriticalText.isNotBlank() ||
+                hasStrongPhrase ||
+                hasOtpOrPlate
         }
 
         // Unknown packages must explicitly look like live delivery/cab tracking AND carry progress/ongoing

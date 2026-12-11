@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
@@ -46,13 +47,14 @@ import com.dynamicisland.app.model.*
 fun CompactPillView(
     task: IslandTask?,
     cutoutGapDp: Float = 32f,
+    edgePaddingDp: Float = 5f,
     theme: IslandTheme = IslandTheme.REGULAR,
     dynamicWaveColor: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     if (task == null) return
 
-    val nothingRed = Color(0xFFD71921)
+    val nothingRed = Color(0xFFD71A21)
     val nothingGreen = Color(0xFF00D26A)
     val defaultWaveGreen = Color(0xFF22C55E)
     val textFontFamily = if (theme == IslandTheme.NOTHING) FontFamily.Monospace else FontFamily.Default
@@ -61,7 +63,7 @@ fun CompactPillView(
         cutoutGapDp = cutoutGapDp,
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = edgePaddingDp.coerceIn(2f, 20f).dp)
     ) {
         if (theme == IslandTheme.NOTHING) {
             NothingCompactPillContent(task = task, cutoutGapDp = cutoutGapDp)
@@ -181,7 +183,8 @@ fun CompactPillView(
                         color = nothingGreen,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = textFontFamily,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Clip
@@ -192,29 +195,22 @@ fun CompactPillView(
             // 3. TIMER / STOPWATCH (Icon + Live MM:SS flanking cutout)
             is TimerTask -> {
                 val accent = if (task.isStopwatch) Color(0xFF0A84FF) else Color(0xFFFF9F0A)
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (task.isStopwatch) Icons.Default.Timer else Icons.Default.HourglassEmpty,
-                        contentDescription = if (task.isStopwatch) "Stopwatch" else "Timer",
-                        tint = accent,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
+                Icon(
+                    imageVector = if (task.isStopwatch) Icons.Default.Timer else Icons.Default.HourglassEmpty,
+                    contentDescription = if (task.isStopwatch) "Stopwatch" else "Timer",
+                    tint = accent,
+                    modifier = Modifier.size(16.dp)
+                )
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
                 Text(
                     text = formatPillClock(task.remainingSeconds),
                     color = if (task.isRunning) accent else Color.White.copy(alpha = 0.65f),
-                    fontSize = 11.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = textFontFamily,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip
@@ -310,9 +306,10 @@ fun CompactPillView(
                 Text(
                     text = formatPillClock(task.durationSeconds),
                     color = if (task.isRecording) nothingRed else Color.White.copy(alpha = 0.7f),
-                    fontSize = 11.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = textFontFamily,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip
@@ -324,29 +321,21 @@ fun CompactPillView(
                 val batteryColor = when {
                     task.isLowBattery -> Color(0xFFEF4444)
                     task.isFullyCharged -> Color(0xFF3B82F6)
-                    else -> nothingGreen
+                    else -> Color(0xFF30D158)
                 }
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(batteryColor.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (task.isLowBattery) Icons.Default.BatteryAlert else Icons.Default.Bolt,
-                        contentDescription = "Battery Alert",
-                        tint = batteryColor,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
+                Icon(
+                    imageVector = if (task.isLowBattery) Icons.Default.BatteryAlert else Icons.Default.Bolt,
+                    contentDescription = "Battery Alert",
+                    tint = batteryColor,
+                    modifier = Modifier.size(17.dp)
+                )
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
                 Canvas(modifier = Modifier.size(18.dp)) {
-                    val strokeW = 2.2.dp.toPx()
+                    val strokeW = 2.5.dp.toPx()
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.2f),
+                        color = Color(0xFF262A38),
                         style = Stroke(strokeW)
                     )
                     drawArc(
@@ -354,27 +343,19 @@ fun CompactPillView(
                         startAngle = -90f,
                         sweepAngle = ((task.batteryPercent / 100f).coerceIn(0f, 1f)) * 360f,
                         useCenter = false,
-                        style = Stroke(strokeW)
+                        style = Stroke(strokeW, cap = StrokeCap.Round)
                     )
                 }
             }
 
             // 7. EARBUDS CONNECTED (Headphones Icon + Honest Battery Ring or Connected Dot)
             is EarbudsTask -> {
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Headphones,
-                        contentDescription = "Earbuds",
-                        tint = Color.White,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Headphones,
+                    contentDescription = "Earbuds",
+                    tint = Color.White,
+                    modifier = Modifier.size(17.dp)
+                )
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
@@ -386,22 +367,22 @@ fun CompactPillView(
                 if (knownBattery != null) {
                     val pct = (knownBattery / 100f).coerceIn(0f, 1f)
                     Canvas(modifier = Modifier.size(18.dp)) {
-                        val strokeW = 2.dp.toPx()
-                        drawCircle(color = Color.White.copy(alpha = 0.2f), style = Stroke(strokeW))
+                        val strokeW = 2.5.dp.toPx()
+                        drawCircle(color = Color(0xFF262A38), style = Stroke(strokeW))
                         drawArc(
-                            color = nothingGreen,
+                            color = Color(0xFF30D158),
                             startAngle = -90f,
                             sweepAngle = pct * 360f,
                             useCenter = false,
-                            style = Stroke(strokeW)
+                            style = Stroke(strokeW, cap = StrokeCap.Round)
                         )
                     }
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
+                            .size(8.dp)
                             .clip(CircleShape)
-                            .background(nothingGreen)
+                            .background(Color(0xFF30D158))
                     )
                 }
             }
@@ -409,43 +390,26 @@ fun CompactPillView(
             // 8. HOTSPOT / TETHERING (Hotspot Icon + Connected Device Count flanking cutout)
             is HotspotTask -> {
                 val deviceCount = task.connectedDevices ?: 0
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(nothingGreen.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.WifiTethering,
-                        contentDescription = "Hotspot",
-                        tint = nothingGreen,
-                        modifier = Modifier.size(12.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Link,
+                    contentDescription = "Hotspot",
+                    tint = Color(0xFF30D158),
+                    modifier = Modifier.size(17.dp)
+                )
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Devices,
-                        contentDescription = "Connected Devices",
-                        tint = nothingGreen,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = "$deviceCount",
-                        color = Color.White,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip
-                    )
-                }
+                Text(
+                    text = "$deviceCount",
+                    color = Color(0xFF30D158),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = textFontFamily,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
+                )
             }
 
             // 9. SILENT / VIBRATE / RING MODE ALERTS (Icon flanking cutout, zero "Silent mode" text)
@@ -460,47 +424,40 @@ fun CompactPillView(
                     RingerState.VIBRATE -> Icons.Default.Vibration
                     RingerState.RING -> Icons.Default.NotificationsActive
                 }
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(ringerColor.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = ringerIcon,
-                        contentDescription = "Ringer Mode",
-                        tint = ringerColor,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
+                Icon(
+                    imageVector = ringerIcon,
+                    contentDescription = "Ringer Mode",
+                    tint = ringerColor,
+                    modifier = Modifier.size(16.dp)
+                )
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
                 Box(
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
-                        .background(ringerColor.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(ringerColor)
-                    )
-                }
+                        .background(ringerColor)
+                )
             }
 
-            // 10. FACE UNLOCK (Hardware Cutout Scanner + Apple Animated Padlock flanking cutout)
+            // 10. FACE / FINGERPRINT UNLOCK (Animated Face or Fingerprint + Animated Padlock flanking cutout)
             is FaceUnlockAlert -> {
-                CutoutCameraScanner(
-                    isUnlocking = task.isUnlocking,
-                    isError = task.isError,
-                    theme = theme,
-                    sizeDp = 19.dp
-                )
+                if (task.unlockMethod == UnlockMethod.FINGERPRINT) {
+                    AnimatedFingerprintIcon(
+                        isUnlocking = task.isUnlocking,
+                        isError = task.isError,
+                        theme = theme,
+                        sizeDp = 20.dp
+                    )
+                } else {
+                    RadialRingFaceIcon(
+                        isUnlocking = task.isUnlocking,
+                        isError = task.isError,
+                        theme = theme,
+                        sizeDp = 20.dp
+                    )
+                }
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
@@ -514,82 +471,58 @@ fun CompactPillView(
 
             // 11. DO NOT DISTURB (Moon Badge + DoNotDisturb Icon flanking cutout)
             is DndAlert -> {
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF5E5CE6).copy(alpha = 0.25f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DarkMode,
-                        contentDescription = "DND",
-                        tint = Color(0xFF5E5CE6),
-                        modifier = Modifier.size(12.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(cutoutGapDp.dp))
-
                 Icon(
-                    imageVector = Icons.Default.DoNotDisturbOn,
-                    contentDescription = "DND Active",
+                    imageVector = Icons.Default.DarkMode,
+                    contentDescription = "DND",
                     tint = Color(0xFF5E5CE6),
                     modifier = Modifier.size(16.dp)
                 )
-            }
-
-            // 12. FLIGHT MODE (Orange Airplane Badge + Signal Off Icon flanking cutout)
-            is FlightModeAlert -> {
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFFF9F0A).copy(alpha = 0.25f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Flight,
-                        contentDescription = "Flight",
-                        tint = Color(0xFFFF9F0A),
-                        modifier = Modifier.size(12.dp)
-                    )
-                }
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (task.isEnabled) Color(0xFF5E5CE6) else Color(0xFF52525B))
+                )
+            }
+
+            // 12. FLIGHT MODE (Orange Airplane Icon + Amber Dot flanking cutout)
+            is FlightModeAlert -> {
                 Icon(
                     imageVector = Icons.Default.AirplanemodeActive,
-                    contentDescription = "Airplane Active",
+                    contentDescription = "Flight",
                     tint = Color(0xFFFF9F0A),
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(16.dp)
+                )
+
+                Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (task.isEnabled) Color(0xFFFF9F0A) else Color(0xFF52525B))
                 )
             }
 
             // 13. BLUETOOTH CONNECTED / DISCONNECTED (Bluetooth Icon + Green/Red Dot flanking cutout)
             is BluetoothAlert -> {
                 val btTint = if (task.isConnected) Color(0xFF0A84FF) else Color(0xFF9CA3AF)
-                val dotColor = if (task.isConnected) nothingGreen else nothingRed
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(btTint.copy(alpha = if (task.isConnected) 0.22f else 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (task.isConnected) Icons.Default.Bluetooth else Icons.Default.BluetoothDisabled,
-                        contentDescription = "Bluetooth",
-                        tint = btTint,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
+                val dotColor = if (task.isConnected) Color(0xFF30D158) else nothingRed
+                Icon(
+                    imageVector = if (task.isConnected) Icons.Default.Bluetooth else Icons.Default.BluetoothDisabled,
+                    contentDescription = "Bluetooth",
+                    tint = btTint,
+                    modifier = Modifier.size(16.dp)
+                )
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
                 Box(
                     modifier = Modifier
-                        .size(12.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
                         .background(dotColor)
                 )
@@ -627,98 +560,70 @@ fun CompactPillView(
             // 16b. LIVE DELIVERY & CAB / RIDE TRACKING (Vehicle/Courier Badge + ETA / Progress flanking cutout)
             is DeliveryRideTask -> {
                 val accent = deliveryRideAccent(task)
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = deliveryRideIcon(task.kind),
-                        contentDescription = task.appName.ifBlank { "Delivery / Ride" },
-                        tint = accent,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(cutoutGapDp.dp))
-
-                if (task.etaText.isNotBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        val pct = task.progressPercent
-                        if (pct != null) {
-                            Canvas(modifier = Modifier.size(13.dp)) {
-                                val strokeW = 1.8.dp.toPx()
-                                drawCircle(color = Color.White.copy(alpha = 0.22f), style = Stroke(strokeW))
-                                drawArc(
-                                    color = accent,
-                                    startAngle = -90f,
-                                    sweepAngle = ((pct / 100f).coerceIn(0f, 1f)) * 360f,
-                                    useCenter = false,
-                                    style = Stroke(strokeW)
-                                )
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(accent)
-                            )
-                        }
-                        Text(
-                            text = task.etaText,
-                            color = accent,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = if (theme == IslandTheme.NOTHING) FontFamily.Monospace else FontFamily.Default,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip
-                        )
-                    }
-                } else {
-                    val pct = (task.progressPercent ?: ((task.currentStageIndex + 1) * 25)).coerceIn(0, 100)
-                    Canvas(modifier = Modifier.size(18.dp)) {
-                        val strokeW = 2.dp.toPx()
-                        drawCircle(color = Color.White.copy(alpha = 0.2f), style = Stroke(strokeW))
-                        drawArc(
-                            color = accent,
-                            startAngle = -90f,
-                            sweepAngle = (pct / 100f) * 360f,
-                            useCenter = false,
-                            style = Stroke(strokeW)
-                        )
-                    }
-                }
-            }
-
-            // 16. DOWNLOAD / TRANSFER PROGRESS (Download Icon + Progress Ring flanking cutout)
-            is ProgressTask -> {
                 Icon(
-                    imageVector = Icons.Default.Downloading,
-                    contentDescription = "Progress",
-                    tint = Color(0xFF0A84FF),
+                    imageVector = deliveryRideIcon(task.kind),
+                    contentDescription = task.appName.ifBlank { "Delivery / Ride" },
+                    tint = accent,
                     modifier = Modifier.size(17.dp)
                 )
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
+                if (task.etaText.isNotBlank()) {
+                    Text(
+                        text = task.etaText,
+                        color = accent,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = textFontFamily,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
+                } else {
+                    val pct = (task.progressPercent ?: ((task.currentStageIndex + 1) * 25)).coerceIn(0, 100)
+                    Canvas(modifier = Modifier.size(18.dp)) {
+                        val strokeW = 2.5.dp.toPx()
+                        drawCircle(color = Color(0xFF262A38), style = Stroke(strokeW))
+                        drawArc(
+                            color = accent,
+                            startAngle = -90f,
+                            sweepAngle = (pct / 100f) * 360f,
+                            useCenter = false,
+                            style = Stroke(strokeW, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+            }
+
+            // 16. DOWNLOAD / TRANSFER PROGRESS (Progress Ring + % flanking cutout)
+            is ProgressTask -> {
                 Canvas(modifier = Modifier.size(18.dp)) {
-                    val strokeW = 2.dp.toPx()
-                    drawCircle(color = Color.White.copy(alpha = 0.2f), style = Stroke(strokeW))
+                    val strokeW = 2.5.dp.toPx()
+                    drawCircle(color = Color(0xFF262A38), style = Stroke(strokeW))
                     drawArc(
-                        color = Color(0xFF0A84FF),
+                        color = Color(0xFF4DA3FF),
                         startAngle = -90f,
                         sweepAngle = ((task.progressPercent / 100f).coerceIn(0f, 1f)) * 360f,
                         useCenter = false,
-                        style = Stroke(strokeW)
+                        style = Stroke(strokeW, cap = StrokeCap.Round)
                     )
                 }
+
+                Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+
+                Text(
+                    text = "${task.progressPercent}%",
+                    color = Color(0xFF4DA3FF),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = textFontFamily,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
+                )
             }
 
             // 17. FLASHLIGHT ALERT (Flashlight Icon + Amber Dot flanking cutout)
@@ -760,6 +665,10 @@ fun CompactPillView(
                                 .border(0.5.dp, Color.White.copy(alpha = 0.25f), CircleShape)
                         )
                     } else {
+                        val isChatNotif = task.replyActionIntent != null || task.actions.any {
+                            val t = it.title.lowercase()
+                            t.contains("reply") || t.contains("mark as read") || t.contains("mark read")
+                        }
                         Box(
                             modifier = Modifier
                                 .size(22.dp)
@@ -768,8 +677,8 @@ fun CompactPillView(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Sms,
-                                contentDescription = "Message",
+                                imageVector = if (isChatNotif) Icons.Default.Sms else Icons.Default.Notifications,
+                                contentDescription = if (isChatNotif) "Message" else "Notification",
                                 tint = Color.White,
                                 modifier = Modifier.size(13.dp)
                             )
@@ -813,49 +722,55 @@ fun CompactPillView(
             }
 
             is WifiAlert -> {
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (task.isConnected) Color(0xFF0A84FF).copy(alpha = 0.22f)
-                            else Color.White.copy(alpha = 0.10f)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (task.isConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
-                        contentDescription = "Wi-Fi",
-                        tint = if (task.isConnected) Color(0xFF0A84FF) else Color(0xFFA1A1AA),
-                        modifier = Modifier.size(12.dp)
-                    )
-                }
+                Icon(
+                    imageVector = if (task.isConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
+                    contentDescription = "Wi-Fi",
+                    tint = if (task.isConnected) Color(0xFF0A84FF) else Color(0xFFA1A1AA),
+                    modifier = Modifier.size(17.dp)
+                )
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
                 Box(
                     modifier = Modifier
-                        .size(10.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
-                        .background(if (task.isConnected) nothingGreen else Color(0xFF52525B))
+                        .background(if (task.isConnected) Color(0xFF30D158) else Color(0xFF52525B))
                 )
             }
 
             is CalibrationTask -> {
-                // Visual camera cutout gap guide: side markers flank the protected cutoutGapDp zone
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF3B82F6))
-                )
-                Spacer(modifier = Modifier.width(cutoutGapDp.dp))
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF3B82F6))
-                )
+                if (task.showEdgePaddingPreview) {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFC84B31).copy(alpha = 0.25f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = "Left Preview",
+                            tint = Color(0xFFC84B31),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF30D158).copy(alpha = 0.25f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Bolt,
+                            contentDescription = "Right Preview",
+                            tint = Color(0xFF30D158),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
             }
 
             else -> {
@@ -889,10 +804,10 @@ private fun CompactCutoutPillLayout(
             if (placeables.size >= 3) {
                 val left = placeables[0]
                 val right = placeables[placeables.lastIndex]
-                val gapLeft = (w - gapPx) / 2
-                val gapRight = gapLeft + gapPx
-                val leftX = (gapLeft - left.width).coerceAtLeast(0)
-                val rightX = gapRight.coerceAtMost((w - right.width).coerceAtLeast(0))
+                val gapLeft = ((w - gapPx) / 2).coerceAtLeast(0)
+                val gapRight = (gapLeft + gapPx).coerceAtMost(w)
+                val leftX = 0.coerceAtMost((gapLeft - left.width).coerceAtLeast(0))
+                val rightX = (w - right.width).coerceAtLeast(gapRight.coerceAtMost(w))
                 left.placeRelative(leftX, (h - left.height) / 2)
                 right.placeRelative(rightX, (h - right.height) / 2)
             } else {
@@ -1063,32 +978,19 @@ private fun NothingCompactPillContent(
             }
         }
 
-        // 03. TIMER / STOPWATCH (Pulsing Red Dot + Doto MM:SS)
+        // 03. TIMER / STOPWATCH (Red Hourglass + Thick White Doto MM:SS)
         is TimerTask -> {
-            val dotAlpha = if (task.isRunning) {
-                val tr = rememberInfiniteTransition(label = "n_timer_dot")
-                val a by tr.animateFloat(1f, 0.25f, infiniteRepeatable(tween(550), RepeatMode.Reverse), label = "ntd")
-                a
-            } else 0.45f
-            Box(
-                modifier = Modifier
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .border(1.dp, Color(0xFF2A2A2A), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background((if (task.isStopwatch) Color.White else NothingRed).copy(alpha = dotAlpha))
-                )
-            }
+            Icon(
+                imageVector = if (task.isStopwatch) Icons.Default.Timer else Icons.Default.HourglassEmpty,
+                contentDescription = if (task.isStopwatch) "Stopwatch" else "Timer",
+                tint = NothingRed,
+                modifier = Modifier.size(16.dp)
+            )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             Text(
                 text = formatPillClock(task.remainingSeconds),
                 color = if (task.isRunning) Color.White else Color(0xFFA1A1AA),
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily,
                 maxLines = 1,
@@ -1145,21 +1047,13 @@ private fun NothingCompactPillContent(
             }
         }
 
-        // 03c. DELIVERY / CAB RIDE ("ORDER •••• 6m" or "RIDE •••• 3m" in Nothing Red)
+        // 03c. DELIVERY / CAB RIDE (Icon + ETA in Nothing Red)
         is DeliveryRideTask -> {
-            val tag = when (task.kind) {
-                DeliveryRideKind.CAB_RIDE -> "RIDE"
-                DeliveryRideKind.PARCEL_DELIVERY -> "PACK"
-                else -> "ORDER"
-            }
-            Text(
-                text = tag,
-                color = Color(0xFFD4D4D8),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 1.sp,
-                maxLines = 1
+            Icon(
+                imageVector = deliveryRideIcon(task.kind),
+                contentDescription = task.appName.ifBlank { "Delivery" },
+                tint = NothingRed,
+                modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             Text(
@@ -1173,7 +1067,7 @@ private fun NothingCompactPillContent(
             )
         }
 
-        // 04a. SCREEN / VOICE RECORDING (Blinking Red Dot + Doto 00:42)
+        // 04a. SCREEN / VOICE RECORDING (Red Dot + Red Doto 0:43)
         is VoiceRecordingTask -> {
             val alpha = if (task.isRecording) {
                 val tr = rememberInfiniteTransition(label = "n_rec")
@@ -1182,23 +1076,15 @@ private fun NothingCompactPillContent(
             } else 0.45f
             Box(
                 modifier = Modifier
-                    .size(18.dp)
+                    .size(9.dp)
                     .clip(CircleShape)
-                    .background(NothingRed.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(NothingRed.copy(alpha = alpha))
-                )
-            }
+                    .background(NothingRed.copy(alpha = alpha))
+            )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             Text(
                 text = formatPillClock(task.durationSeconds),
-                color = Color.White,
-                fontSize = 12.sp,
+                color = NothingRed,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily,
                 maxLines = 1,
@@ -1207,13 +1093,23 @@ private fun NothingCompactPillContent(
             )
         }
 
-        // 04b. FACE UNLOCK (Radial Ring Vector Face + Animated Padlock, zero text inside pill)
+        // 04b. FACE / FINGERPRINT UNLOCK (Radial Ring Vector Face or Fingerprint + Animated Padlock)
         is FaceUnlockAlert -> {
-            RadialRingFaceIcon(
-                isUnlocking = task.isUnlocking,
-                isError = task.isError,
-                sizeDp = 20.dp
-            )
+            if (task.unlockMethod == UnlockMethod.FINGERPRINT) {
+                AnimatedFingerprintIcon(
+                    isUnlocking = task.isUnlocking,
+                    isError = task.isError,
+                    theme = IslandTheme.NOTHING,
+                    sizeDp = 20.dp
+                )
+            } else {
+                RadialRingFaceIcon(
+                    isUnlocking = task.isUnlocking,
+                    isError = task.isError,
+                    theme = IslandTheme.NOTHING,
+                    sizeDp = 20.dp
+                )
+            }
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             AnimatedApplePadlock(
                 isUnlocking = task.isUnlocking,
@@ -1265,37 +1161,26 @@ private fun NothingCompactPillContent(
             }
         }
 
-        // 04c. HOTSPOT (Red Wifi/Tethering + Connected Device Count in Doto)
+        // 04c. HOTSPOT (Red Wifi + White Doto Count)
         is HotspotTask -> {
             val deviceCount = task.connectedDevices ?: 0
             Icon(
-                imageVector = Icons.Default.WifiTethering,
+                imageVector = Icons.Default.Wifi,
                 contentDescription = "Hotspot",
                 tint = NothingRed,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Devices,
-                    contentDescription = "Connected Devices",
-                    tint = Color(0xFFA1A1AA),
-                    modifier = Modifier.size(11.dp)
-                )
-                Text(
-                    text = "$deviceCount",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = DotoFontFamily,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip
-                )
-            }
+            Text(
+                text = "$deviceCount",
+                color = Color.White,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = DotoFontFamily,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip
+            )
         }
 
         // 04d. FOCUS / DND (Moon + "FOCUS")
@@ -1316,8 +1201,9 @@ private fun NothingCompactPillContent(
             )
         }
 
-        // 02e. RINGER / GLYPH (Icon + Mini Glyph Wave)
+        // 02e. RINGER / GLYPH (Icon + Red Dot)
         is RingerAlert -> {
+            val ringerAccent = if (task.state == RingerState.SILENT) NothingRed else Color.White
             Icon(
                 imageVector = when (task.state) {
                     RingerState.SILENT -> Icons.Default.NotificationsOff
@@ -1325,26 +1211,36 @@ private fun NothingCompactPillContent(
                     RingerState.RING -> Icons.Default.NotificationsActive
                 },
                 contentDescription = "Ringer",
-                tint = if (task.state == RingerState.SILENT) NothingRed else Color.White,
-                modifier = Modifier.size(15.dp)
+                tint = ringerAccent,
+                modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
-            NothingGlyphWaveBars(highlightColor = NothingRed, isPulsing = true, heightDp = 14.dp)
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(ringerAccent)
+            )
         }
 
-        // 04f. NEARBY SHARE / PROGRESS (Icon + Red Doto 64%)
+        // 04f. FILE / PROGRESS (Circular Progress Ring + Red Doto 64%)
         is ProgressTask -> {
-            Icon(
-                imageVector = Icons.Default.Share,
-                contentDescription = "Share",
-                tint = Color.White,
-                modifier = Modifier.size(15.dp)
-            )
+            Canvas(modifier = Modifier.size(18.dp)) {
+                val strokeW = 2.4.dp.toPx()
+                drawCircle(color = Color(0xFF3F3F46), style = Stroke(strokeW))
+                drawArc(
+                    color = Color.White,
+                    startAngle = -90f,
+                    sweepAngle = ((task.progressPercent / 100f).coerceIn(0f, 1f)) * 360f,
+                    useCenter = false,
+                    style = Stroke(strokeW, cap = StrokeCap.Round)
+                )
+            }
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             Text(
                 text = "${task.progressPercent}%",
                 color = NothingRed,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily
             )
@@ -1441,12 +1337,24 @@ private fun NothingCompactPillContent(
                         .border(1.dp, Color(0xFF2E2E2E), CircleShape)
                 )
             } else {
-                Icon(
-                    imageVector = Icons.Default.Sms,
-                    contentDescription = "Message",
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp)
-                )
+                val isChatNotif = task.replyActionIntent != null || task.actions.any {
+                    val t = it.title.lowercase()
+                    t.contains("reply") || t.contains("mark as read") || t.contains("mark read")
+                }
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isChatNotif) Icons.Default.Sms else Icons.Default.Notifications,
+                        contentDescription = if (isChatNotif) "Message" else "Notification",
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             if (task.appIcon != null) {
@@ -1454,27 +1362,147 @@ private fun NothingCompactPillContent(
                     bitmap = task.appIcon.asImageBitmap(),
                     contentDescription = task.appName,
                     modifier = Modifier
-                        .size(18.dp)
+                        .size(20.dp)
                         .clip(CircleShape)
                 )
             } else {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(NothingRed)
+                Icon(
+                    imageVector = Icons.Default.ChatBubbleOutline,
+                    contentDescription = task.appName,
+                    tint = NothingRed,
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
 
         is CalibrationTask -> {
-            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(NothingRed))
-            Spacer(modifier = Modifier.width(cutoutGapDp.dp))
-            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color.White))
+            if (task.showEdgePaddingPreview) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(NothingRed.copy(alpha = 0.24f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Notifications,
+                        contentDescription = "Left Preview",
+                        tint = NothingRed,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(cutoutGapDp.dp))
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Bolt,
+                        contentDescription = "Right Preview",
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
+        }
+
+        is CalibrationTask -> {
+            // Live red circle calibration marker is rendered by the pill container itself
         }
 
         else -> {
             Spacer(modifier = Modifier.width(1.dp))
+        }
+    }
+}
+
+/**
+ * Condensed icon + micro-indicator center pill used when Dual or Triple Split is active,
+ * freeing horizontal space so side bubbles stay clear of status bar icons.
+ */
+@Composable
+private fun CompactMultiSplitCenterContent(
+    task: IslandTask,
+    theme: IslandTheme,
+    dynamicWaveColor: Boolean
+) {
+    val isNothing = theme == IslandTheme.NOTHING
+    val nothingRed = Color(0xFFD71A21)
+    val accent = when (task) {
+        is MediaTask -> if (dynamicWaveColor && task.accentColor != null) Color(task.accentColor)
+            else if (isNothing) nothingRed else Color(0xFF22C55E)
+        is CallTask -> if (isNothing) nothingRed else Color(0xFF22C55E)
+        is TimerTask -> if (isNothing) nothingRed else Color(0xFFFF9F0A)
+        is NavigationTask -> if (isNothing) nothingRed else Color(0xFF3B82F6)
+        is DeliveryRideTask -> if (isNothing) nothingRed else Color(0xFFF97316)
+        is ChargingAlert -> if (isNothing) Color(0xFF00D26A) else Color(0xFF22C55E)
+        else -> if (isNothing) nothingRed else Color(0xFF60A5FA)
+    }
+
+    // Left Wing: compact icon or artwork
+    Box(modifier = Modifier.wrapContentSize(), contentAlignment = Alignment.CenterStart) {
+        when {
+            task is MediaTask && task.albumArt != null -> {
+                Image(
+                    bitmap = task.albumArt.asImageBitmap(),
+                    contentDescription = "Media",
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(if (isNothing) CircleShape else RoundedCornerShape(5.dp))
+                )
+            }
+            task is NotificationTask && task.appIcon != null -> {
+                Image(
+                    bitmap = task.appIcon.asImageBitmap(),
+                    contentDescription = task.appName,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                )
+            }
+            else -> {
+                val icon = when (task) {
+                    is MediaTask -> Icons.Default.MusicNote
+                    is CallTask -> Icons.Default.Call
+                    is TimerTask -> Icons.Default.Timer
+                    is NavigationTask -> Icons.Default.Navigation
+                    is DeliveryRideTask -> deliveryRideIcon(task.kind)
+                    is ChargingAlert -> Icons.Default.Bolt
+                    is EarbudsTask -> Icons.Default.Headphones
+                    is VoiceRecordingTask -> Icons.Default.Mic
+                    else -> Icons.Default.Notifications
+                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+
+    // Right Wing: micro equalizer or status dot
+    Box(modifier = Modifier.wrapContentSize(), contentAlignment = Alignment.CenterEnd) {
+        if (task is MediaTask) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.width(2.5.dp).height(6.dp).clip(CircleShape).background(accent))
+                Box(Modifier.width(2.5.dp).height(11.dp).clip(CircleShape).background(accent))
+                Box(Modifier.width(2.5.dp).height(7.dp).clip(CircleShape).background(accent))
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(accent)
+            )
         }
     }
 }

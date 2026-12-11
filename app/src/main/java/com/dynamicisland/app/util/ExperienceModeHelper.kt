@@ -33,7 +33,7 @@ object ExperienceModeHelper {
                 experienceMode = MODE_BALANCED,
                 dynamicWaveColor = true,
                 singleTapAction = 1,
-                animationStyle = "spring",
+                animationStyle = "expand",
                 autoExpandNotifications = false,
                 pillTimeoutSeconds = 4,
                 expandedTimeoutSeconds = 4,

@@ -44,6 +44,13 @@ class IslandStateManager private constructor() {
     private val _isKeyboardInputActive = MutableStateFlow(false)
     val isKeyboardInputActive: StateFlow<Boolean> = _isKeyboardInputActive.asStateFlow()
 
+    private val _isSwipeHidden = MutableStateFlow(false)
+    val isSwipeHidden: StateFlow<Boolean> = _isSwipeHidden.asStateFlow()
+
+    fun setSwipeHidden(hidden: Boolean) {
+        _isSwipeHidden.value = hidden
+    }
+
     fun setKeyboardInputActive(active: Boolean) {
         _isKeyboardInputActive.value = active
         if (active) {
@@ -119,6 +126,8 @@ class IslandStateManager private constructor() {
     var onCallNotificationMute: (() -> Boolean)? = null
     var onCallNotificationSpeaker: (() -> Boolean)? = null
     var onTorchTurnOff: (() -> Unit)? = null
+    var onTorchStrengthChange: ((Int) -> Unit)? = null
+    @Volatile var isExpandedChildDragging: Boolean = false
     var onHotspotTurnOff: (() -> Unit)? = null
     var onHotspotNotificationTurnOff: (() -> Boolean)? = null
     var onRecordingStop: (() -> Boolean)? = null
@@ -141,7 +150,10 @@ class IslandStateManager private constructor() {
         ipcContext?.let { ctx ->
             when (task) {
                 is CalibrationTask -> {
-                    val b = android.os.Bundle().apply { putBoolean(com.dynamicisland.app.bridge.IslandBridgeProvider.KEY_BOOL, task.showSplit) }
+                    val b = android.os.Bundle().apply {
+                        putBoolean(com.dynamicisland.app.bridge.IslandBridgeProvider.KEY_BOOL, task.showSplit)
+                        putBoolean("edge_pad", task.showEdgePaddingPreview)
+                    }
                     com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_POST_CALIBRATION, extras = b)
                 }
                 is SecondaryCalibrationTask -> {
@@ -183,6 +195,7 @@ class IslandStateManager private constructor() {
                 activeTasks[existingIndex] = task
             } else {
                 activeTasks.add(task)
+                _isSwipeHidden.value = false
             }
             // Whenever a new real-time notification arrives while another task was expanded,
             // return to default compact pill position unless the user is actively typing a reply.
@@ -257,6 +270,9 @@ class IslandStateManager private constructor() {
                 userSelectedPrimaryId = null
             }
             activeTasks.removeAll { it.id == taskId }
+            if (activeTasks.isEmpty()) {
+                _isSwipeHidden.value = false
+            }
             sortAndRecomputeState()
         }
     }
@@ -781,10 +797,11 @@ class IslandStateManager private constructor() {
                 collapseIsland()
                 demoCurrentStep.value = "12. Charging 62% (Minimised Arc)"
                 postTask(ChargingAlert(
-                    batteryPercent = 62,
+                    batteryPercent = 78,
                     isCharging = true,
                     isFastCharging = true,
-                    wattage = "Charging",
+                    wattage = "67W fast charging",
+                    chargeTimeRemainingMs = 32 * 60_000L,
                     autoDismissSeconds = null
                 ))
                 delay(3000)
@@ -799,9 +816,9 @@ class IslandStateManager private constructor() {
                 // 14. Earbuds Connected: Nothing Ear (2) (Minimised)
                 clearAllTasks()
                 collapseIsland()
-                demoCurrentStep.value = "14. Nothing Ear (2) Connected"
+                demoCurrentStep.value = "14. Wireless Earbuds Connected"
                 postTask(EarbudsTask(
-                    deviceName = "Nothing Ear (2)",
+                    deviceName = "Wireless Earbuds",
                     leftBattery = 90,
                     rightBattery = 80,
                     caseBattery = 60,
@@ -810,7 +827,7 @@ class IslandStateManager private constructor() {
                 delay(3000)
 
                 // 15. Earbuds Connected (Expanded) - Iconic Graphic + L/R/Case Pills
-                demoCurrentStep.value = "15. Nothing Ear (2) (Expanded Transparent Stem)"
+                demoCurrentStep.value = "15. Wireless Earbuds (Expanded)"
                 expandIsland()
                 delay(4000)
                 collapseIsland()
@@ -839,7 +856,7 @@ class IslandStateManager private constructor() {
                 collapseIsland()
                 demoCurrentStep.value = "18. YouTube Video Playing"
                 postTask(MediaTask(
-                    title = "Nothing OS 3.0 Official Trailer",
+                    title = "Midnight Horizon (Official Video)",
                     artist = "YouTube",
                     isPlaying = true,
                     playbackPositionMs = 45000,
@@ -872,35 +889,170 @@ class IslandStateManager private constructor() {
                 postTask(FaceUnlockAlert(isUnlocking = false, isError = false, autoDismissSeconds = null))
                 delay(1850)
 
-                // 22. Do Not Disturb (Minimised)
+                // 21b. Fingerprint Unlock Alert
+                clearAllTasks()
+                collapseIsland()
+                demoCurrentStep.value = "21b. Fingerprint Unlock"
+                postTask(FaceUnlockAlert(isUnlocking = false, isError = false, autoDismissSeconds = null, unlockMethod = UnlockMethod.FINGERPRINT))
+                delay(2200)
+
+                // 22. Do Not Disturb (Minimised + Expanded)
                 clearAllTasks()
                 collapseIsland()
                 demoCurrentStep.value = "22. Do Not Disturb (Minimised)"
                 postTask(DndAlert(isEnabled = true, autoDismissSeconds = null))
-                delay(2600)
+                delay(2200)
+                demoCurrentStep.value = "22b. Do Not Disturb (Expanded)"
+                expandIsland()
+                delay(2800)
+                collapseIsland()
+                delay(500)
 
-                // 23. Flight Mode (Minimised)
+                // 23. Flight Mode (Minimised + Expanded)
                 clearAllTasks()
                 collapseIsland()
                 demoCurrentStep.value = "23. Flight Mode (Minimised)"
                 postTask(FlightModeAlert(isEnabled = true, autoDismissSeconds = null))
-                delay(2600)
-
-                // 24. Bluetooth Connection (Minimised)
-                clearAllTasks()
-                collapseIsland()
-                demoCurrentStep.value = "24. Bluetooth Connected"
-                postTask(BluetoothAlert(deviceName = "Bluetooth", isConnected = true, autoDismissSeconds = null))
-                delay(2600)
-
-                // 25. System Alert: Screenshot Saved (Minimised)
-                clearAllTasks()
-                collapseIsland()
-                demoCurrentStep.value = "25. System Alert: Screenshot Saved"
-                postTask(ScreenshotAlert(autoDismissSeconds = null))
+                delay(2200)
+                demoCurrentStep.value = "23b. Flight Mode (Expanded)"
+                expandIsland()
                 delay(2800)
+                collapseIsland()
+                delay(500)
 
-                // 26. Multiple Activities / Multi-task Stack (Minimised)
+                // 24. Bluetooth Connection (Minimised + Expanded)
+                clearAllTasks()
+                collapseIsland()
+                demoCurrentStep.value = "24. Bluetooth Connected (Minimised)"
+                postTask(BluetoothAlert(deviceName = "WH-1000XM5", batteryPercent = 85, isConnected = true, autoDismissSeconds = null))
+                delay(2200)
+                demoCurrentStep.value = "24b. Bluetooth Connected (Expanded)"
+                expandIsland()
+                delay(2800)
+                collapseIsland()
+                delay(500)
+
+                // 25. System Alert: Screenshot Saved (Minimised + Expanded)
+                clearAllTasks()
+                collapseIsland()
+                demoCurrentStep.value = "25. Screenshot Saved (Minimised)"
+                postTask(ScreenshotAlert(autoDismissSeconds = null))
+                delay(2200)
+                demoCurrentStep.value = "25b. Screenshot Saved (Expanded)"
+                expandIsland()
+                delay(2800)
+                collapseIsland()
+                delay(500)
+
+                // 26. Ongoing Call (Minimised + Expanded)
+                clearAllTasks()
+                collapseIsland()
+                demoCurrentStep.value = "26. Ongoing Call (Minimised)"
+                postTask(CallTask(callerName = "Alex Rivera", callerNumber = "+1 555-438-9201", isIncoming = false, durationSeconds = 184, isMuted = false, isSpeakerOn = true, appName = "Phone", autoDismissSeconds = null))
+                delay(2400)
+                demoCurrentStep.value = "26b. Ongoing Call (Expanded)"
+                expandIsland()
+                delay(3000)
+                collapseIsland()
+                delay(500)
+
+                // 27. Notification Message (Minimised + Expanded)
+                clearAllTasks()
+                collapseIsland()
+                demoCurrentStep.value = "27. Message Notification (Minimised)"
+                postTask(NotificationTask(id = "demo_notif", title = "Maya Lin", message = "Hey! Are we still on for coffee at 5 PM?", packageName = "com.whatsapp", appName = "WhatsApp", accentColor = 0xFF25D366L, autoDismissSeconds = null))
+                delay(2400)
+                demoCurrentStep.value = "27b. Message Notification (Expanded)"
+                expandIsland()
+                delay(3200)
+                collapseIsland()
+                delay(500)
+
+                // 28. Flashlight / Torch (Minimised + Expanded with Intensity Slider)
+                clearAllTasks()
+                collapseIsland()
+                demoCurrentStep.value = "28. Flashlight On (Minimised)"
+                postTask(FlashlightAlert(isEnabled = true, autoDismissSeconds = null, strengthLevel = 3, maxStrengthLevel = 5))
+                delay(2200)
+                demoCurrentStep.value = "28b. Flashlight On (Expanded)"
+                expandIsland()
+                delay(3000)
+                collapseIsland()
+                delay(500)
+
+                // 29. Wi-Fi Connected (Minimised + Expanded)
+                clearAllTasks()
+                collapseIsland()
+                demoCurrentStep.value = "29. Wi-Fi Connected (Minimised)"
+                postTask(WifiAlert(isConnected = true, label = "Home 5G", autoDismissSeconds = null))
+                delay(2200)
+                demoCurrentStep.value = "29b. Wi-Fi Connected (Expanded)"
+                expandIsland()
+                delay(2800)
+                collapseIsland()
+                delay(500)
+
+                // 30. File Transfer / Download Progress (Minimised + Expanded)
+                clearAllTasks()
+                collapseIsland()
+                demoCurrentStep.value = "30. Download Progress (Minimised)"
+                postTask(ProgressTask(title = "System Update", progressPercent = 64, speedText = "42 MB/s · 1.2 GB of 1.9 GB", autoDismissSeconds = null))
+                delay(2200)
+                demoCurrentStep.value = "30b. Download Progress (Expanded)"
+                expandIsland()
+                delay(3000)
+                collapseIsland()
+                delay(500)
+
+                // 31. Food Delivery Tracking (Minimised + Expanded)
+                clearAllTasks()
+                collapseIsland()
+                demoCurrentStep.value = "31. Food Delivery (Minimised)"
+                postTask(DeliveryRideTask.demoFoodDelivery())
+                delay(2400)
+                demoCurrentStep.value = "31b. Food Delivery (Expanded)"
+                expandIsland()
+                delay(3200)
+                collapseIsland()
+                delay(500)
+
+                // 32. Cab Ride Tracking (Minimised + Expanded)
+                clearAllTasks()
+                collapseIsland()
+                demoCurrentStep.value = "32. Cab Ride (Minimised)"
+                postTask(DeliveryRideTask.demoCabRide())
+                delay(2400)
+                demoCurrentStep.value = "32b. Cab Ride (Expanded)"
+                expandIsland()
+                delay(3200)
+                collapseIsland()
+                delay(500)
+
+                // 33. Quick Grocery Delivery (Minimised + Expanded)
+                clearAllTasks()
+                collapseIsland()
+                demoCurrentStep.value = "33. Grocery Delivery (Minimised)"
+                postTask(DeliveryRideTask(id = "demo_grocery", kind = DeliveryRideKind.GROCERY_DELIVERY, appName = "Blinkit", title = "Order packed & out", statusText = "Rohan is 4 mins away", etaText = "4 min", progressPercent = 78, currentStageIndex = 2, stageLabels = listOf("Ordered", "Packed", "On way", "Arrived"), accentColor = 0xFF22C55EL, autoDismissSeconds = null))
+                delay(2400)
+                demoCurrentStep.value = "33b. Grocery Delivery (Expanded)"
+                expandIsland()
+                delay(3200)
+                collapseIsland()
+                delay(500)
+
+                // 34. Parcel Delivery (Minimised + Expanded)
+                clearAllTasks()
+                collapseIsland()
+                demoCurrentStep.value = "34. Parcel Delivery (Minimised)"
+                postTask(DeliveryRideTask(id = "demo_parcel", kind = DeliveryRideKind.PARCEL_DELIVERY, appName = "Amazon", title = "Out for delivery", statusText = "Arriving today by 2 PM", etaText = "Today", progressPercent = 72, currentStageIndex = 2, stageLabels = listOf("Ordered", "Shipped", "Out", "Delivered"), accentColor = 0xFF0A84FFL, autoDismissSeconds = null))
+                delay(2400)
+                demoCurrentStep.value = "34b. Parcel Delivery (Expanded)"
+                expandIsland()
+                delay(3200)
+                collapseIsland()
+                delay(500)
+
+                // 35. Multiple Activities / Multi-task Stack (Minimised)
                 clearAllTasks()
                 collapseIsland()
                 demoCurrentStep.value = "26. Multiple Activities Stack"
@@ -924,7 +1076,7 @@ class IslandStateManager private constructor() {
                 delay(4000)
 
                 // 27. Finished! Reset to Ambient
-                demoCurrentStep.value = "Nothing OS Concept Demo Complete!"
+                demoCurrentStep.value = "Dynamic Dot Demo Complete!"
                 clearAllTasks()
                 collapseIsland()
                 delay(1500)

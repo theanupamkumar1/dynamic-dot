@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Dynamic Island</string>
-    <string name="service_notification_title">Dynamic Island Active</string>
+    <string name="app_name">Dynamic Dot</string>
+    <string name="service_notification_title">Dynamic Dot Active</string>
     <string name="service_notification_desc">Running 24/7 with zero battery drain</string>
-    <string name="accessibility_desc">Displays the Dynamic Island overlay above the status bar. Does not read screen text, passwords, or payment content.</string>
+    <string name="accessibility_desc">Displays the Dynamic Dot overlay above the status bar. Does not read screen text, passwords, or payment content.</string>
 </resources>

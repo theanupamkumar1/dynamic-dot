@@ -1,8 +1,10 @@
 package com.dynamicisland.app.ui.island
 
+import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -27,10 +29,17 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -88,6 +97,7 @@ fun DynamicIslandOverlay(
     modifier: Modifier = Modifier
 ) {
     val config by settingsRepo.configFlow.collectAsState()
+    val isServiceActive by settingsRepo.isServiceActiveFlow.collectAsState()
     val mode by stateManager.islandMode.collectAsState()
     val primaryTask by stateManager.primaryTask.collectAsState()
     val secondaryTask by stateManager.secondaryTask.collectAsState()
@@ -95,14 +105,71 @@ fun DynamicIslandOverlay(
     val taskCount by stateManager.taskCount.collectAsState()
 
     val view = LocalView.current
+    val context = LocalContext.current
     val isForegroundMatching by stateManager.isForegroundAppMatching.collectAsState()
+    val foregroundPkg by stateManager.foregroundPackage.collectAsState()
     val isNotificationPanelOpen by stateManager.isNotificationPanelOpen.collectAsState()
     val isKeyboardActive by stateManager.isKeyboardInputActive.collectAsState()
+    val isSwipeHidden by stateManager.isSwipeHidden.collectAsState()
 
-    val shouldBeVisible = mode != IslandMode.HIDDEN &&
+    val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val isForegroundGame = remember(foregroundPkg) {
+        val pkg = foregroundPkg
+        if (pkg.isNullOrBlank()) {
+            false
+        } else {
+            try {
+                val appInfo = context.packageManager.getApplicationInfo(pkg, 0)
+                val isGameCategory = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    appInfo.category == android.content.pm.ApplicationInfo.CATEGORY_GAME
+                @Suppress("DEPRECATION")
+                val isGameFlag = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_IS_GAME) != 0
+                isGameCategory || isGameFlag
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+    val hiddenInLandscape = when (config.landscapePosition) {
+        "hide" -> isLandscape
+        "games" -> isLandscape && isForegroundGame
+        else -> false
+    }
+
+    var lastAlertHapticKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(primaryTask?.id, primaryTask?.timestamp, config.enableAlertHaptics) {
+        val task = primaryTask
+        if (task == null || task is AmbientTask || task is CalibrationTask) {
+            lastAlertHapticKey = null
+            return@LaunchedEffect
+        }
+        val key = when (task) {
+            is MediaTask -> "media:${task.id}"
+            is TimerTask -> "timer:${task.id}"
+            is ProgressTask -> "progress:${task.id}"
+            is FlashlightAlert -> "flashlight:${task.id}"
+            is VoiceRecordingTask,
+            is CallTask,
+            is HotspotTask,
+            is NavigationTask -> task.id
+            else -> "${task.id}:${task.timestamp}"
+        }
+        if (key != lastAlertHapticKey) {
+            lastAlertHapticKey = key
+            if (isServiceActive && config.enableAlertHaptics && !hiddenInLandscape) {
+                triggerSubtleAlertHaptic(context)
+            }
+        }
+    }
+
+    val shouldBeVisible = isServiceActive &&
+        !isSwipeHidden &&
+        mode != IslandMode.HIDDEN &&
         primaryTask != null &&
         !(config.hideInForeground && isForegroundMatching) &&
-        !(config.hideInNotificationPanel && isNotificationPanelOpen)
+        !(config.hideInNotificationPanel && isNotificationPanelOpen) &&
+        !hiddenInLandscape
 
     var renderedTask by remember { mutableStateOf<IslandTask?>(null) }
     var renderedSecondaryTask by remember { mutableStateOf<IslandTask?>(null) }
@@ -184,10 +251,46 @@ fun DynamicIslandOverlay(
 
     val activeTask = renderedTask
     if (!isRenderable || activeTask == null || renderedMode == IslandMode.HIDDEN) {
+        if (isSwipeHidden && isServiceActive && primaryTask != null && !hiddenInLandscape && mode != IslandMode.HIDDEN) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = config.offsetX.dp, y = config.offsetY.dp)
+                        .size(width = maxOf(config.pillWidth, 96f).dp, height = config.pillHeight.dp)
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val startX = down.position.x
+                                val startY = down.position.y
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull() ?: break
+                                    val diffX = change.position.x - startX
+                                    val diffY = change.position.y - startY
+                                    if (diffX < -22f && abs(diffX) > abs(diffY)) {
+                                        change.consume()
+                                        if (config.enableHaptics) {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        }
+                                        stateManager.setSwipeHidden(false)
+                                        break
+                                    }
+                                    if (!change.pressed) break
+                                }
+                            }
+                        }
+                )
+            }
+        }
         return
     }
 
     val isCalibrating = activeTask is CalibrationTask
+    val isEdgePaddingPreview = (activeTask as? CalibrationTask)?.showEdgePaddingPreview == true
+    val isCircleCalibrating = isCalibrating && !isEdgePaddingPreview
     val effectiveMode = renderedMode
     val isRenderedExpanded = effectiveMode == IslandMode.EXPANDED
 
@@ -248,7 +351,15 @@ fun DynamicIslandOverlay(
     )
 
     val isNothingTheme = config.theme == IslandTheme.NOTHING
-    val notificationCardSize = if (effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is NotificationTask) {
+    val screenWidthDp = LocalView.current.resources.displayMetrics.let { dm ->
+        (dm.widthPixels / dm.density).coerceAtLeast(280f)
+    }
+    val horizontalMarginDp = if (screenWidthDp < 350f) 20f else 28f
+    val responsiveExpandedWidth = minOf(
+        config.expandedWidth,
+        (screenWidthDp - horizontalMarginDp).coerceAtLeast(260f)
+    )
+    val notificationCardSize = if (currentTaskSnapshot is NotificationTask) {
         NotificationFilterHelper.computeNotificationCardSizeDp(
             title = currentTaskSnapshot.title,
             appName = currentTaskSnapshot.appName,
@@ -257,84 +368,111 @@ fun DynamicIslandOverlay(
             hasInlineReply = config.enableInlineReply && currentTaskSnapshot.replyActionIntent != null,
             hasBigPicture = config.showNotificationImages && currentTaskSnapshot.bigPicture != null,
             maxNotificationLines = config.maxNotificationLines,
-            maxExpandedWidthDp = config.expandedWidth,
+            maxExpandedWidthDp = responsiveExpandedWidth,
             isKeyboardActive = isKeyboardActive
         )
     } else null
 
-    // Full settled dimensions for active mode & task:
-    val fullTargetWidth = when {
-        effectiveMode == IslandMode.EXPANDED && notificationCardSize != null -> notificationCardSize.widthDp.dp
-        effectiveMode == IslandMode.EXPANDED -> config.expandedWidth.dp
-        effectiveMode == IslandMode.AMBIENT -> (config.cutoutGap + 16f).dp
-        else -> maxOf(config.pillWidth, config.cutoutGap + compactWingExtraWidth(currentTaskSnapshot, isNothingTheme)).dp
-    }
-
-    val fullTargetHeight = when {
-        effectiveMode == IslandMode.EXPANDED && notificationCardSize != null ->
-            notificationCardSize.heightDp.dp
-        effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is NavigationTask ->
-            if (isNothingTheme) 196.dp
+    val expandedTargetWidth = (notificationCardSize?.widthDp ?: responsiveExpandedWidth).coerceAtMost(responsiveExpandedWidth).dp
+    val expandedTargetHeight = when {
+        notificationCardSize != null -> notificationCardSize.heightDp.dp
+        currentTaskSnapshot is NavigationTask ->
+            if (isNothingTheme) 142.dp
             else if (currentTaskSnapshot.progressPercent != null) 142.dp
             else 128.dp
-        effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is DeliveryRideTask ->
+        currentTaskSnapshot is DeliveryRideTask -> if (isNothingTheme) {
+            val hasBottom = currentTaskSnapshot.otpOrCodeText.isNotBlank() ||
+                (currentTaskSnapshot.kind == com.dynamicisland.app.model.DeliveryRideKind.CAB_RIDE && currentTaskSnapshot.actionTitle.isNotBlank())
+            if (hasBottom) 156.dp else 130.dp
+        } else {
             maxOf(config.expandedHeight, 166f).dp
-        effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is CallTask && currentTaskSnapshot.isIncoming ->
-            106.dp
-        effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is CallTask && !currentTaskSnapshot.isIncoming ->
+        }
+        currentTaskSnapshot is CallTask && currentTaskSnapshot.isIncoming -> 106.dp
+        currentTaskSnapshot is CallTask && !currentTaskSnapshot.isIncoming ->
             if (isNothingTheme) 144.dp else 152.dp
-        effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is VoiceRecordingTask ->
-            116.dp
-        effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is TimerTask ->
-            if (isNothingTheme) 136.dp else 106.dp
-        effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is ChargingAlert ->
-            if (isNothingTheme) 112.dp else 104.dp
-        effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is ProgressTask ->
-            112.dp
-        effectiveMode == IslandMode.EXPANDED && (
-            currentTaskSnapshot is EarbudsTask ||
-                currentTaskSnapshot is HotspotTask ||
-                currentTaskSnapshot is RingerAlert ||
-                currentTaskSnapshot is FaceUnlockAlert ||
-                currentTaskSnapshot is BluetoothAlert ||
-                currentTaskSnapshot is FlashlightAlert ||
-                currentTaskSnapshot is WifiAlert ||
-                currentTaskSnapshot is DndAlert ||
-                currentTaskSnapshot is FlightModeAlert ||
-                currentTaskSnapshot is ScreenshotAlert
-            ) -> if (isNothingTheme) 110.dp else 106.dp
-        effectiveMode == IslandMode.EXPANDED -> config.expandedHeight.dp
-        else -> config.pillHeight.dp
+        currentTaskSnapshot is VoiceRecordingTask -> 116.dp
+        currentTaskSnapshot is TimerTask -> if (isNothingTheme) 136.dp else 106.dp
+        currentTaskSnapshot is ChargingAlert -> if (isNothingTheme) 112.dp else 104.dp
+        currentTaskSnapshot is ProgressTask -> 112.dp
+        currentTaskSnapshot is FlashlightAlert ->
+            if (currentTaskSnapshot.isEnabled && currentTaskSnapshot.maxStrengthLevel > 1) {
+                if (isNothingTheme) 152.dp else 146.dp
+            } else {
+                if (isNothingTheme) 110.dp else 106.dp
+            }
+        currentTaskSnapshot is EarbudsTask ||
+            currentTaskSnapshot is HotspotTask ||
+            currentTaskSnapshot is RingerAlert ||
+            currentTaskSnapshot is FaceUnlockAlert ||
+            currentTaskSnapshot is BluetoothAlert ||
+            currentTaskSnapshot is WifiAlert ||
+            currentTaskSnapshot is DndAlert ||
+            currentTaskSnapshot is FlightModeAlert ||
+            currentTaskSnapshot is ScreenshotAlert -> if (isNothingTheme) 110.dp else 106.dp
+        else -> config.expandedHeight.dp
     }
 
+    val maxCompactWidth = (screenWidthDp - 24f).coerceAtLeast(config.pillWidth)
+    val compactTargetWidth = when {
+        isCircleCalibrating -> config.pillWidth.dp
+        isEdgePaddingPreview -> maxOf(config.pillWidth, config.cutoutGap + 56f + config.pillEdgePadding * 2f).coerceAtMost(maxCompactWidth).dp
+        effectiveMode == IslandMode.AMBIENT -> (config.cutoutGap + 16f).dp
+        else -> maxOf(
+            config.pillWidth,
+            config.cutoutGap + compactWingExtraWidth(currentTaskSnapshot, isNothingTheme, config.pillEdgePadding)
+        ).coerceAtMost(maxCompactWidth).dp
+    }
+    val compactTargetHeight = config.pillHeight.dp
+
+    // Full settled dimensions for active mode & task:
+    val fullTargetWidth = if (effectiveMode == IslandMode.EXPANDED) expandedTargetWidth else compactTargetWidth
+    val fullTargetHeight = if (effectiveMode == IslandMode.EXPANDED) expandedTargetHeight else compactTargetHeight
+
+    val isExpandStyle = config.animationStyle == "expand"
     val fullTargetRadius = when {
+        isCircleCalibrating -> (minOf(config.pillWidth, config.pillHeight) / 2f).dp
         effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is CallTask && currentTaskSnapshot.isIncoming -> 44.dp
         effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is EarbudsTask -> 40.dp
-        effectiveMode == IslandMode.EXPANDED -> 32.dp
+        effectiveMode == IslandMode.EXPANDED -> 38.dp
         else -> config.pillRadius.dp
     }
 
     // Settled dimensions for active mode/task transitions (e.g. Compact <-> Expanded) while already open:
     val startSize = minOf(config.pillHeight, 22f).coerceAtLeast(18f).dp
-    val morphSpring: FiniteAnimationSpec<androidx.compose.ui.unit.Dp> = when {
+    val widthMorphSpec: FiniteAnimationSpec<androidx.compose.ui.unit.Dp> = when {
         isCalibrating -> snap()
-        config.animationStyle == "expand" -> tween(durationMillis = 220, easing = FastOutSlowInEasing)
-        isRenderedExpanded -> spring(dampingRatio = 0.68f, stiffness = 260f)
-        else -> spring(dampingRatio = 0.55f, stiffness = 240f)
+        isExpandStyle && isRenderedExpanded -> spring(dampingRatio = 0.55f, stiffness = 196f)
+        isExpandStyle -> spring(dampingRatio = 0.80f, stiffness = 256f)
+        isRenderedExpanded -> spring(dampingRatio = 0.44f, stiffness = 240f)
+        else -> spring(dampingRatio = 0.50f, stiffness = 260f)
+    }
+    val heightMorphSpec: FiniteAnimationSpec<androidx.compose.ui.unit.Dp> = when {
+        isCalibrating -> snap()
+        isExpandStyle && isRenderedExpanded -> spring(dampingRatio = 0.50f, stiffness = 225f)
+        isExpandStyle -> spring(dampingRatio = 0.80f, stiffness = 256f)
+        isRenderedExpanded -> spring(dampingRatio = 0.44f, stiffness = 245f)
+        else -> spring(dampingRatio = 0.50f, stiffness = 260f)
     }
 
-    val settledWidth by animateDpAsState(targetValue = fullTargetWidth, animationSpec = morphSpring, label = "island_w")
-    val settledHeight by animateDpAsState(targetValue = fullTargetHeight, animationSpec = morphSpring, label = "island_h")
-    val animatedRadius by animateDpAsState(targetValue = fullTargetRadius, animationSpec = morphSpring, label = "island_r")
+    val settledWidth by animateDpAsState(targetValue = fullTargetWidth, animationSpec = widthMorphSpec, label = "island_w")
+    val settledHeight by animateDpAsState(targetValue = fullTargetHeight, animationSpec = heightMorphSpec, label = "island_h")
+    val animatedRadius by animateDpAsState(targetValue = fullTargetRadius, animationSpec = heightMorphSpec, label = "island_r")
 
     val density = LocalDensity.current
     val startPx = with(density) { startSize.toPx() }
     val fullWpx = with(density) { settledWidth.toPx() }
     val fullHpx = with(density) { settledHeight.toPx() }
-    val currentWpx = (startPx + (fullWpx - startPx) * openW.value).coerceAtLeast(1f)
+    val maxExpandedWpx = with(density) { (screenWidthDp - 8f).dp.toPx() }
+    val currentWpx = (startPx + (fullWpx - startPx) * openW.value).coerceIn(1f, maxExpandedWpx)
     val currentHpx = (startPx + (fullHpx - startPx) * openH.value).coerceAtLeast(1f)
     val currentPillWidthDp = with(density) { currentWpx.toDp() }
     val currentPillHeightDp = with(density) { currentHpx.toDp() }
+
+    val compactOffsetXFraction by animateFloatAsState(
+        targetValue = if (isRenderedExpanded) 0f else config.offsetX,
+        animationSpec = if (isCalibrating) snap() else tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "island_offset_x"
+    )
 
     val pillAlpha = if (isCalibrating) 1f else (openW.value / 0.12f).coerceIn(0f, 1f)
     val contentFade = if (isCalibrating) 1f else ((openW.value - 0.55f) / 0.35f).coerceIn(0f, 1f)
@@ -501,10 +639,18 @@ fun DynamicIslandOverlay(
                     break
                 }
 
-                // Horizontal swipe: dismiss notification/alert or single task cleanly; cycle when multiple persistent tasks coexist
+                // Horizontal swipe: if Right Swipe Action == Hide (1), swiping right collapses & hides the pill (swipe left to reveal)
                 if (!isActionTaken && abs(diffX) > 22f && abs(diffX) > abs(diffY) && liveTask != null && liveTask !is AmbientTask) {
                     isActionTaken = true
                     change.consume()
+                    if (liveConfig.rightSwipeAction == 1 && diffX > 0f) {
+                        if (liveConfig.enableHaptics) {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        }
+                        closeMotionKind = 0
+                        stateManager.setSwipeHidden(true)
+                        break
+                    }
                     val shouldDismiss = NotificationFilterHelper.shouldDismissOnHorizontalSwipe(
                         swipeDismissEnabled = liveConfig.enableSwipeDismiss,
                         taskCount = liveCount,
@@ -546,21 +692,29 @@ fun DynamicIslandOverlay(
 
     val expandedGestureModifier = Modifier.pointerInput(Unit) {
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
             stateManager.notifyExpandedInteraction()
             val startX = down.position.x
             val startY = down.position.y
             val liveConfig = currentConfig
             while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val event = awaitPointerEvent(PointerEventPass.Main)
                 val change = event.changes.firstOrNull() ?: break
+                if (change.isConsumed || stateManager.isExpandedChildDragging) {
+                    if (!change.pressed) {
+                        stateManager.isExpandedChildDragging = false
+                        stateManager.notifyExpandedInteraction()
+                        break
+                    }
+                    continue
+                }
                 val currentX = change.position.x
                 val currentY = change.position.y
                 val diffX = currentX - startX
                 val diffY = currentY - startY
 
                 // Upward swipe anywhere on the expanded card (even over clickable rows/buttons) collapses it
-                if (diffY < -25f && abs(diffY) > abs(diffX)) {
+                if (diffY < -30f && abs(diffY) > abs(diffX)) {
                     change.consume()
                     if (liveConfig.enableHaptics) {
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -570,7 +724,7 @@ fun DynamicIslandOverlay(
                 }
 
                 // Horizontal swipe on expanded card: Remove from island AND stop that task/activity!
-                if (abs(diffX) > 35f && abs(diffX) > abs(diffY) * 1.2f) {
+                if (abs(diffX) > 48f && abs(diffX) > abs(diffY) * 1.25f) {
                     change.consume()
                     if (liveConfig.enableHaptics) {
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -624,19 +778,22 @@ fun DynamicIslandOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = if (!isExpanded) 4.dp else 0.dp),
+                .padding(top = 4.dp),
             contentAlignment = Alignment.TopCenter
         ) {
             // Main Pill Container: ALWAYS anchored strictly at TopCenter (camera cutout)
             // In compact mode, keep vertical center locked to the camera punch hole while growing/shrinking from startSize dot
-            val compactVerticalCenterOffset = if (!isExpanded) {
-                ((config.pillHeight.dp - currentPillHeightDp) / 2f).coerceAtLeast((-3).dp)
+            val compactVerticalCenterOffset = if (!isExpanded && currentPillHeightDp < config.pillHeight.dp) {
+                ((config.pillHeight.dp - currentPillHeightDp) / 2f).coerceAtLeast(0.dp)
             } else {
                 0.dp
             }
             val cornerT = ((openW.value - 0.15f) / 0.35f).coerceIn(0f, 1f)
             val dotRadius = (currentPillHeightDp / 2f).coerceAtLeast(0.dp)
-            val targetCornerRadius = animatedRadius.coerceAtLeast(0.dp)
+            val targetCornerRadius = maxOf(
+                animatedRadius.coerceAtLeast(0.dp),
+                minOf((currentPillHeightDp / 2f).coerceAtLeast(0.dp), 32.dp)
+            )
             val effectiveCornerRadius = dotRadius + (targetCornerRadius - dotRadius) * cornerT
             val pillShape = RoundedCornerShape(effectiveCornerRadius.coerceAtLeast(0.dp))
             Box(
@@ -656,17 +813,24 @@ fun DynamicIslandOverlay(
                         transformOrigin = TransformOrigin(0.5f, 0f)
                         scaleX = pillScale
                         scaleY = pillScale
-                        translationX = (faceShakeOffsetDp.value + exitOffsetX.value) * densityPx
+                        translationX = (compactOffsetXFraction + faceShakeOffsetDp.value + exitOffsetX.value) * densityPx
                         translationY = exitOffsetY.value * densityPx
                     }
-                    .background(Color.Black)
+                    .clip(pillShape)
+                    .background(if (isCircleCalibrating) Color(0xFFEF4444) else Color.Black)
                     .then(
                         when {
-                            isCalibrating -> Modifier.border(
-                                width = 1.5.dp,
-                                color = Color(0xFF007AFF),
-                                shape = pillShape
-                            )
+                            isCircleCalibrating -> Modifier
+                                .border(
+                                    width = 4.dp,
+                                    color = Color(0xFFEF4444).copy(alpha = 0.35f),
+                                    shape = pillShape
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    shape = pillShape
+                                )
                             faceUnlockTask != null && faceUnlockTask.isError -> Modifier.border(
                                 width = 1.4.dp,
                                 color = if (isNothingTheme) Color(0xFFE5252A) else Color(0xFFD71921),
@@ -709,34 +873,43 @@ fun DynamicIslandOverlay(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                if (effectiveMode == IslandMode.EXPANDED) {
-                    Box(
-                        modifier = Modifier
-                            .requiredWidth(settledWidth)
-                            .requiredHeight(settledHeight)
-                            .graphicsLayer {
-                                alpha = contentFade
-                                val s = 0.8f + 0.2f * contentFade
-                                scaleX = s
-                                scaleY = s
-                            },
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        ExpandedCardView(
-                            task = currentTaskSnapshot,
-                            stateManager = stateManager,
-                            theme = config.theme,
-                            dynamicWaveColor = config.dynamicWaveColor,
-                            onCollapse = { stateManager.collapseIsland() }
-                        )
+                // Shared Expand.dc.html / Elastic.dc.html choreography:
+                // Compact art + bars blur out & fade on expand, and unblur back in after pill shrinks.
+                // Expanded content groups stagger top-to-down (smooth in "expand", bouncy in "spring").
+                val isExp = effectiveMode == IslandMode.EXPANDED
+                val compactSwapAlpha by animateFloatAsState(
+                    targetValue = if (isExp) 0f else 1f,
+                    animationSpec = if (isExp) {
+                        tween(durationMillis = 130, easing = FastOutSlowInEasing)
+                    } else {
+                        tween(durationMillis = 170, delayMillis = 140, easing = FastOutSlowInEasing)
+                    },
+                    label = "expand_compact_alpha"
+                )
+                val expandedKeepAlive by animateFloatAsState(
+                    targetValue = if (isExp) 1f else 0f,
+                    animationSpec = if (isExp) {
+                        tween(durationMillis = 120, easing = FastOutSlowInEasing)
+                    } else {
+                        tween(durationMillis = 130, easing = FastOutSlowInEasing)
+                    },
+                    label = "expand_card_keep_alive"
+                )
+
+                if (compactSwapAlpha > 0.01f) {
+                    val compactBlurDp = ((1f - compactSwapAlpha) * 10f).coerceAtLeast(0f)
+                    val compactBlurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && compactBlurDp > 0.25f) {
+                        Modifier.blur(compactBlurDp.dp, BlurredEdgeTreatment.Rectangle)
+                    } else {
+                        Modifier
                     }
-                } else {
                     Box(
                         modifier = Modifier
-                            .requiredWidth(settledWidth)
-                            .requiredHeight(settledHeight)
+                            .requiredWidth(compactTargetWidth)
+                            .requiredHeight(compactTargetHeight)
+                            .then(compactBlurMod)
                             .graphicsLayer {
-                                alpha = contentFade
+                                alpha = contentFade * compactSwapAlpha
                                 val s = 0.8f + 0.2f * contentFade
                                 scaleX = s
                                 scaleY = s
@@ -746,9 +919,44 @@ fun DynamicIslandOverlay(
                         CompactPillView(
                             task = currentTaskSnapshot,
                             cutoutGapDp = config.cutoutGap,
+                            edgePaddingDp = config.pillEdgePadding,
                             theme = config.theme,
                             dynamicWaveColor = config.dynamicWaveColor
                         )
+                    }
+                }
+                if (isExp || expandedKeepAlive > 0.01f) {
+                    CompositionLocalProvider(
+                        LocalExpandRevealState provides ExpandRevealState(
+                            active = isExp,
+                            isExpandStyle = true,
+                            isElasticSpring = !isExpandStyle
+                        )
+                    ) {
+                        val morphWProgress = (settledWidth.value / expandedTargetWidth.value.coerceAtLeast(1f)).coerceIn(0.65f, 1.0f)
+                        val morphHProgress = (settledHeight.value / expandedTargetHeight.value.coerceAtLeast(1f)).coerceIn(0.65f, 1.0f)
+                        val cardScaleX = if (!isExpandStyle) (0.85f + 0.15f * ((morphWProgress - 0.65f) / 0.35f)).coerceIn(0.85f, 1f) else 1f
+                        val cardScaleY = if (!isExpandStyle) (0.85f + 0.15f * ((morphHProgress - 0.65f) / 0.35f)).coerceIn(0.85f, 1f) else 1f
+                        Box(
+                            modifier = Modifier
+                                .requiredWidth(expandedTargetWidth)
+                                .requiredHeight(expandedTargetHeight)
+                                .clip(pillShape)
+                                .graphicsLayer {
+                                    alpha = contentFade
+                                    scaleX = cardScaleX
+                                    scaleY = cardScaleY
+                                },
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            ExpandedCardView(
+                                task = currentTaskSnapshot,
+                                stateManager = stateManager,
+                                theme = config.theme,
+                                dynamicWaveColor = config.dynamicWaveColor,
+                                onCollapse = { stateManager.collapseIsland() }
+                            )
+                        }
                     }
                 }
             }
@@ -821,37 +1029,69 @@ fun DynamicIslandOverlay(
     }
 }
 
-private fun compactWingExtraWidth(task: IslandTask?, isNothingTheme: Boolean): Float {
+private fun compactWingExtraWidth(
+    task: IslandTask?,
+    isNothingTheme: Boolean,
+    edgePaddingDp: Float = 5f
+): Float {
+    val charW = if (isNothingTheme) 7.4f else 6.8f
+    val padTotal = edgePaddingDp.coerceIn(2f, 20f) * 2f + 2f
+    fun textWidthDp(text: String, maxChars: Int = 14): Float {
+        val len = text.trim().length.coerceAtMost(maxChars)
+        return if (len == 0) 0f else len * charW + 4f
+    }
+    fun symmetricExtra(leftDp: Float, rightDp: Float): Float {
+        val wing = maxOf(leftDp, rightDp, 22f)
+        return wing * 2f + padTotal
+    }
+
     return when (task) {
-        is FaceUnlockAlert -> if (!task.isUnlocking && !task.isError) 84f else 72f
-        is DeliveryRideTask -> when {
-            isNothingTheme -> 104f
-            task.etaText.isNotBlank() -> 108f
-            else -> 64f
+        is FaceUnlockAlert -> if (!task.isUnlocking && !task.isError) 80f else 68f
+        is DeliveryRideTask -> {
+            val rightLabel = task.etaText.ifBlank { if (isNothingTheme) "LIVE" else "" }
+            symmetricExtra(24f, textWidthDp(rightLabel, 10).coerceAtLeast(22f))
         }
         is NavigationTask -> {
             val label = task.distanceText.ifBlank { compactNavEta(task.etaText) }
-            when {
-                label.isBlank() -> 60f
-                label.length <= 5 -> 90f
-                else -> 106f
-            }
+            symmetricExtra(24f, textWidthDp(label, 12).coerceAtLeast(22f))
         }
-        is TimerTask -> if (formatPillClock(task.remainingSeconds).length <= 4) 82f else 92f
-        is VoiceRecordingTask -> if (formatPillClock(task.durationSeconds).length <= 4) 82f else 92f
+        is TimerTask -> {
+            val clock = formatPillClock(task.remainingSeconds)
+            symmetricExtra(22f, textWidthDp(clock, 10))
+        }
+        is VoiceRecordingTask -> {
+            val clock = formatPillClock(task.durationSeconds)
+            symmetricExtra(22f, textWidthDp(clock, 10))
+        }
         is CallTask -> if (task.isIncoming) {
-            60f
-        } else if (formatPillClock(task.durationSeconds).length <= 4) {
-            82f
+            symmetricExtra(22f, 22f)
         } else {
-            92f
+            val clock = formatPillClock(task.durationSeconds)
+            symmetricExtra(22f, textWidthDp(clock, 10))
         }
-        is ChargingAlert -> if (isNothingTheme) 82f else 60f
-        is EarbudsTask -> if (isNothingTheme) 82f else 60f
-        is ProgressTask -> if (isNothingTheme) 82f else 60f
-        is DndAlert -> if (isNothingTheme) 90f else 60f
-        is HotspotTask -> 76f
-        else -> 60f
+        is ChargingAlert -> {
+            val pct = "${task.batteryPercent}%"
+            symmetricExtra(22f, textWidthDp(pct, 6))
+        }
+        is EarbudsTask -> {
+            val pct = task.overallBattery?.let { "$it%" } ?: ""
+            symmetricExtra(22f, textWidthDp(pct, 6).coerceAtLeast(22f))
+        }
+        is ProgressTask -> {
+            val pct = "${task.progressPercent}%"
+            symmetricExtra(22f, textWidthDp(pct, 6))
+        }
+        is DndAlert -> if (isNothingTheme) symmetricExtra(22f, textWidthDp(if (task.isEnabled) "DND" else "OFF", 6)) else symmetricExtra(20f, 18f)
+        is HotspotTask -> symmetricExtra(22f, textWidthDp("${task.connectedDevices}", 4).coerceAtLeast(22f))
+        // Icon-only pills (no text rendered in CompactPillView): keep compact!
+        is NotificationTask,
+        is WifiAlert,
+        is BluetoothAlert,
+        is MediaTask,
+        is FlashlightAlert,
+        is FlightModeAlert,
+        is ScreenshotAlert -> symmetricExtra(22f, 20f)
+        else -> 58f
     }
 }
 
@@ -883,3 +1123,22 @@ private val MotionOpenHeightEasing = Easing { t -> sampleLinearCurve(MOTION_OPEN
 // where eased=0 keeps start(1) and eased=1 reaches target(0); 1 - open(1 - t) matches CSS close!
 private val MotionCloseWidthEasing = Easing { t -> 1f - sampleLinearCurve(MOTION_OPEN_W_SAMPLES, 1f - t) }
 private val MotionCloseHeightEasing = Easing { t -> 1f - sampleLinearCurve(MOTION_OPEN_H_SAMPLES, 1f - t) }
+
+@Suppress("DEPRECATION")
+private fun triggerSubtleAlertHaptic(context: android.content.Context) {
+    try {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = context.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager
+            vm?.defaultVibrator
+        } else {
+            context.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+        } ?: return
+        if (!vibrator.hasVibrator()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(android.os.VibrationEffect.createOneShot(18L, 70))
+        } else {
+            vibrator.vibrate(18L)
+        }
+    } catch (_: Exception) {
+    }
+}

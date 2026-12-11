@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace = "com.dynamicisland.app"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.dynamicisland.app"
+        applicationId = "com.theanupamkumar.dynamicdot"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.1"
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

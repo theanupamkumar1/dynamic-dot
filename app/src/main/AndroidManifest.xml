@@ -21,10 +21,18 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <uses-feature
+        android:name="android.software.companion_device_setup"
+        android:required="false" />
 
     <application
         android:name=".DynamicIslandApp"
@@ -55,7 +63,7 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".LauncherNothing"
+            android:name=".LauncherDotMatrix"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_nothing"
@@ -73,7 +81,7 @@
             android:authorities="${applicationId}.bridge"
             android:exported="false" />
 
-        <!-- Dynamic Island Overlay Window Service -->
+        <!-- Dynamic Dot Overlay Window Service -->
         <service
             android:name=".service.IslandOverlayService"
             android:enabled="true"
@@ -82,7 +90,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Overlay window display for status bar dynamic island integration" />
+                android:value="Overlay window display for status bar dynamic dot integration" />
         </service>
 
         <!-- Notification Listener Service for Calls, Navigation, Media, Apps -->
@@ -91,7 +99,7 @@
             android:enabled="true"
             android:exported="true"
             android:stopWithTask="false"
-            android:label="Dynamic Island Notification Listener"
+            android:label="Dynamic Dot Notification Listener"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -104,7 +112,7 @@
             android:enabled="true"
             android:exported="true"
             android:stopWithTask="false"
-            android:label="Dynamic Island Service"
+            android:label="Dynamic Dot Service"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

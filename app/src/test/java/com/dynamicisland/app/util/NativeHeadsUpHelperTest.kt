@@ -10,7 +10,8 @@ class NativeHeadsUpHelperTest {
         val text = NativeHeadsUpHelper.resolveSummary(
             hideNativePopups = true,
             hasSecurePermission = true,
-            nativeHeadsUpCurrentlyEnabled = false
+            nativeHeadsUpCurrentlyEnabled = false,
+            hasCompanionAssociation = false
         )
         assertTrue(text.contains("Active", ignoreCase = true))
         assertTrue(text.contains("hidden", ignoreCase = true))
@@ -21,7 +22,8 @@ class NativeHeadsUpHelperTest {
         val text = NativeHeadsUpHelper.resolveSummary(
             hideNativePopups = true,
             hasSecurePermission = false,
-            nativeHeadsUpCurrentlyEnabled = true
+            nativeHeadsUpCurrentlyEnabled = true,
+            hasCompanionAssociation = false
         )
         assertTrue(text.contains("ADB", ignoreCase = true))
         assertTrue(text.contains("Pop on screen", ignoreCase = true))
@@ -32,7 +34,8 @@ class NativeHeadsUpHelperTest {
         val text = NativeHeadsUpHelper.resolveSummary(
             hideNativePopups = false,
             hasSecurePermission = true,
-            nativeHeadsUpCurrentlyEnabled = true
+            nativeHeadsUpCurrentlyEnabled = true,
+            hasCompanionAssociation = false
         )
         assertTrue(text.contains("both", ignoreCase = true))
     }

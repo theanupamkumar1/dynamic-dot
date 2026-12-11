@@ -8,8 +8,8 @@ import com.dynamicisland.app.model.IslandTheme
 
 object DeviceThemeHelper {
 
-    private const val ALIAS_REGULAR = "com.dynamicisland.app.LauncherRegular"
-    private const val ALIAS_NOTHING = "com.dynamicisland.app.LauncherNothing"
+    private const val ALIAS_REGULAR_SUFFIX = ".LauncherRegular"
+    private const val ALIAS_DOT_MATRIX_SUFFIX = ".LauncherDotMatrix"
 
     fun isNothingDevice(
         manufacturer: String = Build.MANUFACTURER.orEmpty(),
@@ -32,8 +32,8 @@ object DeviceThemeHelper {
     fun syncLauncherIcon(context: Context, theme: IslandTheme) {
         try {
             val pm = context.packageManager
-            val regularCn = ComponentName(context.packageName, ALIAS_REGULAR)
-            val nothingCn = ComponentName(context.packageName, ALIAS_NOTHING)
+            val regularCn = ComponentName(context.packageName, "${context.packageName}$ALIAS_REGULAR_SUFFIX")
+            val nothingCn = ComponentName(context.packageName, "${context.packageName}$ALIAS_DOT_MATRIX_SUFFIX")
 
             val wantNothing = theme == IslandTheme.NOTHING
             val enableCn = if (wantNothing) nothingCn else regularCn

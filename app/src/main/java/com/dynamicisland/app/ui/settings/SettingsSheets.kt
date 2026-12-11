@@ -61,7 +61,7 @@ internal fun SettingsSheetHost(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (isNothing) Color(0xFF141414) else Color(0xFF16171E),
+        containerColor = FlagshipColors.card(isNothing),
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         dragHandle = {
             Box(
@@ -70,7 +70,7 @@ internal fun SettingsSheetHost(
                     .width(40.dp)
                     .height(4.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.22f))
+                    .background(FlagshipColors.inkPrimary(isNothing).copy(alpha = 0.22f))
             )
         }
     ) {
@@ -101,14 +101,14 @@ internal fun SettingsSheetHost(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        color = Color.White,
+                        color = FlagshipColors.inkPrimary(isNothing),
                         fontSize = if (isNothing) 14.sp else 17.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
                     )
                     Text(
                         text = subtitle,
-                        color = Color(0xFFA1A1AA),
+                        color = FlagshipColors.inkMuted(isNothing),
                         fontSize = 11.5.sp
                     )
                 }
@@ -116,21 +116,22 @@ internal fun SettingsSheetHost(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(if (isNothing) Color(0xFF222222) else Color.White.copy(alpha = 0.09f))
+                        .background(FlagshipColors.canvas(isNothing))
+                        .border(1.dp, FlagshipColors.cardBorder(isNothing), CircleShape)
                         .clickable { onDismiss() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close",
-                        tint = Color.White,
+                        tint = FlagshipColors.inkPrimary(isNothing),
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+            HorizontalDivider(color = FlagshipColors.divider(isNothing))
             Spacer(modifier = Modifier.height(14.dp))
 
             when (activeSheet) {
@@ -149,7 +150,7 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(dynamicWaveColor = it)) }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
                     FlagshipCapsuleSlider(
                         label = "Max Message Lines",
                         value = config.maxNotificationLines.toFloat(),
@@ -160,7 +161,7 @@ internal fun SettingsSheetHost(
                     )
                 }
                 ActiveSheet.GESTURES -> Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Single Tap Action", color = Color(0xFFD4D4D8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Single Tap Action", color = FlagshipColors.inkPrimary(isNothing), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(6.dp))
                     FlagshipSegmentedControl(
                         options = listOf("Open App", "Expand", "None"),
@@ -169,7 +170,7 @@ internal fun SettingsSheetHost(
                         onSelect = { settingsRepo.updateConfig(config.copy(singleTapAction = it)) }
                     )
                     Spacer(modifier = Modifier.height(14.dp))
-                    Text("Long Press Action", color = Color(0xFFD4D4D8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Long Press Action", color = FlagshipColors.inkPrimary(isNothing), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(6.dp))
                     FlagshipSegmentedControl(
                         options = listOf("Open App", "Expand", "Dismiss"),
@@ -178,7 +179,7 @@ internal fun SettingsSheetHost(
                         onSelect = { settingsRepo.updateConfig(config.copy(longPressAction = it)) }
                     )
                     Spacer(modifier = Modifier.height(14.dp))
-                    Text("Animation Style", color = Color(0xFFD4D4D8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Animation Style", color = FlagshipColors.inkPrimary(isNothing), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(6.dp))
                     FlagshipSegmentedControl(
                         options = listOf("Spring", "Expand"),
@@ -189,7 +190,7 @@ internal fun SettingsSheetHost(
                             settingsRepo.updateConfig(config.copy(animationStyle = next))
                         }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Auto-Expand Incoming Alerts",
                         subtitle = "Automatically open full card on new message",
@@ -203,8 +204,8 @@ internal fun SettingsSheetHost(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (isNothing) Color(0xFF0E0E0E) else Color.White.copy(alpha = 0.05f))
-                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                                .background(FlagshipColors.canvas(isNothing))
+                                .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(14.dp))
                                 .clickable { onSwitchSheet(ActiveSheet.AUTO_EXPAND_APPS) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -213,26 +214,26 @@ internal fun SettingsSheetHost(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Auto-Expand Apps",
-                                    color = Color.White,
+                                    color = FlagshipColors.inkPrimary(isNothing),
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     text = if (config.autoExpandAllApps) "All apps enabled"
                                     else "${config.autoExpandPackages.size} selected apps",
-                                    color = FlagshipColors.accentText(isNothing),
+                                    color = FlagshipColors.accentPrimary(isNothing),
                                     fontSize = 11.sp
                                 )
                             }
                             Icon(
                                 imageVector = Icons.Default.ChevronRight,
                                 contentDescription = "Select Auto-Expand Apps",
-                                tint = Color(0xFFA1A1AA),
+                                tint = FlagshipColors.inkMuted(isNothing),
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                     }
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Swipe to Dismiss",
                         subtitle = "Slide horizontally to clear alerts",
@@ -240,7 +241,29 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(enableSwipeDismiss = it)) }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
+                    Text(
+                        text = "Right Swipe Action",
+                        color = FlagshipColors.inkPrimary(isNothing),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "Hide the pill on right swipe; swipe left on the cutout to reveal it again",
+                        color = FlagshipColors.inkMuted(isNothing),
+                        fontSize = 11.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlagshipSegmentedControl(
+                        options = listOf("None", "Hide"),
+                        selectedIndex = if (config.rightSwipeAction == 1) 1 else 0,
+                        isNothing = isNothing,
+                        onSelect = { idx ->
+                            settingsRepo.updateConfig(config.copy(rightSwipeAction = idx))
+                        }
+                    )
+                    FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Haptic Feedback",
                         subtitle = "Crisp vibration on island gestures",
@@ -248,7 +271,15 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(enableHaptics = it)) }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
+                    FlagshipToggleRow(
+                        title = "Alert Vibration",
+                        subtitle = "Subtle pulse when a new alert appears",
+                        checked = config.enableAlertHaptics,
+                        isNothing = isNothing,
+                        onCheckedChange = { settingsRepo.updateConfig(config.copy(enableAlertHaptics = it)) }
+                    )
+                    FlagshipDivider(isNothing)
                     FlagshipCapsuleSlider(
                         label = "Compact Pill Auto-Dismiss",
                         value = config.pillTimeoutSeconds.toFloat(),
@@ -258,7 +289,7 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onValueChange = { settingsRepo.updateConfig(config.copy(pillTimeoutSeconds = it.toInt())) }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
                     FlagshipCapsuleSlider(
                         label = "Expanded Card Timeout",
                         value = config.expandedTimeoutSeconds.toFloat(),
@@ -277,7 +308,7 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowCharging = it)) }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Fast Charging Wattage",
                         subtitle = "Show live SuperVOOC / USB-PD speed",
@@ -285,7 +316,7 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowWattage = it)) }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Low Battery Warning (<15%)",
                         subtitle = "Pulse low battery alert below 15%",
@@ -293,7 +324,7 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowLow = it)) }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Battery Fully Charged",
                         subtitle = "Notify when charge hits 100%",
@@ -310,15 +341,15 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(showOnLockscreen = it)) }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
                     FlagshipToggleRow(
-                        title = "Face Unlock Widget",
-                        subtitle = "Show Apple-style lock animation when unlocking with Face ID",
+                        title = "Biometric Unlock Widget",
+                        subtitle = "Show lock animation when unlocking with Face or Fingerprint",
                         checked = config.enableFaceUnlock,
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(enableFaceUnlock = it)) }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Hide Sensitive Content",
                         subtitle = "Mask message text until unlocked",
@@ -326,7 +357,7 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(hideSensitiveOnLockscreen = it)) }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Respect Do Not Disturb",
                         subtitle = "Respect system DND rules (priority alerts allowed)",
@@ -334,7 +365,7 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(ignoreDnd = it)) }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Ignore Persistent Services",
                         subtitle = "Hide background system & ongoing notifications",
@@ -342,7 +373,7 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(ignoreOngoing = it)) }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Hide in Fullscreen / Source App",
                         subtitle = "Auto-hide when active source app is open",
@@ -350,7 +381,7 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(hideInForeground = it)) }
                     )
-                    FlagshipDivider()
+                    FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Hide in Notification Panel",
                         subtitle = "Auto-hide pill when pulling down notification shade or quick settings",
@@ -413,7 +444,7 @@ private fun CutoutSheetBody(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Saved Presets", color = Color(0xFFD4D4D8), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+            Text("Saved Presets", color = FlagshipColors.inkPrimary(isNothing), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
             Row(
                 modifier = Modifier
                     .clip(CircleShape)
@@ -422,9 +453,10 @@ private fun CutoutSheetBody(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                val onAccent = FlagshipColors.accentOnPrimary(isNothing)
+                Icon(Icons.Default.Add, contentDescription = null, tint = onAccent, modifier = Modifier.size(13.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Save", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Save", color = onAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -438,14 +470,14 @@ private fun CutoutSheetBody(
                 OutlinedTextField(
                     value = newPresetName,
                     onValueChange = { newPresetName = it },
-                    placeholder = { Text("Preset name...", color = Color(0xFF71717A), fontSize = 12.sp) },
+                    placeholder = { Text("Preset name...", color = FlagshipColors.inkMuted(isNothing), fontSize = 12.sp) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = FlagshipColors.inkPrimary(isNothing),
+                        unfocusedTextColor = FlagshipColors.inkPrimary(isNothing),
                         focusedBorderColor = FlagshipColors.accentPrimary(isNothing),
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.14f)
+                        unfocusedBorderColor = FlagshipColors.cardBorder(isNothing)
                     ),
                     modifier = Modifier.weight(1f)
                 )
@@ -457,7 +489,7 @@ private fun CutoutSheetBody(
                         newPresetName = ""
                         showPresetInput = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (isNothing) FlagshipColors.NothingRed else FlagshipColors.accentPrimary(false)),
+                    colors = ButtonDefaults.buttonColors(containerColor = FlagshipColors.accentPrimary(isNothing)),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Add", color = Color.White, fontSize = 12.sp)
@@ -475,16 +507,12 @@ private fun CutoutSheetBody(
                             .widthIn(min = 138.dp, max = 176.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(
-                                when {
-                                    active && isNothing -> Color(0xFF222222)
-                                    active -> FlagshipColors.BlueEnd.copy(alpha = 0.18f)
-                                    isNothing -> Color(0xFF0C0C0C)
-                                    else -> Color.White.copy(alpha = 0.04f)
-                                }
+                                if (active) FlagshipColors.accentPrimary(isNothing).copy(alpha = 0.12f)
+                                else FlagshipColors.canvas(isNothing)
                             )
                             .border(
                                 1.dp,
-                                if (active) FlagshipColors.accentPrimary(isNothing) else Color.White.copy(alpha = 0.08f),
+                                if (active) FlagshipColors.accentPrimary(isNothing) else FlagshipColors.cardBorder(isNothing),
                                 RoundedCornerShape(16.dp)
                             )
                             .clickable {
@@ -500,7 +528,7 @@ private fun CutoutSheetBody(
                         ) {
                             Text(
                                 text = p.name,
-                                color = Color.White,
+                                color = FlagshipColors.inkPrimary(isNothing),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -510,7 +538,7 @@ private fun CutoutSheetBody(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Delete",
-                                tint = Color(0xFF71717A),
+                                tint = FlagshipColors.inkMuted(isNothing),
                                 modifier = Modifier
                                     .size(13.dp)
                                     .clickable { settingsRepo.deleteCustomPreset(p.id) }
@@ -518,7 +546,7 @@ private fun CutoutSheetBody(
                         }
                         Text(
                             text = "X:${p.offsetX.toInt()} Y:${p.offsetY.toInt()} W:${p.pillWidth.toInt()}",
-                            color = Color(0xFFA1A1AA),
+                            color = FlagshipColors.inkMuted(isNothing),
                             fontSize = 10.sp
                         )
                     }
@@ -539,7 +567,7 @@ private fun CutoutSheetBody(
                 stateManager.postTask(CalibrationTask())
             }
         )
-        FlagshipDivider()
+        FlagshipDivider(isNothing)
         FlagshipCapsuleSlider(
             label = "Vertical Margin (Y)",
             value = config.offsetY,
@@ -552,7 +580,7 @@ private fun CutoutSheetBody(
                 stateManager.postTask(CalibrationTask())
             }
         )
-        FlagshipDivider()
+        FlagshipDivider(isNothing)
         FlagshipCapsuleSlider(
             label = "Pill Width",
             value = config.pillWidth,
@@ -565,7 +593,7 @@ private fun CutoutSheetBody(
                 stateManager.postTask(CalibrationTask())
             }
         )
-        FlagshipDivider()
+        FlagshipDivider(isNothing)
         FlagshipCapsuleSlider(
             label = "Pill Height",
             value = config.pillHeight,
@@ -578,7 +606,7 @@ private fun CutoutSheetBody(
                 stateManager.postTask(CalibrationTask())
             }
         )
-        FlagshipDivider()
+        FlagshipDivider(isNothing)
         FlagshipCapsuleSlider(
             label = "Corner Radius",
             value = config.pillRadius,
@@ -591,40 +619,28 @@ private fun CutoutSheetBody(
                 stateManager.postTask(CalibrationTask())
             }
         )
-        FlagshipDivider()
+        FlagshipDivider(isNothing)
         FlagshipCapsuleSlider(
-            label = "Camera Cutout Gap",
-            value = config.cutoutGap,
-            valueRange = 16f..88f,
+            label = "Edge Padding",
+            value = config.pillEdgePadding,
+            valueRange = 2f..18f,
             unit = "dp",
             isNothing = isNothing,
             onValueChange = {
-                settingsRepo.updateConfig(config.copy(cutoutGap = it, activePresetName = null))
+                settingsRepo.updateConfig(config.copy(pillEdgePadding = it, activePresetName = null))
                 stateManager.removeTask("secondary_calibration_task")
-                stateManager.postTask(CalibrationTask())
+                stateManager.postTask(CalibrationTask(showEdgePaddingPreview = true))
             }
         )
-        FlagshipDivider()
-        FlagshipCapsuleSlider(
-            label = "Dual Split Spacing",
-            value = config.splitSpacing,
-            valueRange = 4f..28f,
-            unit = "dp",
-            isNothing = isNothing,
-            onValueChange = {
-                settingsRepo.updateConfig(config.copy(splitSpacing = it, activePresetName = null))
-                stateManager.postTask(CalibrationTask(showSplit = true))
-                stateManager.postTask(SecondaryCalibrationTask())
-            }
-        )
+
 
         Spacer(modifier = Modifier.height(14.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (isNothing) Color(0xFF1D1D1D) else Color.White.copy(alpha = 0.06f))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+                .background(FlagshipColors.canvas(isNothing))
+                .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(16.dp))
                 .clickable {
                     val fit = CutoutDetectionHelper.detectFromView(view)
                     settingsRepo.updateConfig(CutoutDetectionHelper.applyFitToConfig(config, fit))
@@ -635,11 +651,11 @@ private fun CutoutSheetBody(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+            Icon(Icons.Default.Refresh, contentDescription = null, tint = FlagshipColors.accentPrimary(isNothing), modifier = Modifier.size(15.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = "Reset to Auto-Detected Cutout",
-                color = Color.White,
+                color = FlagshipColors.inkPrimary(isNothing),
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -721,14 +737,14 @@ private fun AppsSheetBody(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search apps or packages...", color = Color(0xFF71717A), fontSize = 12.sp) },
+            placeholder = { Text("Search apps or packages...", color = FlagshipColors.inkMuted(isNothing), fontSize = 12.sp) },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
+                focusedTextColor = FlagshipColors.inkPrimary(isNothing),
+                unfocusedTextColor = FlagshipColors.inkPrimary(isNothing),
                 focusedBorderColor = FlagshipColors.accentPrimary(isNothing),
-                unfocusedBorderColor = Color.White.copy(alpha = 0.1f)
+                unfocusedBorderColor = FlagshipColors.cardBorder(isNothing)
             ),
             modifier = Modifier.fillMaxWidth()
         )
@@ -740,17 +756,17 @@ private fun AppsSheetBody(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (isNothing) Color(0xFF0E0E0E) else Color.White.copy(alpha = 0.04f))
-                .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
+                .background(FlagshipColors.canvas(isNothing))
+                .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(16.dp))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(allToggleTitle, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(allToggleTitle, color = FlagshipColors.inkPrimary(isNothing), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Text(
                     text = if (allowAllState) allToggleActiveSubtitle else "${currentSelected.size} custom apps active",
-                    color = FlagshipColors.accentText(isNothing),
+                    color = FlagshipColors.accentPrimary(isNothing),
                     fontSize = 11.sp
                 )
             }
@@ -815,14 +831,14 @@ private fun AppsSheetBody(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .background(FlagshipColors.canvas(isNothing))
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = app.label,
-                                color = Color.White,
+                                color = FlagshipColors.inkPrimary(isNothing),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -830,7 +846,7 @@ private fun AppsSheetBody(
                             )
                             Text(
                                 text = app.packageName,
-                                color = Color(0xFF71717A),
+                                color = FlagshipColors.inkMuted(isNothing),
                                 fontSize = 10.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -851,15 +867,15 @@ private fun AppsSheetBody(
             onClick = { onSave(allowAllState, currentSelected.keys.toSet()) },
             enabled = allowAllState || currentSelected.isNotEmpty(),
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (isNothing) FlagshipColors.NothingRed else FlagshipColors.accentPrimary(false),
-                disabledContainerColor = Color.White.copy(alpha = 0.1f)
+                containerColor = FlagshipColors.accentPrimary(isNothing),
+                disabledContainerColor = FlagshipColors.inkPrimary(isNothing).copy(alpha = 0.1f)
             ),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
                 text = if (allowAllState || currentSelected.isNotEmpty()) actionLabel else "Select at least 1 app",
-                color = if (allowAllState || currentSelected.isNotEmpty()) Color.White else Color(0xFF71717A),
+                color = if (allowAllState || currentSelected.isNotEmpty()) Color.White else FlagshipColors.inkMuted(isNothing),
                 fontWeight = FontWeight.SemiBold
             )
         }

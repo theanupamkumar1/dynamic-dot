@@ -469,33 +469,8 @@ object NotificationFilterHelper {
         maxExpandedWidthDp: Float,
         isKeyboardActive: Boolean = false
     ): NotificationCardSize {
-        val maxW = maxExpandedWidthDp.coerceAtLeast(280f)
-        val minW = 248f.coerceAtMost(maxW)
+        val targetW = maxExpandedWidthDp.coerceAtLeast(260f)
         val effectiveActions = if (actionCount > 0) actionCount.coerceAtMost(3) else if (hasInlineReply) 1 else 0
-
-        val actionMinW = when (effectiveActions) {
-            0 -> 0f
-            1 -> 264f
-            2 -> 306f
-            else -> maxW
-        }
-
-        val headerSubLen = appName.length + 6 // "$appName • Now"
-        val maxMsgLineLen = message.split('\n').maxOfOrNull { it.length } ?: 0
-        val longestTextW = maxOf(
-            headerSubLen * 6.8f,
-            title.length * 8.2f,
-            maxMsgLineLen * 6.8f
-        )
-        val textDrivenW = 100f + longestTextW
-
-        val targetW = maxOf(
-            minW,
-            actionMinW,
-            textDrivenW,
-            if (hasBigPicture) maxW else 0f,
-            if (isKeyboardActive) 324f else 0f
-        ).coerceIn(minW, maxW)
 
         val usableMsgW = (targetW - 28f - 46f - 12f).coerceAtLeast(120f)
         val charsPerLine = (usableMsgW / 6.8f).toInt().coerceAtLeast(16)

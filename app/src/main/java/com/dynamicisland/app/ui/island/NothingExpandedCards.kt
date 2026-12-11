@@ -63,6 +63,7 @@ internal fun NothingExpandedMediaContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .expandStaggerReveal(0)
                 .clickable {
                     stateManager.collapseIsland()
                     stateManager.onAppLaunchRequest?.invoke(task.packageName)
@@ -138,7 +139,7 @@ internal fun NothingExpandedMediaContent(
         }
 
         // Solid Red Interactive Scrubber with White Notch + Monospace Timestamps
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().expandStaggerReveal(1)) {
             NothingSolidSeekBar(
                 fraction = fraction,
                 onSeekFraction = { f ->
@@ -166,7 +167,9 @@ internal fun NothingExpandedMediaContent(
 
         // Bottom Controls: Like, Prev, Solid White Play/Pause, Next, Shuffle/Loop
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .expandStaggerReveal(2),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -267,9 +270,16 @@ internal fun NothingExpandedChargingContent(task: ChargingAlert) {
         task.wattage.isNotBlank() -> task.wattage.uppercase()
         else -> "CHARGING"
     }
+    val remainingSub = task.chargeTimeRemainingMs?.let { ms ->
+        val mins = (ms / 60_000L).coerceAtLeast(1L)
+        val hrs = mins / 60L
+        val remMins = mins % 60L
+        if (hrs > 0L) "${hrs}H ${remMins}M LEFT" else "$mins MIN LEFT"
+    }
     val statusSub = when {
         task.isLowBattery -> "BELOW 15%"
         task.isFullyCharged -> "100% READY"
+        remainingSub != null && task.isCharging -> remainingSub
         task.isFastCharging -> "FAST CHARGE"
         else -> "POWER CONNECTED"
     }
@@ -314,9 +324,9 @@ internal fun NothingExpandedChargingContent(task: ChargingAlert) {
 
         NothingDotMatrixBar(
             fraction = (task.batteryPercent / 100f).coerceIn(0.05f, 1f),
-            dotCount = 28,
+            dotCount = 34,
             filledColor = Color.White,
-            leadColor = if (task.isLowBattery) NothingRed else NothingRed,
+            leadColor = NothingRed,
             blinkLead = task.isCharging && !task.isFullyCharged
         )
     }
@@ -337,29 +347,23 @@ internal fun NothingExpandedEarbudsContent(task: EarbudsTask) {
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = task.deviceName.ifBlank { "EARBUDS" }.uppercase(),
+                    text = task.deviceName.ifBlank { "Earbuds" },
                     color = Color.White,
-                    fontSize = 17.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = DotoFontFamily,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(NothingRed)
-                )
             }
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
-                text = if (task.isConnected) "Connected" else "Disconnected",
-                color = Color(0xFFA1A1AA),
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace
+                text = if (task.isConnected) "CONNECTED" else "DISCONNECTED",
+                color = NothingRed,
+                fontSize = 10.5.sp,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.1.sp
             )
         }
 
@@ -403,91 +407,89 @@ internal fun NothingExpandedTimerContent(
         (task.remainingSeconds.toFloat() / total.toFloat()).coerceIn(0f, 1f)
     }
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 4.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = task.label.ifBlank { if (isStopwatch) "STOPWATCH" else "TIMER" }.uppercase(),
-                color = Color(0xFFA1A1AA),
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 1.6.sp
-            )
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(if (task.isRunning) NothingRed else Color(0xFF52525B))
-            )
-        }
+            NothingDotRing(
+                progress = progress,
+                sizeDp = 54.dp,
+                dotCount = 24,
+                activeColor = Color.White
+            ) {
+                Icon(
+                    imageVector = if (isStopwatch) Icons.Default.Timer else Icons.Default.HourglassEmpty,
+                    contentDescription = if (isStopwatch) "Stopwatch" else "Timer",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = formatSeconds(task.remainingSeconds),
-                color = Color.White,
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = DotoFontFamily
-            )
+            Spacer(modifier = Modifier.width(14.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                NothingCircleControl(
-                    sizeDp = 38.dp,
-                    borderColor = Color(0xFF2E2E2E),
-                    onClick = {
-                        stateManager.onTimerToggle?.invoke()
-                        stateManager.postTask(task.copy(isRunning = !task.isRunning))
-                    }
-                ) {
-                    Icon(
-                        imageVector = if (task.isRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (task.isRunning) "Pause" else "Resume",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable {
-                            stateManager.onTimerCancel?.invoke()
-                            stateManager.removeTask(task.id)
-                            stateManager.collapseIsland()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(13.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color.Black)
-                    )
-                }
+            Column {
+                Text(
+                    text = formatSeconds(task.remainingSeconds),
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = DotoFontFamily
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = task.label.ifBlank { if (isStopwatch) "STOPWATCH" else "TIMER" }.uppercase(),
+                    color = NothingRed,
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 1.4.sp
+                )
             }
         }
 
-        NothingDotMatrixBar(
-            fraction = progress,
-            dotCount = 28,
-            filledColor = NothingRed,
-            leadColor = Color.White,
-            blinkLead = task.isRunning
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            NothingCircleControl(
+                sizeDp = 42.dp,
+                borderColor = Color(0xFF2E2E2E),
+                onClick = {
+                    stateManager.onTimerToggle?.invoke()
+                    stateManager.postTask(task.copy(isRunning = !task.isRunning))
+                }
+            ) {
+                Icon(
+                    imageVector = if (task.isRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = if (task.isRunning) "Pause" else "Resume",
+                    tint = Color.White,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable {
+                        stateManager.onTimerCancel?.invoke()
+                        stateManager.removeTask(task.id)
+                        stateManager.collapseIsland()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .border(1.5.dp, Color.Black, RoundedCornerShape(2.dp))
+                )
+            }
+        }
     }
 }
 
@@ -762,7 +764,7 @@ internal fun NothingExpandedRingerContent(task: RingerAlert) {
         RingerState.RING -> "Sound"
     }
     val sub = when (task.state) {
-        RingerState.SILENT -> "GLYPH: 3 PULSES"
+        RingerState.SILENT -> "3 DOT PULSES"
         RingerState.VIBRATE -> "HAPTIC FEEDBACK ON"
         RingerState.RING -> "RINGER ALERTS ON"
     }
@@ -776,25 +778,34 @@ internal fun NothingExpandedRingerContent(task: RingerAlert) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = accent,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF0A0A0A))
+                    .border(1.dp, Color(0xFF2E2E2E), RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
             Column {
                 Text(
                     text = label,
                     color = Color.White,
-                    fontSize = 21.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = DotoFontFamily
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = sub,
-                    color = Color(0xFFA1A1AA),
+                    color = Color(0xFF8E93A6),
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     letterSpacing = 1.2.sp
@@ -802,11 +813,28 @@ internal fun NothingExpandedRingerContent(task: RingerAlert) {
             }
         }
 
-        NothingGlyphWaveBars(
-            highlightColor = NothingRed,
-            isPulsing = true,
-            heightDp = 36.dp
-        )
+        // Symmetric dot-matrix glyph diamond (matches Image 1)
+        val cols = listOf(1, 3, 5, 3, 1)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(3.5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            cols.forEach { count ->
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    repeat(count) {
+                        Box(
+                            modifier = Modifier
+                                .size(3.5.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -906,14 +934,14 @@ internal fun NothingExpandedNavigationContent(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF141414))
-                        .border(1.dp, NothingRed.copy(alpha = 0.7f), RoundedCornerShape(50))
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                        .background(Color.Transparent)
+                        .border(1.2.dp, NothingRed, RoundedCornerShape(50))
+                        .padding(horizontal = 11.dp, vertical = 5.dp)
                 ) {
                     Text(
                         text = compactNavEta(task.etaText).uppercase(),
-                        color = Color.White,
-                        fontSize = 10.sp,
+                        color = NothingRed,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
@@ -921,10 +949,11 @@ internal fun NothingExpandedNavigationContent(
             }
         }
 
-        NothingMapDotGrid(
-            direction = task.direction,
-            distanceText = task.distanceText,
-            progressFraction = task.progressPercent?.div(100f)
+        NothingDotMatrixBar(
+            fraction = (task.progressPercent?.div(100f) ?: 0.72f).coerceIn(0.05f, 1f),
+            dotCount = 34,
+            filledColor = Color.White,
+            leadColor = NothingRed
         )
 
         Row(
@@ -1083,9 +1112,13 @@ internal fun NothingExpandedDeliveryRideContent(
             }
         }
 
-        if (task.otpOrCodeText.isNotBlank() || task.actionTitle.isNotBlank()) {
+        val showBottomRow = task.otpOrCodeText.isNotBlank() ||
+            (task.kind == DeliveryRideKind.CAB_RIDE && task.actionTitle.isNotBlank())
+        if (showBottomRow) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1094,7 +1127,7 @@ internal fun NothingExpandedDeliveryRideContent(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .border(1.dp, Color(0xFF2E2E2E), RoundedCornerShape(50))
-                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = task.otpOrCodeText,
@@ -1105,14 +1138,9 @@ internal fun NothingExpandedDeliveryRideContent(
                         )
                     }
                 } else {
-                    Text(
-                        text = "TAP TO TRACK",
-                        color = Color(0xFF71717A),
-                        fontSize = 9.5.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
+                    Spacer(modifier = Modifier.width(1.dp))
                 }
-                if (task.actionTitle.isNotBlank()) {
+                if (task.kind == DeliveryRideKind.CAB_RIDE && task.actionTitle.isNotBlank()) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
@@ -1126,7 +1154,7 @@ internal fun NothingExpandedDeliveryRideContent(
                                     openTracker()
                                 }
                             }
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
                         Text(
                             text = task.actionTitle.uppercase(),
@@ -1148,15 +1176,16 @@ internal fun NothingExpandedDeliveryRideContent(
 @Composable
 internal fun NothingExpandedFaceUnlockContent(task: FaceUnlockAlert) {
     val isUnlocked = !task.isUnlocking && !task.isError
+    val isFingerprint = task.unlockMethod == UnlockMethod.FINGERPRINT
     val title = when {
         task.isError -> "TRY AGAIN"
-        isUnlocked -> "UNLOCKED"
+        isUnlocked -> if (isFingerprint) "FP UNLOCKED" else "UNLOCKED"
         else -> "SCANNING"
     }
     val sub = when {
-        task.isError -> "FACE NOT RECOGNIZED"
+        task.isError -> if (isFingerprint) "FINGERPRINT NOT RECOGNIZED" else "FACE NOT RECOGNIZED"
         isUnlocked -> "BIOMETRIC VERIFIED"
-        else -> "LOOKING FOR FACE"
+        else -> if (isFingerprint) "TOUCH SENSOR" else "LOOKING FOR FACE"
     }
     Row(
         modifier = Modifier
@@ -1171,11 +1200,21 @@ internal fun NothingExpandedFaceUnlockContent(task: FaceUnlockAlert) {
                 borderColor = if (task.isError) NothingRed else Color(0xFF2E2E2E),
                 onClick = {}
             ) {
-                RadialRingFaceIcon(
-                    isUnlocking = task.isUnlocking,
-                    isError = task.isError,
-                    sizeDp = 24.dp
-                )
+                if (isFingerprint) {
+                    AnimatedFingerprintIcon(
+                        isUnlocking = task.isUnlocking,
+                        isError = task.isError,
+                        theme = IslandTheme.NOTHING,
+                        sizeDp = 24.dp
+                    )
+                } else {
+                    RadialRingFaceIcon(
+                        isUnlocking = task.isUnlocking,
+                        isError = task.isError,
+                        theme = IslandTheme.NOTHING,
+                        sizeDp = 24.dp
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column {
@@ -1221,30 +1260,51 @@ internal fun NothingExpandedProgressContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = task.title.ifBlank { "Transferring" },
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = DotoFontFamily,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                val meta = listOf(task.speedText.uppercase(), "${task.progressPercent}%")
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · ")
-                Text(
-                    text = meta,
-                    color = Color(0xFFA1A1AA),
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.sp
-                )
-            }
+            Text(
+                text = task.title.ifBlank { "System update" },
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = DotoFontFamily,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "${task.progressPercent}%",
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = DotoFontFamily
+            )
+        }
+
+        NothingDotMatrixBar(
+            fraction = (task.progressPercent / 100f).coerceIn(0f, 1f),
+            dotCount = 34,
+            filledColor = Color.White,
+            leadColor = NothingRed,
+            blinkLead = task.progressPercent < 100
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = task.speedText.uppercase(),
+                color = Color(0xFF8E93A6),
+                fontSize = 10.5.sp,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
             NothingCircleControl(
-                sizeDp = 34.dp,
+                sizeDp = 38.dp,
                 borderColor = Color(0xFF2E2E2E),
                 onClick = onCollapse
             ) {
@@ -1252,18 +1312,74 @@ internal fun NothingExpandedProgressContent(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Collapse",
                     tint = Color.White,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
+    }
+}
 
-        NothingDotMatrixBar(
-            fraction = (task.progressPercent / 100f).coerceIn(0f, 1f),
-            dotCount = 22,
-            filledColor = NothingRed,
-            leadColor = Color.White,
-            blinkLead = task.progressPercent < 100
-        )
+@Composable
+internal fun NothingExpandedDndContent(task: DndAlert) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF0A0A0A))
+                    .border(1.dp, Color(0xFF2E2E2E), RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DarkMode,
+                    contentDescription = "Focus",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column {
+                Text(
+                    text = if (task.isEnabled) "Focus · DND" else "DND Off",
+                    color = Color.White,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = DotoFontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = if (task.isEnabled) "INTERRUPTIONS PAUSED" else "ALERTS ALLOWED",
+                    color = Color(0xFF8E93A6),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 1.sp
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .border(1.dp, Color(0xFF2E2E2E), RoundedCornerShape(50))
+                .background(Color(0xFF141414))
+                .padding(horizontal = 14.dp, vertical = 7.dp)
+        ) {
+            Text(
+                text = if (task.isEnabled) "ACTIVE" else "OFF",
+                color = Color.White,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+        }
     }
 }
 
@@ -1312,41 +1428,46 @@ internal fun NothingExpandedRecordingContent(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LiveVoiceWaveform(
-                isRecording = task.isRecording,
-                isNothingStyle = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(34.dp)
+            // Symmetric dot-matrix columns waveform (matches Image 3)
+            val cols = remember { listOf(1, 3, 2, 3, 1, 2, 1, 2, 3, 2, 1, 2, 2, 1) }
+            val inf = rememberInfiniteTransition(label = "n_rec_dots")
+            val phase by inf.animateFloat(
+                initialValue = 0f,
+                targetValue = 6.28318f,
+                animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Restart),
+                label = "n_rec_phase"
             )
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                cols.forEachIndexed { colIdx, baseCount ->
+                    val count = if (task.isRecording) {
+                        val s = kotlin.math.sin(phase + colIdx * 0.7f)
+                        (baseCount + if (s > 0.45f) 1 else if (s < -0.55f) -1 else 0).coerceIn(1, 4)
+                    } else 1
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        repeat(count) {
+                            Box(
+                                modifier = Modifier
+                                    .size(3.5.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                            )
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.width(14.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable {
-                            val handled = stateManager.onRecordingStop?.invoke() == true
-                            if (!handled || task.id == "mic_recording_task" || task.id == "voice_recording_task") {
-                                stateManager.removeTask(task.id)
-                            }
-                            stateManager.collapseIsland()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(13.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color.Black)
-                    )
-                }
-
                 NothingCircleControl(
-                    sizeDp = 38.dp,
+                    sizeDp = 42.dp,
                     borderColor = Color(0xFF2E2E2E),
                     onClick = {
                         val handled = stateManager.onRecordingToggle?.invoke() == true
@@ -1360,6 +1481,28 @@ internal fun NothingExpandedRecordingContent(
                         contentDescription = "Toggle",
                         tint = Color.White,
                         modifier = Modifier.size(17.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable {
+                            val handled = stateManager.onRecordingStop?.invoke() == true
+                            if (!handled || task.id == "mic_recording_task" || task.id == "voice_recording_task") {
+                                stateManager.removeTask(task.id)
+                            }
+                            stateManager.collapseIsland()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .border(1.5.dp, Color.Black, RoundedCornerShape(2.dp))
                     )
                 }
             }
@@ -1378,8 +1521,20 @@ internal fun NothingExpandedHotspotContent(task: HotspotTask) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            NothingHotspotWaves(sizeDp = 50.dp)
-            Spacer(modifier = Modifier.width(12.dp))
+            NothingDotRing(
+                progress = 1f,
+                sizeDp = 50.dp,
+                dotCount = 24,
+                activeColor = Color.White
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Wifi,
+                    contentDescription = "Hotspot",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
             Column {
                 Text(
                     text = "Hotspot on",
@@ -1398,13 +1553,13 @@ internal fun NothingExpandedHotspotContent(task: HotspotTask) {
             }
         }
 
-        Column(
+        Box(
             modifier = Modifier
+                .size(width = 48.dp, height = 42.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF141414))
-                .border(1.dp, Color(0xFF2A2A2A), RoundedCornerShape(14.dp))
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .background(Color(0xFF0A0A0A))
+                .border(1.dp, Color(0xFF2E2E2E), RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center
         ) {
             Text(
                 text = "$deviceCount",
@@ -1412,13 +1567,6 @@ internal fun NothingExpandedHotspotContent(task: HotspotTask) {
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily
-            )
-            Text(
-                text = if (deviceCount == 1) "DEVICE" else "DEVICES",
-                color = Color(0xFFA1A1AA),
-                fontSize = 8.5.sp,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.8.sp
             )
         }
     }
@@ -1504,7 +1652,7 @@ internal fun NothingExpandedSimpleAlert(
 }
 
 @Composable
-private fun NothingCircleControl(
+internal fun NothingCircleControl(
     sizeDp: androidx.compose.ui.unit.Dp,
     borderColor: Color,
     onClick: () -> Unit,

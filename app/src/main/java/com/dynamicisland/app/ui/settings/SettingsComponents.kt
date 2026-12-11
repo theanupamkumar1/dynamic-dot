@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,33 +54,44 @@ enum class ActiveSheet {
 }
 
 internal object FlagshipColors {
-    val ObsidianCanvas = Color(0xFF050507)
-    val NothingCanvas = Color(0xFF000000)
+    // Regular Theme: 60 / 30 / 10 Warm Palette (#F7F5F2, #EFE5DC, #C84B31)
+    private val RegularBg = Color(0xFFF7F5F2)
+    private val RegularSurface = Color(0xFFEFE5DC)
+    private val RegularAccent = Color(0xFFC84B31)
+    private val RegularInk = Color(0xFF111218)
+    private val RegularMuted = Color(0xFF645E58)
 
-    val ObsidianCard = Color(0xFF16171D)
-    val NothingCard = Color(0xFF141414)
+    // Dot Matrix Theme: 90 / 8 / 2 Dark Palette (#1A1C19 90%, #D71921 8%, #FFCC00 2%)
+    private val DotBg = Color(0xFF1A1C19)
+    private val DotSurface = Color(0xFF232622)
+    private val DotRed = Color(0xFFD71921)
+    private val DotYellow = Color(0xFFFFCC00)
+    private val DotInk = Color(0xFFF4F5F3)
+    private val DotMuted = Color(0xFFA0A69E)
 
-    val IndigoStart = Color(0xFF4F46E5)
-    val BlueEnd = Color(0xFF3B82F6)
-    val BlueText = Color(0xFF60A5FA)
-    val EmeraldActive = Color(0xFF34D399)
-    val NothingRed = Color(0xFFD71921)
+    val NothingRed = DotRed
+    val AccentYellow = DotYellow
 
-    fun canvas(isNothing: Boolean) = if (isNothing) NothingCanvas else ObsidianCanvas
-    fun card(isNothing: Boolean) = if (isNothing) NothingCard else ObsidianCard
+    fun canvas(isNothing: Boolean) = if (isNothing) DotBg else RegularBg
+    fun card(isNothing: Boolean) = if (isNothing) DotSurface else RegularSurface
+    fun innerWell(isNothing: Boolean) = if (isNothing) DotBg else RegularBg
     fun cardBorder(isNothing: Boolean) =
-        if (isNothing) Color(0xFF242424) else Color.White.copy(alpha = 0.09f)
+        if (isNothing) Color.White.copy(alpha = 0.09f) else RegularInk.copy(alpha = 0.12f)
+    fun divider(isNothing: Boolean) =
+        if (isNothing) Color.White.copy(alpha = 0.07f) else RegularInk.copy(alpha = 0.08f)
 
-    fun accentPrimary(isNothing: Boolean) = if (isNothing) Color.White else BlueEnd
-    fun accentText(isNothing: Boolean) = if (isNothing) Color(0xFFE4E4E7) else BlueText
-    fun accentOnPrimary(isNothing: Boolean) = if (isNothing) Color.Black else Color.White
-    fun segmentedBg(isNothing: Boolean) =
-        if (isNothing) Color(0xFF0A0A0A) else Color(0xFF0C0D12)
+    fun inkPrimary(isNothing: Boolean) = if (isNothing) DotInk else RegularInk
+    fun inkMuted(isNothing: Boolean) = if (isNothing) DotMuted else RegularMuted
 
-    fun primaryBrush(isNothing: Boolean): Brush = if (isNothing) {
-        Brush.horizontalGradient(listOf(Color.White, Color.White))
-    } else {
-        Brush.horizontalGradient(listOf(IndigoStart, BlueEnd))
+    fun accentPrimary(isNothing: Boolean) = if (isNothing) DotRed else RegularAccent
+    fun accentHighlight(isNothing: Boolean) = if (isNothing) DotYellow else RegularAccent
+    fun accentText(isNothing: Boolean) = if (isNothing) DotYellow else RegularAccent
+    fun accentOnPrimary(isNothing: Boolean) = Color.White
+    fun segmentedBg(isNothing: Boolean) = if (isNothing) DotBg else RegularBg
+
+    fun primaryBrush(isNothing: Boolean): Brush {
+        val c = accentPrimary(isNothing)
+        return Brush.horizontalGradient(listOf(c, c))
     }
 }
 
@@ -91,9 +103,9 @@ internal fun FlagshipSectionLabel(
 ) {
     Text(
         text = text.uppercase(),
-        color = if (isNothing) Color(0xFF8E8E93) else Color(0xFFA1A1AA),
+        color = FlagshipColors.inkMuted(isNothing),
         fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
         letterSpacing = 1.1.sp,
         modifier = modifier.padding(horizontal = 4.dp)
@@ -120,9 +132,9 @@ internal fun FlagshipCard(
 }
 
 @Composable
-internal fun FlagshipDivider() {
+internal fun FlagshipDivider(isNothing: Boolean = false) {
     HorizontalDivider(
-        color = Color.White.copy(alpha = 0.06f),
+        color = FlagshipColors.divider(isNothing),
         thickness = 0.8.dp,
         modifier = Modifier.padding(vertical = 12.dp)
     )
@@ -139,19 +151,14 @@ internal fun FlagshipToggleSwitch(
         animationSpec = tween(180),
         label = "switch_thumb"
     )
-    val trackBrush = if (checked) {
-        FlagshipColors.primaryBrush(isNothing)
-    } else {
-        val offColor = if (isNothing) Color(0xFF1E1E1E) else Color.White.copy(alpha = 0.12f)
-        Brush.horizontalGradient(listOf(offColor, offColor))
-    }
+    val accent = FlagshipColors.accentPrimary(isNothing)
+    val ink = FlagshipColors.inkPrimary(isNothing)
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) accent else ink.copy(alpha = 0.14f),
+        label = "switch_track"
+    )
     val borderColor by animateColorAsState(
-        targetValue = when {
-            checked && isNothing -> Color.White
-            checked -> Color(0xFF60A5FA).copy(alpha = 0.55f)
-            isNothing -> Color(0xFF333333)
-            else -> Color.White.copy(alpha = 0.12f)
-        },
+        targetValue = if (checked) accent else ink.copy(alpha = 0.18f),
         label = "switch_border"
     )
 
@@ -160,7 +167,7 @@ internal fun FlagshipToggleSwitch(
             .width(48.dp)
             .height(28.dp)
             .clip(CircleShape)
-            .background(trackBrush)
+            .background(trackColor)
             .border(1.dp, borderColor, CircleShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -174,7 +181,7 @@ internal fun FlagshipToggleSwitch(
                 .size(21.dp)
                 .shadow(2.dp, CircleShape)
                 .clip(CircleShape)
-                .background(if (checked && isNothing) Color.Black else Color.White)
+                .background(Color.White)
         )
     }
 }
@@ -200,14 +207,14 @@ internal fun FlagshipToggleRow(
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 text = title,
-                color = Color.White,
+                color = FlagshipColors.inkPrimary(isNothing),
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
-                color = Color(0xFFA1A1AA),
+                color = FlagshipColors.inkMuted(isNothing),
                 fontSize = 11.5.sp,
                 lineHeight = 15.sp
             )
@@ -235,7 +242,7 @@ internal fun FlagshipSegmentedControl(
             .background(FlagshipColors.segmentedBg(isNothing))
             .border(
                 1.dp,
-                if (isNothing) Color(0xFF242424) else Color.White.copy(alpha = 0.06f),
+                FlagshipColors.cardBorder(isNothing),
                 RoundedCornerShape(16.dp)
             )
             .padding(4.dp),
@@ -249,7 +256,7 @@ internal fun FlagshipSegmentedControl(
                     .clip(RoundedCornerShape(12.dp))
                     .then(
                         if (selected) {
-                            Modifier.background(FlagshipColors.primaryBrush(isNothing))
+                            Modifier.background(FlagshipColors.accentPrimary(isNothing))
                         } else {
                             Modifier
                         }
@@ -260,7 +267,7 @@ internal fun FlagshipSegmentedControl(
             ) {
                 Text(
                     text = label,
-                    color = if (selected) FlagshipColors.accentOnPrimary(isNothing) else Color(0xFFA1A1AA),
+                    color = if (selected) Color.White else FlagshipColors.inkMuted(isNothing),
                     fontSize = 11.5.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     fontFamily = if (selected && isNothing) FontFamily.Monospace else FontFamily.Default,
@@ -296,14 +303,14 @@ internal fun FlagshipCapsuleSlider(
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(
                     text = label,
-                    color = if (isNothing) Color(0xFFE5E5E5) else Color(0xFFE4E4E7),
+                    color = FlagshipColors.inkPrimary(isNothing),
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.SemiBold
                 )
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
-                        color = Color(0xFF71717A),
+                        color = FlagshipColors.inkMuted(isNothing),
                         fontSize = 11.sp
                     )
                 }
@@ -369,15 +376,15 @@ internal fun FlagshipCapsuleSlider(
             contentAlignment = Alignment.CenterStart
         ) {
             if (isNothing) {
-                // Nothing OS Segmented Dot-Matrix Slider Track
+                // Dot-Matrix Slider Track (90% #1A1C19, 8% #D71921, 2% #FFCC00)
                 val totalDots = 22
                 val activeDots = (fraction * totalDots).roundToInt()
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape)
-                        .background(Color(0xFF0B0B0B))
-                        .border(1.dp, Color(0xFF262626), CircleShape)
+                        .background(FlagshipColors.innerWell(true))
+                        .border(1.dp, FlagshipColors.cardBorder(true), CircleShape)
                         .padding(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -397,22 +404,22 @@ internal fun FlagshipCapsuleSlider(
                                 .clip(CircleShape)
                                 .background(
                                     when {
-                                        isHead -> FlagshipColors.NothingRed
-                                        isFilled -> Color.White
-                                        else -> Color(0xFF2E2E2E)
+                                        isHead -> FlagshipColors.AccentYellow
+                                        isFilled -> FlagshipColors.NothingRed
+                                        else -> FlagshipColors.inkPrimary(true).copy(alpha = 0.16f)
                                     }
                                 )
                         )
                     }
                 }
             } else {
-                // Obsidian Glass Control-Center Thick Capsule Track
+                // Regular 60/30/10 Capsule Track
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                        .background(FlagshipColors.innerWell(false))
+                        .border(1.dp, FlagshipColors.cardBorder(false), CircleShape)
                         .padding(2.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
@@ -421,7 +428,7 @@ internal fun FlagshipCapsuleSlider(
                             .fillMaxHeight()
                             .fillMaxWidth(fraction.coerceAtLeast(0.08f))
                             .clip(CircleShape)
-                            .background(FlagshipColors.primaryBrush(false))
+                            .background(FlagshipColors.accentPrimary(false))
                             .padding(end = 6.dp),
                         contentAlignment = Alignment.CenterEnd
                     ) {
@@ -430,7 +437,7 @@ internal fun FlagshipCapsuleSlider(
                                 .width(3.dp)
                                 .height(11.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.92f))
+                                .background(Color.White.copy(alpha = 0.94f))
                         )
                     }
                 }
@@ -447,16 +454,17 @@ private fun SmallStepCircleButton(
 ) {
     Box(
         modifier = Modifier
-            .size(24.dp)
+            .size(26.dp)
             .clip(CircleShape)
-            .background(if (isNothing) Color(0xFF222222) else Color.White.copy(alpha = 0.08f))
+            .background(FlagshipColors.innerWell(isNothing))
+            .border(1.dp, FlagshipColors.cardBorder(isNothing), CircleShape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = symbol,
-            color = if (isNothing) Color.White else Color(0xFFD4D4D8),
-            fontSize = 13.sp,
+            color = FlagshipColors.inkPrimary(isNothing),
+            fontSize = 14.sp,
             fontWeight = FontWeight.Bold
         )
     }
@@ -481,8 +489,8 @@ internal fun FlagshipTopHeader(
     ) {
         Column {
             Text(
-                text = "Dynamic Island",
-                color = Color.White,
+                text = "Dynamic Dot",
+                color = FlagshipColors.inkPrimary(isNothing),
                 fontSize = if (isNothing) 16.sp else 19.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
@@ -494,17 +502,14 @@ internal fun FlagshipTopHeader(
                         .size(6.dp)
                         .clip(CircleShape)
                         .background(
-                            when {
-                                !isServiceActive -> Color(0xFF52525B)
-                                isNothing -> FlagshipColors.NothingRed
-                                else -> FlagshipColors.EmeraldActive
-                            }
+                            if (isServiceActive) FlagshipColors.accentHighlight(isNothing)
+                            else FlagshipColors.inkPrimary(isNothing).copy(alpha = 0.28f)
                         )
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = statusSubtitle,
-                    color = Color(0xFFA1A1AA),
+                    color = FlagshipColors.inkMuted(isNothing),
                     fontSize = if (isNothing) 10.sp else 11.sp,
                     fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
                     maxLines = 1,
@@ -513,11 +518,53 @@ internal fun FlagshipTopHeader(
             }
         }
 
-        FlagshipToggleSwitch(
-            checked = isServiceActive,
-            isNothing = isNothing,
-            onCheckedChange = onToggleService
+        val powerBg by animateColorAsState(
+            targetValue = if (isServiceActive) {
+                FlagshipColors.accentPrimary(isNothing).copy(alpha = 0.14f)
+            } else {
+                FlagshipColors.card(isNothing)
+            },
+            label = "power_bg"
         )
+        val powerBorder by animateColorAsState(
+            targetValue = if (isServiceActive) {
+                FlagshipColors.accentPrimary(isNothing).copy(alpha = 0.55f)
+            } else {
+                FlagshipColors.cardBorder(isNothing)
+            },
+            label = "power_border"
+        )
+        val powerContentColor = if (isServiceActive) {
+            FlagshipColors.accentPrimary(isNothing)
+        } else {
+            FlagshipColors.inkMuted(isNothing)
+        }
+
+        Row(
+            modifier = Modifier
+                .height(38.dp)
+                .clip(RoundedCornerShape(50))
+                .background(powerBg)
+                .border(1.dp, powerBorder, RoundedCornerShape(50))
+                .clickable { onToggleService(!isServiceActive) }
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.PowerSettingsNew,
+                contentDescription = if (isServiceActive) "Turn off Dynamic Dot" else "Turn on Dynamic Dot",
+                tint = powerContentColor,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = if (isServiceActive) "ON" else "OFF",
+                color = if (isServiceActive) FlagshipColors.inkPrimary(isNothing) else powerContentColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+            )
+        }
     }
 }
 
@@ -546,14 +593,12 @@ internal fun FlagshipFloatingNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(18.dp, RoundedCornerShape(26.dp))
+                .shadow(12.dp, RoundedCornerShape(26.dp))
                 .clip(RoundedCornerShape(26.dp))
-                .background(
-                    if (isNothing) Color(0xFF141414) else Color(0xFF181920).copy(alpha = 0.96f)
-                )
+                .background(FlagshipColors.card(isNothing))
                 .border(
                     1.dp,
-                    if (isNothing) Color(0xFF262626) else Color.White.copy(alpha = 0.11f),
+                    FlagshipColors.cardBorder(isNothing),
                     RoundedCornerShape(26.dp)
                 )
                 .padding(5.dp),
@@ -567,7 +612,7 @@ internal fun FlagshipFloatingNavBar(
                         .clip(RoundedCornerShape(20.dp))
                         .then(
                             if (active) {
-                                Modifier.background(FlagshipColors.primaryBrush(isNothing))
+                                Modifier.background(FlagshipColors.accentPrimary(isNothing))
                             } else {
                                 Modifier
                             }
@@ -580,13 +625,13 @@ internal fun FlagshipFloatingNavBar(
                     Icon(
                         imageVector = tab.icon,
                         contentDescription = tab.label,
-                        tint = if (active) FlagshipColors.accentOnPrimary(isNothing) else Color(0xFFA1A1AA),
+                        tint = if (active) Color.White else FlagshipColors.inkMuted(isNothing),
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = tab.label,
-                        color = if (active) FlagshipColors.accentOnPrimary(isNothing) else Color(0xFFA1A1AA),
+                        color = if (active) Color.White else FlagshipColors.inkMuted(isNothing),
                         fontSize = if (active && isNothing) 11.sp else 12.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         fontFamily = if (active && isNothing) FontFamily.Monospace else FontFamily.Default,

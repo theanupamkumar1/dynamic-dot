@@ -51,6 +51,8 @@ object ConfigJsonMapper {
                 put("splitSpacing", config.splitSpacing.toDouble())
                 put("secondarySize", config.secondarySize.toDouble())
                 put("enableHaptics", config.enableHaptics)
+                put("enableAlertHaptics", config.enableAlertHaptics)
+                put("pillEdgePadding", config.pillEdgePadding.toDouble())
                 put("enableAutoSplit", config.enableAutoSplit)
                 put("enableTrippleStack", config.enableTrippleStack)
                 put("enableSwipeDismiss", config.enableSwipeDismiss)
@@ -78,6 +80,7 @@ object ConfigJsonMapper {
                 put("expandedTimeoutSeconds", config.expandedTimeoutSeconds)
                 put("singleTapAction", config.singleTapAction)
                 put("longPressAction", config.longPressAction)
+                put("rightSwipeAction", config.rightSwipeAction)
                 put("enableInlineReply", config.enableInlineReply)
                 put("maxNotificationLines", config.maxNotificationLines)
                 put("showNotificationImages", config.showNotificationImages)
@@ -131,6 +134,8 @@ object ConfigJsonMapper {
                     splitSpacing = o.optDouble("splitSpacing", 10.0).toFloat(),
                     secondarySize = o.optDouble("secondarySize", 34.0).toFloat(),
                     enableHaptics = o.optBoolean("enableHaptics", true),
+                    enableAlertHaptics = o.optBoolean("enableAlertHaptics", true),
+                    pillEdgePadding = o.optDouble("pillEdgePadding", 5.0).toFloat(),
                     enableAutoSplit = o.optBoolean("enableAutoSplit", true),
                     enableTrippleStack = o.optBoolean("enableTrippleStack", true),
                     enableSwipeDismiss = o.optBoolean("enableSwipeDismiss", true),
@@ -158,11 +163,12 @@ object ConfigJsonMapper {
                     expandedTimeoutSeconds = o.optInt("expandedTimeoutSeconds", 4),
                     singleTapAction = o.optInt("singleTapAction", 1),
                     longPressAction = o.optInt("longPressAction", 0),
+                    rightSwipeAction = o.optInt("rightSwipeAction", 0),
                     enableInlineReply = o.optBoolean("enableInlineReply", true),
                     maxNotificationLines = o.optInt("maxNotificationLines", 6),
                     showNotificationImages = o.optBoolean("showNotificationImages", true),
                     blockNativeHeadsUp = o.optBoolean("blockNativeHeadsUp", false),
-                    animationStyle = o.optString("animationStyle", if (o.optBoolean("fastAnimations", false)) "expand" else "spring"),
+                    animationStyle = o.optString("animationStyle", "expand"),
                     landscapePosition = o.optString("landscapePosition", "top"),
                     experienceMode = o.optString("experienceMode", "balanced")
                 )
@@ -269,12 +275,13 @@ class IslandBridgeProvider : ContentProvider() {
             }
             METHOD_POST_CALIBRATION -> {
                 val showSplit = extras?.getBoolean(KEY_BOOL, false) ?: false
+                val showEdgePad = extras?.getBoolean("edge_pad", false) ?: false
                 if (showSplit) {
                     state.postTask(SecondaryCalibrationTask())
                 } else {
                     state.removeTask("secondary_calibration_task")
                 }
-                state.postTask(CalibrationTask(showSplit = showSplit))
+                state.postTask(CalibrationTask(showSplit = showSplit, showEdgePaddingPreview = showEdgePad))
             }
             METHOD_REMOVE_CALIBRATION -> {
                 state.removeTask("calibration_task")
@@ -291,25 +298,148 @@ class IslandBridgeProvider : ContentProvider() {
             }
             METHOD_TRIGGER_SIM -> {
                 when (arg) {
-                    "charging" -> state.postTask(ChargingAlert(batteryPercent = 78, isCharging = true, isFastCharging = true, wattage = "67W Fast Charging"))
-                    "music" -> state.postTask(MediaTask(title = "Starboy (feat. Daft Punk)", artist = "The Weeknd", isPlaying = true, playbackPositionMs = 45000, trackDurationMs = 230000, accentColor = 0xFFFF2D55L))
+                    "clear" -> state.clearAllTasks()
+                    "expand" -> state.expandIsland(autoCollapseSeconds = null)
+                    "collapse" -> state.collapseIsland()
+                    "ambient" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                    }
+                    "charging" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(ChargingAlert(batteryPercent = 78, isCharging = true, isFastCharging = true, wattage = "67W fast charging", chargeTimeRemainingMs = 32 * 60_000L, autoDismissSeconds = null))
+                    }
+                    "music" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(MediaTask(title = "Starboy (feat. Daft Punk)", artist = "The Weeknd", isPlaying = true, playbackPositionMs = 45000, trackDurationMs = 230000, accentColor = 0xFFFF2D55L, autoDismissSeconds = null))
+                    }
                     "music_blinding" -> state.postTask(MediaTask(title = "Blinding Lights", artist = "The Weeknd", isPlaying = true))
                     "music_spotify" -> state.postTask(MediaTask(title = "Spotify Live", artist = "The Weeknd", isPlaying = true))
-                    "timer" -> state.postTask(TimerTask(label = "Timer", remainingSeconds = 180, totalSeconds = 300))
-                    "call_incoming" -> state.postTask(CallTask(callerName = "Sarah Jenkins", isIncoming = true, isVoip = true, appName = "WhatsApp"))
-                    "nav" -> state.postTask(NavigationTask(direction = NavDirection.TURN_RIGHT, distanceText = "150 m", instruction = "Turn right onto Silicon Valley Blvd", etaText = "8 min"))
-                    "delivery" -> state.postTask(DeliveryRideTask.demoFoodDelivery())
-                    "ride" -> state.postTask(DeliveryRideTask.demoCabRide())
+                    "timer" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(TimerTask(label = "Timer", remainingSeconds = 180, totalSeconds = 300, isRunning = true, autoDismissSeconds = null))
+                    }
+                    "voice_rec" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(VoiceRecordingTask(durationSeconds = 42L, isRecording = true, autoDismissSeconds = null))
+                    }
+                    "call_incoming" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(CallTask(callerName = "Sarah Jenkins", callerNumber = "+1 555-019-2834", isIncoming = true, isVoip = true, appName = "WhatsApp", autoDismissSeconds = null))
+                    }
+                    "call_ongoing" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(CallTask(callerName = "Alex Rivera", callerNumber = "+1 555-438-9201", isIncoming = false, durationSeconds = 184, isMuted = false, isSpeakerOn = true, appName = "Phone", autoDismissSeconds = null))
+                    }
+                    "nav" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(NavigationTask(direction = NavDirection.TURN_RIGHT, distanceText = "150 m", instruction = "Turn right onto Silicon Valley Blvd", etaText = "8 min", autoDismissSeconds = null))
+                    }
+                    "earbuds" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(EarbudsTask(deviceName = "Wireless Earbuds", leftBattery = 90, rightBattery = 80, caseBattery = 60, autoDismissSeconds = null))
+                    }
+                    "hotspot" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(HotspotTask(connectedDevices = 2, isEnabled = true, autoDismissSeconds = null))
+                    }
+                    "ringer_silent" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(RingerAlert(state = RingerState.SILENT, autoDismissSeconds = null))
+                    }
+                    "face_unlock" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(FaceUnlockAlert(isUnlocking = false, isError = false, autoDismissSeconds = null, unlockMethod = UnlockMethod.FACE))
+                    }
+                    "fingerprint_unlock" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(FaceUnlockAlert(isUnlocking = false, isError = false, autoDismissSeconds = null, unlockMethod = UnlockMethod.FINGERPRINT))
+                    }
+                    "dnd" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(DndAlert(isEnabled = true, autoDismissSeconds = null))
+                    }
+                    "flight" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(FlightModeAlert(isEnabled = true, autoDismissSeconds = null))
+                    }
+                    "bluetooth" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(BluetoothAlert(deviceName = "WH-1000XM5", batteryPercent = 85, isConnected = true, autoDismissSeconds = null))
+                    }
+                    "wifi" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(WifiAlert(isConnected = true, label = "Home 5G", autoDismissSeconds = null))
+                    }
+                    "flashlight" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(FlashlightAlert(isEnabled = true, autoDismissSeconds = null, strengthLevel = 3, maxStrengthLevel = 5))
+                    }
+                    "screenshot" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(ScreenshotAlert(autoDismissSeconds = null))
+                    }
+                    "progress" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(ProgressTask(title = "System Update", progressPercent = 64, speedText = "42 MB/s · 1.2 GB of 1.9 GB", autoDismissSeconds = null))
+                    }
+                    "delivery", "delivery_food" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(DeliveryRideTask.demoFoodDelivery())
+                    }
+                    "ride", "delivery_cab" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(DeliveryRideTask.demoCabRide())
+                    }
+                    "delivery_grocery" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(DeliveryRideTask(id = "demo_grocery", kind = DeliveryRideKind.GROCERY_DELIVERY, appName = "Blinkit", title = "Order packed & out", statusText = "Rohan is 4 mins away", etaText = "4 min", progressPercent = 78, currentStageIndex = 2, stageLabels = listOf("Ordered", "Packed", "On way", "Arrived"), accentColor = 0xFF22C55EL, autoDismissSeconds = null))
+                    }
+                    "delivery_parcel" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(DeliveryRideTask(id = "demo_parcel", kind = DeliveryRideKind.PARCEL_DELIVERY, appName = "Amazon", title = "Out for delivery", statusText = "Arriving today by 2 PM", etaText = "Today", progressPercent = 72, currentStageIndex = 2, stageLabels = listOf("Ordered", "Shipped", "Out", "Delivered"), accentColor = 0xFF0A84FFL, autoDismissSeconds = null))
+                    }
                     "split" -> {
-                        state.postTask(MediaTask(title = "Blinding Lights", artist = "The Weeknd", isPlaying = true))
-                        state.postTask(TimerTask(label = "Oven", remainingSeconds = 125, totalSeconds = 300))
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(MediaTask(title = "Blinding Lights", artist = "The Weeknd", isPlaying = true, autoDismissSeconds = null))
+                        state.postTask(TimerTask(label = "Oven", remainingSeconds = 125, totalSeconds = 300, autoDismissSeconds = null))
                     }
                     "tripple" -> {
-                        state.postTask(MediaTask(title = "Spotify Live", artist = "The Weeknd", isPlaying = true))
-                        state.postTask(TimerTask(label = "Tea Timer", remainingSeconds = 180))
-                        state.postTask(NavigationTask(direction = NavDirection.TURN_LEFT, distanceText = "300 m", instruction = "Keep left towards Highway 101"))
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(MediaTask(title = "Spotify Live", artist = "The Weeknd", isPlaying = true, autoDismissSeconds = null))
+                        state.postTask(TimerTask(label = "Tea Timer", remainingSeconds = 180, autoDismissSeconds = null))
+                        state.postTask(NavigationTask(direction = NavDirection.TURN_LEFT, distanceText = "300 m", instruction = "Keep left towards Highway 101", autoDismissSeconds = null))
                     }
-                    "notification" -> state.postTask(NotificationTask(id = "msg_sim_${System.currentTimeMillis()}", title = "Instinct", message = "Ye lo ek aur message 😊 Testing chal rahi hai kya?", packageName = "com.whatsapp", appName = "WhatsApp", accentColor = 0xFF25D366L))
+                    "notification" -> {
+                        state.clearAllTasks()
+                        state.collapseIsland()
+                        state.postTask(NotificationTask(id = "msg_sim_${System.currentTimeMillis()}", title = "Maya Lin", message = "Hey! Are we still on for coffee at 5 PM?", packageName = "com.whatsapp", appName = "WhatsApp", accentColor = 0xFF25D366L, autoDismissSeconds = null))
+                    }
                 }
             }
         }

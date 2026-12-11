@@ -34,6 +34,7 @@ data class CutoutConfig(
     val pillWidth: Float = 108f,      // Compact active width (Left wing + Cutout Gap + Right wing)
     val pillHeight: Float = 34f,      // Compact active height
     val pillRadius: Float = 17f,      // Corner radius
+    val pillEdgePadding: Float = 5f,  // Left & right inner edge padding in compact pill
     val cutoutGap: Float = 32f,       // Protected black gap directly behind the camera punch hole
     val ambientWidth: Float = 48f,    // Idle ambient cover width
     val ambientHeight: Float = 28f,   // Idle ambient cover height
@@ -41,6 +42,7 @@ data class CutoutConfig(
     val splitSpacing: Float = 10f,    // Gap between primary pill & secondary bubble
     val secondarySize: Float = 34f,   // Size of detached circular bubble
     val enableHaptics: Boolean = true,
+    val enableAlertHaptics: Boolean = true,
     val enableAutoSplit: Boolean = true,
     val enableTrippleStack: Boolean = true,
     val enableSwipeDismiss: Boolean = true,
@@ -69,11 +71,12 @@ data class CutoutConfig(
     val expandedTimeoutSeconds: Int = 4,         // Expanded card auto-collapse timeout (0 = never collapse)
     val singleTapAction: Int = 1,                // 0 = Open App, 1 = Expand Island, 2 = None
     val longPressAction: Int = 0,                // 0 = Open App, 1 = Expand Island, 2 = Dismiss
+    val rightSwipeAction: Int = 0,               // 0 = None, 1 = Hide (swipe left to reveal)
     val enableInlineReply: Boolean = true,       // Quick reply text box in expanded notification card
     val maxNotificationLines: Int = 6,           // Maximum text lines for notification body
     val showNotificationImages: Boolean = true,  // Show inline picture attachments in expanded card
     val blockNativeHeadsUp: Boolean = false,     // Suppress system floating heads-up notifications
-    val animationStyle: String = "spring",       // "spring" (bouncy) | "expand" (clean geometric center expand)
-    val landscapePosition: String = "top",       // "top" (center-top) | "camera" (follow cutout hole)
+    val animationStyle: String = "expand",       // "spring" (bouncy) | "expand" (clean geometric center expand)
+    val landscapePosition: String = "top",       // "top" (center-top) | "camera" (follow cutout hole) | "hide" (hide all) | "games" (hide in games)
     val experienceMode: String = "balanced"      // balanced | minimal | expressive
 )
