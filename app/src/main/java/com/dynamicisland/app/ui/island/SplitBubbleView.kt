@@ -168,7 +168,7 @@ fun SplitBubbleView(
             }
             is HotspotTask -> {
                 Icon(
-                    imageVector = Icons.Default.WifiTethering,
+                    imageVector = Icons.Default.Link,
                     contentDescription = "Hotspot",
                     tint = Color(0xFF30D158),
                     modifier = Modifier.size(15.dp)

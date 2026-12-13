@@ -14,9 +14,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,9 +49,7 @@ internal fun SettingsModulesTabContent(
     settingsRepo: SettingsRepository,
     onOpenSheet: (ActiveSheet) -> Unit
 ) {
-    val corePermissionsOk = hasOverlayPermission &&
-        hasAccessibilityPermission &&
-        hasNotificationAccess
+    val corePermissionsOk = hasAccessibilityPermission && hasNotificationAccess
 
     if (!corePermissionsOk) {
         FlagshipSectionLabel(text = "Required Permissions", isNothing = isNothing)
@@ -52,25 +57,6 @@ internal fun SettingsModulesTabContent(
 
         FlagshipCard(isNothing = isNothing) {
             var needsDivider = false
-            if (!hasOverlayPermission) {
-                PermissionRow(
-                    title = "Display Over Other Apps",
-                    subtitle = "Allows the Dynamic Dot pill to appear on top of other apps.",
-                    accent = FlagshipColors.accentPrimary(isNothing),
-                    isNothing = isNothing,
-                    onClick = {
-                        try {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:${context.packageName}")
-                                )
-                            )
-                        } catch (_: Exception) {}
-                    }
-                )
-                needsDivider = true
-            }
             if (!hasAccessibilityPermission) {
                 if (needsDivider) FlagshipDivider(isNothing)
                 PermissionRow(
@@ -129,110 +115,109 @@ internal fun SettingsModulesTabContent(
         Spacer(modifier = Modifier.height(14.dp))
     }
 
-    // 4 Consolidated Master Module Cards
-    FlagshipSectionLabel(text = "System Modules", isNothing = isNothing)
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
-        text = "Tap any category to open detailed controls, or flip its master switch.",
-        color = FlagshipColors.inkMuted(isNothing),
-        fontSize = 11.5.sp,
-        modifier = Modifier.padding(horizontal = 4.dp)
-    )
-    Spacer(modifier = Modifier.height(12.dp))
-
-    val visualsOn = config.dynamicWaveColor
-    val gesturesOn = config.singleTapAction != 2 || config.enableSwipeDismiss || config.enableHaptics
-    val batteryOn = config.batteryShowCharging || config.batteryShowWattage ||
-        config.batteryShowLow || config.batteryShowFull
-    val privacyOn = config.showOnLockscreen || config.enableFaceUnlock || config.ignoreDnd || config.hideInForeground
-
-    val tapLabel = when (config.singleTapAction) {
-        0 -> "Open App"
-        1 -> "Expand"
-        else -> "Off"
+    var activeInfoDialog by remember { mutableStateOf<String?>(null) }
+    val versionName = remember {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0"
+        } catch (_: Exception) { "1.0" }
     }
-    val motionLabel = if (config.animationStyle == "expand") "Expand" else "Spring"
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        MasterModuleCard(
-            title = "Visual Effects",
-            summary = "${if (config.dynamicWaveColor) "Dynamic Music Wave" else "Green Wave Default"} • ${config.maxNotificationLines} lines",
-            icon = Icons.Default.AutoAwesome,
-            enabled = visualsOn,
+    // Support & Info Section (Help & Support, Contact Us, Privacy Policy, About Us)
+    FlagshipSectionLabel(text = "Support & Info", isNothing = isNothing)
+    Spacer(modifier = Modifier.height(10.dp))
+
+    FlagshipCard(isNothing = isNothing) {
+        SettingsInfoRow(
+            icon = Icons.Default.HelpOutline,
+            title = "Help & Support",
+            subtitle = "Setup tips, permissions & troubleshooting",
             isNothing = isNothing,
-            onCardClick = { onOpenSheet(ActiveSheet.VISUALS) },
-            onToggle = { enable ->
-                settingsRepo.updateConfig(
-                    config.copy(dynamicWaveColor = enable)
-                )
+            onClick = { activeInfoDialog = "help" }
+        )
+        FlagshipDivider(isNothing)
+        SettingsInfoRow(
+            icon = Icons.Default.MailOutline,
+            title = "Contact Us",
+            subtitle = "Send feedback or report an issue",
+            isNothing = isNothing,
+            onClick = {
+                try {
+                    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:support@dynamicdot.app")).apply {
+                        putExtra(Intent.EXTRA_SUBJECT, "Dynamic Dot Support")
+                    }
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                    activeInfoDialog = "contact"
+                }
             }
         )
-
-        MasterModuleCard(
-            title = "Gestures & Touch",
-            summary = if (gesturesOn) {
-                "Tap: $tapLabel • Motion: $motionLabel"
-            } else {
-                "Module disabled"
-            },
-            icon = Icons.Default.TouchApp,
-            enabled = gesturesOn,
+        FlagshipDivider(isNothing)
+        SettingsInfoRow(
+            icon = Icons.Default.Policy,
+            title = "Privacy Policy",
+            subtitle = "How Dynamic Dot handles permissions & local data",
             isNothing = isNothing,
-            onCardClick = { onOpenSheet(ActiveSheet.GESTURES) },
-            onToggle = { enable ->
-                settingsRepo.updateConfig(
-                    config.copy(
-                        singleTapAction = if (enable) 1 else 2,
-                        enableSwipeDismiss = enable,
-                        enableHaptics = enable
-                    )
-                )
-            }
+            onClick = { activeInfoDialog = "privacy" }
         )
-
-        MasterModuleCard(
-            title = "Battery & Charging",
-            summary = if (batteryOn) {
-                "${if (config.batteryShowWattage) "Wattage readout" else "Basic alert"} • Low <15%"
-            } else {
-                "Module disabled"
-            },
-            icon = Icons.Default.BatteryChargingFull,
-            enabled = batteryOn,
+        FlagshipDivider(isNothing)
+        SettingsInfoRow(
+            icon = Icons.Default.Info,
+            title = "About Us",
+            subtitle = "Dynamic Dot v$versionName",
             isNothing = isNothing,
-            onCardClick = { onOpenSheet(ActiveSheet.BATTERY) },
-            onToggle = { enable ->
-                settingsRepo.updateConfig(
-                    config.copy(
-                        batteryShowCharging = enable,
-                        batteryShowWattage = enable,
-                        batteryShowLow = enable,
-                        batteryShowFull = enable
-                    )
-                )
-            }
+            onClick = { activeInfoDialog = "about" }
         )
+    }
 
-        MasterModuleCard(
-            title = "Lockscreen & Privacy",
-            summary = if (privacyOn) {
-                "${if (config.showOnLockscreen) "Visible on lock" else "Hidden on lock"} • ${if (config.enableFaceUnlock) "Biometric unlock on" else "Biometric unlock off"}"
-            } else {
-                "Module disabled"
-            },
-            icon = Icons.Default.Security,
-            enabled = privacyOn,
-            isNothing = isNothing,
-            onCardClick = { onOpenSheet(ActiveSheet.PRIVACY) },
-            onToggle = { enable ->
-                settingsRepo.updateConfig(
-                    config.copy(
-                        showOnLockscreen = enable,
-                        enableFaceUnlock = enable,
-                        ignoreDnd = enable,
-                        hideInForeground = enable
-                    )
+    if (activeInfoDialog != null) {
+        val (dialogTitle, dialogBody) = when (activeInfoDialog) {
+            "help" -> "Help & Support" to
+                "• Pill not visible? Make sure the top Power Switch is ON and Accessibility Service is enabled.\n\n" +
+                "• Music, timers or notifications missing? Enable Notification Access in the Features tab.\n\n" +
+                "• Pill pauses in background? Open App Info below and set Battery to Unrestricted."
+            "contact" -> "Contact Us" to
+                "For bug reports, feature requests, or support, reach out to:\n\nsupport@dynamicdot.app"
+            "privacy" -> "Privacy Policy" to
+                "Dynamic Dot processes all notifications, calls, media, and device events strictly on-device.\n\n" +
+                "• Accessibility Service is used only to render the Dynamic Dot overlay above the status bar and handle touch gestures.\n" +
+                "• Notification Access is used only to display live activities inside the pill.\n" +
+                "• We do not collect, store, or transmit personal data, messages, or passwords."
+            else -> "About Dynamic Dot" to
+                "Dynamic Dot brings an interactive pill around your camera cutout for live music, timers, calls, deliveries, and system alerts.\n\n" +
+                "Version: $versionName"
+        }
+        AlertDialog(
+            onDismissRequest = { activeInfoDialog = null },
+            containerColor = FlagshipColors.card(isNothing),
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = dialogTitle,
+                    color = FlagshipColors.inkPrimary(isNothing),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
                 )
+            },
+            text = {
+                Text(
+                    text = dialogBody,
+                    color = FlagshipColors.inkMuted(isNothing),
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { activeInfoDialog = null },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = FlagshipColors.primaryFill(isNothing),
+                        contentColor = FlagshipColors.primaryText(isNothing)
+                    )
+                ) {
+                    Text("Close", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                }
             }
         )
     }
@@ -319,6 +304,65 @@ internal fun SettingsModulesTabContent(
 }
 
 @Composable
+private fun SettingsInfoRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    isNothing: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(FlagshipColors.innerWell(isNothing)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = FlagshipColors.accentHighlight(isNothing),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = title,
+                    color = FlagshipColors.inkPrimary(isNothing),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                )
+                Text(
+                    text = subtitle,
+                    color = FlagshipColors.inkMuted(isNothing),
+                    fontSize = 11.5.sp
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = FlagshipColors.inkMuted(isNothing),
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
 private fun MasterModuleCard(
     title: String,
     summary: String,
@@ -348,7 +392,7 @@ private fun MasterModuleCard(
                     .size(40.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(
-                        if (enabled) FlagshipColors.accentPrimary(isNothing) else FlagshipColors.canvas(isNothing)
+                        if (enabled) FlagshipColors.primaryFill(isNothing) else FlagshipColors.innerWell(isNothing)
                     )
                     .border(
                         width = if (enabled) 0.dp else 1.dp,
@@ -360,7 +404,7 @@ private fun MasterModuleCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (enabled) Color.White else FlagshipColors.inkMuted(isNothing),
+                    tint = if (enabled) FlagshipColors.primaryText(isNothing) else FlagshipColors.inkMuted(isNothing),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -398,7 +442,8 @@ private fun MasterModuleCard(
         FlagshipToggleSwitch(
             checked = enabled,
             isNothing = isNothing,
-            onCheckedChange = onToggle
+            onCheckedChange = onToggle,
+            label = title
         )
     }
 }

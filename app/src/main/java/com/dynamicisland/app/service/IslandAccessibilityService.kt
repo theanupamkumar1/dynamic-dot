@@ -506,10 +506,15 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
         // Close system dialogs receiver to detect when notification shade / dialogs dismiss
         closeDialogsReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                stateManager.setNotificationPanelOpen(false)
+                if (intent?.action == ACTION_DISABLE_ACCESSIBILITY) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) { try { disableSelf() } catch (_: Exception) {} }
+                    isRunningFlow.value = false
+                } else {
+                    stateManager.setNotificationPanelOpen(false)
+                }
             }
         }
-        val closeFilter = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
+        val closeFilter = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS).apply { addAction(ACTION_DISABLE_ACCESSIBILITY) }
         safeRegisterReceiver(closeDialogsReceiver, closeFilter, exported = false)
 
         val testFilter = IntentFilter("com.dynamicisland.TRIGGER_TEST")
@@ -843,10 +848,21 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
 
     companion object {
         private const val TAG = "IslandAccessibility"
+        private const val ACTION_DISABLE_ACCESSIBILITY = "com.dynamicisland.DISABLE_ACCESSIBILITY"
         val isRunningFlow = kotlinx.coroutines.flow.MutableStateFlow(false)
         var instance: IslandAccessibilityService? = null
             private set
 
         val isRunning: Boolean get() = instance != null
+
+        fun requestDisableSelf(context: Context? = null) {
+            context?.let { try { it.sendBroadcast(Intent(ACTION_DISABLE_ACCESSIBILITY).setPackage(it.packageName)) } catch (_: Exception) {} }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                try {
+                    instance?.disableSelf()
+                } catch (_: Exception) {}
+            }
+            isRunningFlow.value = false
+        }
     }
 }

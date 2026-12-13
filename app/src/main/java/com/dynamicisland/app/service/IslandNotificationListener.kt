@@ -441,6 +441,7 @@ class IslandNotificationListener : NotificationListenerService() {
         )
 
         if (isCallNotification) {
+            if (!com.dynamicisland.app.manager.SettingsRepository.getInstance(this).configFlow.value.enableCalls) return
             activeCallNotification = sbn
             val callTaskId = "call_${sbn.id}"
             trackedKeyToTaskId[sbn.key] = callTaskId
@@ -507,6 +508,7 @@ class IslandNotificationListener : NotificationListenerService() {
                     isIncoming = isIncoming,
                     isVoip = !pkg.contains("dialer", ignoreCase = true) && !pkg.contains("telecom", ignoreCase = true),
                     durationSeconds = elapsedSec,
+                    isTimerRunning = !isIncoming && hasChronometer,
                     appName = getAppName(pkg),
                     callerPhoto = callerPhoto
                 )
@@ -721,10 +723,10 @@ class IslandNotificationListener : NotificationListenerService() {
             pkg == "android"
         if (isHotspotPackage && (combinedMetaLower.contains("hotspot") || combinedMetaLower.contains("tether"))) {
             activeHotspotNotification = sbn
-            val searchSpace = (listOf(title, text, rawSubText) + remoteSnap.texts).joinToString(" ")
+            val searchSpace = (listOf(title, text, extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty(), rawSubText) + remoteSnap.texts).joinToString(" ")
             val deviceCount = when {
                 Regex("""\bno\s+(?:devices?|clients?)\b""", RegexOption.IGNORE_CASE).containsMatchIn(searchSpace) -> 0
-                else -> Regex("""(\d+)\s*(?:devices?|clients?|connected|users?)""", RegexOption.IGNORE_CASE)
+                else -> Regex("""(\d+)\s*(?:/\d+\s*)?(?:devices?|clients?|connected|users?)""", RegexOption.IGNORE_CASE)
                     .find(searchSpace)?.groupValues?.getOrNull(1)?.toIntOrNull()
                     ?: Regex("""(?:connected|devices?)\s*[:\-]\s*(\d+)""", RegexOption.IGNORE_CASE)
                         .find(searchSpace)?.groupValues?.getOrNull(1)?.toIntOrNull()

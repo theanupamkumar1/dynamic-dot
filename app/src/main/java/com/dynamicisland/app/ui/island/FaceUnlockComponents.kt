@@ -97,7 +97,7 @@ fun AnimatedApplePadlock(
     )
 
     val targetStrokeColor = when {
-        isError -> Color(0xFFD71921)
+        isError -> Color(0xFFD71920)
         targetUnlocked -> if (isNothing) Color.White else Color(0xFF10B981)
         else -> if (isNothing) Color.White else Color(0xFF60A5FA)
     }
@@ -350,7 +350,7 @@ fun CutoutCameraScanner(
 
     val ringColor by animateColorAsState(
         targetValue = when {
-            isError -> Color(0xFFD71921)
+            isError -> Color(0xFFD71920)
             isSuccess -> if (isNothing) Color.White else Color(0xFF10B981)
             else -> Color.White.copy(alpha = 0.16f)
         },
@@ -389,7 +389,7 @@ fun CutoutCameraScanner(
                 val dotColor: Color
                 val dotScale: Float
                 if (isError) {
-                    dotColor = Color(0xFFD71921)
+                    dotColor = Color(0xFFD71920)
                     dotScale = 1f
                 } else if (isSuccess) {
                     dotColor = Color.White

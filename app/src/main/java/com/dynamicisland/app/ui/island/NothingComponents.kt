@@ -36,7 +36,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-val NothingRed = Color(0xFFD71A21)
+val NothingRed = Color(0xFFD71920)
 val NothingShellBorder = Color(0xFF242424)
 val NothingDimDot = Color(0xFF2A2A2A)
 
@@ -258,7 +258,7 @@ fun NothingEarGraphic(
     modifier: Modifier = Modifier,
     sizeDp: Dp = 48.dp
 ) {
-    val nothingRed = Color(0xFFD71921)
+    val nothingRed = Color(0xFFD71920)
 
     Canvas(modifier = modifier.size(sizeDp)) {
         val w = size.width
@@ -554,7 +554,7 @@ fun NothingDotMatrixBar(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             if (w <= 4f || dotCount <= 1) return@Canvas
-            val effectiveDotCount = maxOf(dotCount, (w / 4.4.dp.toPx()).roundToInt()).coerceAtLeast(2)
+            val effectiveDotCount = maxOf(dotCount, (w / 3.8.dp.toPx()).roundToInt()).coerceAtLeast(2)
             val activeCount = (clamped * effectiveDotCount).roundToInt().coerceIn(0, effectiveDotCount)
             val step = w / effectiveDotCount.toFloat()
             val cy = size.height / 2f

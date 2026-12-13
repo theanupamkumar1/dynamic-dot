@@ -196,21 +196,29 @@ fun ExpandedCardView(
         }
 
         val notifOpenContext = LocalContext.current
-        val openNotificationModifier = if (task is NotificationTask) {
-            Modifier.clickable(
+        val openNotificationModifier = when (task) {
+            is NotificationTask -> Modifier.clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
                 launchNotificationTarget(notifOpenContext, task, stateManager, onCollapse)
             }
-        } else Modifier
+            is CallTask -> Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                stateManager.onIslandTapped()
+                onCollapse()
+            }
+            else -> Modifier
+        }
 
         Box(
             modifier = modifier
                 .fillMaxSize()
                 .then(interactionResetModifier)
                 .then(openNotificationModifier)
-                .padding(start = 14.dp, end = 14.dp, top = 20.dp, bottom = 12.dp)
+                .padding(start = 14.dp, end = 14.dp, top = 22.dp, bottom = 12.dp)
         ) {
             val isNothingTheme = theme == IslandTheme.NOTHING
             val useOuterReveal = !(task is MediaTask || task is NotificationTask)
@@ -1575,7 +1583,7 @@ private fun ExpandedEarbudsContent(task: EarbudsTask) {
 // ==========================================
 @Composable
 private fun ExpandedHotspotContent(task: HotspotTask) {
-    val deviceCount = task.connectedDevices ?: 0
+    val deviceCount = task.connectedDevices
     val iosGreen = Color(0xFF30D158)
     Row(
         modifier = Modifier
@@ -1610,7 +1618,11 @@ private fun ExpandedHotspotContent(task: HotspotTask) {
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = if (deviceCount == 1) "1 device connected" else "$deviceCount devices connected",
+                text = when (deviceCount) {
+                    null -> "Hotspot active"
+                    1 -> "1 device connected"
+                    else -> "$deviceCount devices connected"
+                },
                 color = Color(0xFF8E93A6),
                 fontSize = 12.sp,
                 fontFamily = getCardFont(),
@@ -1626,7 +1638,7 @@ private fun ExpandedHotspotContent(task: HotspotTask) {
 @Composable
 private fun ExpandedRingerContent(task: RingerAlert) {
     val tint = when (task.state) {
-        RingerState.SILENT -> Color(0xFFD71921)
+        RingerState.SILENT -> Color(0xFFD71920)
         RingerState.VIBRATE -> Color(0xFFFF9F0A)
         RingerState.RING -> Color(0xFF00D26A)
     }
@@ -2093,7 +2105,7 @@ private fun ExpandedFaceUnlockContent(task: FaceUnlockAlert) {
     val isNothing = LocalCardTheme.current == IslandTheme.NOTHING
     val isUnlocked = !task.isUnlocking && !task.isError
     val accent = when {
-        task.isError -> Color(0xFFD71921)
+        task.isError -> Color(0xFFD71920)
         isUnlocked -> if (isNothing) Color.White else Color(0xFF10B981)
         else -> if (isNothing) Color.White else Color(0xFF60A5FA)
     }
@@ -2145,7 +2157,7 @@ private fun ExpandedFaceUnlockContent(task: FaceUnlockAlert) {
             Column {
                 Text(
                     text = statusTitle,
-                    color = if (task.isError) Color(0xFFD71921) else if (isUnlocked && !isNothing) Color(0xFF10B981) else Color.White,
+                    color = if (task.isError) Color(0xFFD71920) else if (isUnlocked && !isNothing) Color(0xFF10B981) else Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = getCardFont()

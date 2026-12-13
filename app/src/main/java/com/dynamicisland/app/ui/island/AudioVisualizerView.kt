@@ -79,7 +79,7 @@ fun AudioVisualizerView(
         listOf(0.25f, 0.45f, 0.30f, 0.20f)
     }
 
-    val nothingRed = Color(0xFFD71921)
+    val nothingRed = Color(0xFFD71920)
 
     Canvas(
         modifier = modifier
@@ -164,7 +164,7 @@ fun LiveVoiceWaveform(
         0f
     }
 
-    val nothingRed = Color(0xFFD71921)
+    val nothingRed = Color(0xFFD71920)
 
     Canvas(modifier = modifier) {
         val w = size.width

@@ -914,16 +914,23 @@ class HardwareEventReceiver(
                 handleRingerChange(context, intent)
             }
             BluetoothAdapter.ACTION_STATE_CHANGED -> {
-                handleBluetoothAdapterState(intent)
+                if (SettingsRepository.getInstance(context).configFlow.value.enableBluetooth) {
+                    handleBluetoothAdapterState(intent)
+                }
             }
             BluetoothDevice.ACTION_ACL_CONNECTED -> {
-                handleBluetoothDeviceEvent(intent, isConnected = true)
+                if (SettingsRepository.getInstance(context).configFlow.value.enableBluetooth) {
+                    handleBluetoothDeviceEvent(intent, isConnected = true)
+                }
             }
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
-                handleBluetoothDeviceEvent(intent, isConnected = false)
+                if (SettingsRepository.getInstance(context).configFlow.value.enableBluetooth) {
+                    handleBluetoothDeviceEvent(intent, isConnected = false)
+                }
             }
             BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED,
             BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED -> {
+                if (!SettingsRepository.getInstance(context).configFlow.value.enableBluetooth) return
                 val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
                 if (state == BluetoothProfile.STATE_CONNECTED) {
                     handleBluetoothDeviceEvent(intent, isConnected = true, preferEarbuds = true)
@@ -932,6 +939,7 @@ class HardwareEventReceiver(
                 }
             }
             ACTION_BATTERY_LEVEL_CHANGED -> {
+                if (!SettingsRepository.getInstance(context).configFlow.value.enableBluetooth) return
                 val level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)
                 val device = getParcelableDevice(intent)
                 if (level in 0..100 && device != null) {
@@ -1245,7 +1253,7 @@ class HardwareEventReceiver(
             13 -> { // WIFI_AP_STATE_ENABLED
                 lastHotspotEnabled = true
                 if (shouldEmit("hotspot_on", 1500L)) {
-                    val existingCount = (stateManager.findTask("hotspot_task") as? HotspotTask)?.connectedDevices ?: 0
+                    val existingCount = (stateManager.findTask("hotspot_task") as? HotspotTask)?.connectedDevices
                     stateManager.postTask(HotspotTask(connectedDevices = existingCount, isEnabled = true))
                 }
             }

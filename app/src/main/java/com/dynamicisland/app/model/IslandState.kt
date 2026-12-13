@@ -138,6 +138,7 @@ data class CallTask(
     val isVoip: Boolean = false,
     val appName: String = "Phone",
     val durationSeconds: Long = 0L,
+    val isTimerRunning: Boolean = true,
     val isMuted: Boolean = false,
     val isSpeakerOn: Boolean = false,
     override val timestamp: Long = System.currentTimeMillis(),

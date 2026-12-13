@@ -34,7 +34,7 @@ data class CutoutConfig(
     val pillWidth: Float = 108f,      // Compact active width (Left wing + Cutout Gap + Right wing)
     val pillHeight: Float = 34f,      // Compact active height
     val pillRadius: Float = 17f,      // Corner radius
-    val pillEdgePadding: Float = 5f,  // Left & right inner edge padding in compact pill
+    val pillEdgePadding: Float = 7f,  // Left & right inner edge padding in compact pill
     val cutoutGap: Float = 32f,       // Protected black gap directly behind the camera punch hole
     val ambientWidth: Float = 48f,    // Idle ambient cover width
     val ambientHeight: Float = 28f,   // Idle ambient cover height
@@ -67,8 +67,8 @@ data class CutoutConfig(
     val showOnLockscreen: Boolean = true,        // Show island on keyguard/lockscreen
     val hideSensitiveOnLockscreen: Boolean = true, // Mask sensitive message contents on lockscreen
     val enableFaceUnlock: Boolean = true,        // Show Face Unlock lock->unlock animation on lockscreen
-    val pillTimeoutSeconds: Int = 4,             // Compact pill auto-dismiss timeout (0 = never auto-hide)
-    val expandedTimeoutSeconds: Int = 4,         // Expanded card auto-collapse timeout (0 = never collapse)
+    val pillTimeoutSeconds: Int = 6,             // Compact pill auto-dismiss timeout (0 = never auto-hide)
+    val expandedTimeoutSeconds: Int = 6,         // Expanded card auto-collapse timeout (0 = never collapse)
     val singleTapAction: Int = 1,                // 0 = Open App, 1 = Expand Island, 2 = None
     val longPressAction: Int = 0,                // 0 = Open App, 1 = Expand Island, 2 = Dismiss
     val rightSwipeAction: Int = 0,               // 0 = None, 1 = Hide (swipe left to reveal)
@@ -78,5 +78,8 @@ data class CutoutConfig(
     val blockNativeHeadsUp: Boolean = false,     // Suppress system floating heads-up notifications
     val animationStyle: String = "expand",       // "spring" (bouncy) | "expand" (clean geometric center expand)
     val landscapePosition: String = "top",       // "top" (center-top) | "camera" (follow cutout hole) | "hide" (hide all) | "games" (hide in games)
-    val experienceMode: String = "balanced"      // balanced | minimal | expressive
+    val experienceMode: String = "balanced",     // balanced | minimal | expressive
+    val enableCalls: Boolean = false,
+    val enableBluetooth: Boolean = false,
+    val vibrationIntensity: Int = 2              // 0 = Off, 1 = Subtle, 2 = Mid, 3 = High
 )

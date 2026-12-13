@@ -58,28 +58,10 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            val currentMissing = getMissingHardwareAndCallPermissions()
             SettingsScreen(
                 settingsRepo = settingsRepo,
                 stateManager = stateManager,
-                showRuntimePermIntro = showRuntimePermIntro && currentMissing.isNotEmpty(),
-                hasHandledRuntimePermIntro = hasHandledRuntimePermIntro,
-                needsBluetoothPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    Manifest.permission.BLUETOOTH_CONNECT in currentMissing,
-                needsPhonePermissions = Manifest.permission.READ_PHONE_STATE in currentMissing ||
-                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Manifest.permission.ANSWER_PHONE_CALLS in currentMissing),
-                onContinueRuntimePermissions = {
-                    showRuntimePermIntro = false
-                    requestMissingHardwareAndCallPermissionsOnce()
-                },
-                onDismissRuntimePermissions = {
-                    showRuntimePermIntro = false
-                    hasHandledRuntimePermIntro = true
-                },
                 onStartService = {
-                    if (getMissingHardwareAndCallPermissions().isNotEmpty() && !requestedRuntimePermsThisSession) {
-                        showRuntimePermIntro = true
-                    }
                     startOverlayService()
                 },
                 onStopService = { stopOverlayService() }

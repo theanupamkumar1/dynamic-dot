@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -68,22 +69,26 @@ internal fun HomeTabContent(
     context: Context,
     config: CutoutConfig,
     isNothing: Boolean,
-    corePermissionsOk: Boolean,
+    hasAccessibilityPermission: Boolean,
+    needsPowerActivation: Boolean,
     showTestGuide: Boolean,
     settingsRepo: SettingsRepository,
     stateManager: IslandStateManager,
     onStartService: () -> Unit,
-    onNavigateToPermissions: () -> Unit,
+    onRequestPowerActivation: () -> Unit,
     onOpenAdjust: () -> Unit,
     onDismissTestGuide: () -> Unit = {}
 ) {
     val isDemoRunning by stateManager.isDemoRunning.collectAsState()
     val primaryTask by stateManager.primaryTask.collectAsState()
     val isTestingLive = isDemoRunning || (primaryTask != null && primaryTask !is AmbientTask && primaryTask !is CalibrationTask)
+    val isFocusTestGuide = !needsPowerActivation && showTestGuide && !isTestingLive
+    val dimAlpha = if (needsPowerActivation || isFocusTestGuide) 0.30f else 1f
+    val testDimAlpha = if (needsPowerActivation) 0.30f else 1f
 
-    // Highlighted Tooltip Guide pointing directly down-left at the TEST button
-    if (showTestGuide && !isTestingLive) {
-        val pulse = rememberInfiniteTransition(label = "test_guide_pulse")
+    // Highlighted Tooltip Guide pointing up-right at the Power Switch when activation is required
+    if (needsPowerActivation) {
+        val pulse = rememberInfiniteTransition(label = "power_guide_pulse")
         val arrowOffset by pulse.animateFloat(
             initialValue = 0f,
             targetValue = 4f,
@@ -91,149 +96,49 @@ internal fun HomeTabContent(
                 animation = tween(650, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
-            label = "arrow_bob"
+            label = "power_arrow_bob"
         )
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 10.dp),
-            horizontalArrangement = Arrangement.Start
+                .padding(bottom = 12.dp),
+            horizontalArrangement = Arrangement.End
         ) {
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
-                    .background(FlagshipColors.accentHighlight(isNothing))
-                    .clickable {
-                        onDismissTestGuide()
-                        if (!corePermissionsOk) {
-                            onNavigateToPermissions()
-                        } else {
-                            onStartService()
-                            stateManager.startAutomatedDemo()
-                        }
-                    }
+                    .background(if (isNothing) FlagshipColors.card(true) else FlagshipColors.accentHighlight(false))
+                    .then(
+                        if (isNothing) Modifier.border(1.dp, FlagshipColors.cardBorder(true), RoundedCornerShape(16.dp))
+                        else Modifier
+                    )
+                    .clickable { onRequestPowerActivation() }
                     .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.SouthWest,
-                    contentDescription = null,
-                    tint = FlagshipColors.canvas(isNothing),
-                    modifier = Modifier
-                        .offset(x = (-arrowOffset / 2f).dp, y = arrowOffset.dp)
-                        .size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Tap Test to finish setup",
-                    color = FlagshipColors.canvas(isNothing),
+                    text = "Turn on Dynamic Dot to continue",
+                    color = if (isNothing) FlagshipColors.inkPrimary(true) else FlagshipColors.canvas(false),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Default.NorthEast,
+                    contentDescription = null,
+                    tint = if (isNothing) FlagshipColors.NothingRed else FlagshipColors.canvas(false),
+                    modifier = Modifier
+                        .offset(x = (arrowOffset / 2f).dp, y = (-arrowOffset).dp)
+                        .size(16.dp)
                 )
             }
         }
     }
 
-    // 1. Side-by-side 'Test' (15% #D71921) & 'Adjust' (Elevated Charcoal #232622 + #FFCC00 icon) Action Bar
-    val testBg = if (isTestingLive) FlagshipColors.inkPrimary(isNothing) else FlagshipColors.accentPrimary(isNothing)
-    val testContentColor = if (isTestingLive) FlagshipColors.canvas(isNothing) else Color.White
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Test Button
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .shadow(if (isTestingLive) 2.dp else 8.dp, RoundedCornerShape(22.dp))
-                .clip(RoundedCornerShape(22.dp))
-                .background(testBg)
-                .then(
-                    if (showTestGuide && !isTestingLive) {
-                        Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(22.dp))
-                    } else Modifier
-                )
-                .clickable {
-                    onDismissTestGuide()
-                    if (!corePermissionsOk) {
-                        Toast.makeText(
-                            context,
-                            "Grant the required permissions to start testing.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        onNavigateToPermissions()
-                        return@clickable
-                    }
-                    onStartService()
-                    if (isTestingLive) {
-                        stateManager.stopAutomatedDemo()
-                        stateManager.clearAllTasks()
-                    } else {
-                        stateManager.startAutomatedDemo()
-                    }
-                },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (isTestingLive) Icons.Default.Stop else Icons.Default.PlayArrow,
-                contentDescription = null,
-                tint = testContentColor,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = when {
-                    isTestingLive && isNothing -> "STOP TEST"
-                    isTestingLive -> "Stop Test"
-                    isNothing -> "TEST"
-                    else -> "Test"
-                },
-                color = testContentColor,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
-            )
-        }
-
-        // Adjust Button
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(FlagshipColors.card(isNothing))
-                .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(22.dp))
-                .clickable { onOpenAdjust() },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Default.Tune,
-                contentDescription = "Adjust",
-                tint = FlagshipColors.accentHighlight(isNothing),
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = if (isNothing) "ADJUST" else "Adjust",
-                color = FlagshipColors.inkPrimary(isNothing),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
-            )
-        }
-    }
-
-    Spacer(modifier = Modifier.height(22.dp))
-
-    // 2. Visual-First Theme Selector (No text-heavy descriptions)
+    // 1. Visual-First Theme Selector (No text-heavy descriptions)
+    Column(modifier = Modifier.fillMaxWidth().alpha(dimAlpha)) {
     FlagshipSectionLabel(text = "Theme Style", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
 
@@ -246,7 +151,7 @@ internal fun HomeTabContent(
             selected = config.theme == IslandTheme.REGULAR,
             isDotMatrixCard = false,
             isNothingHost = isNothing,
-            onClick = { settingsRepo.setTheme(IslandTheme.REGULAR) },
+            onClick = { if (!needsPowerActivation && !isFocusTestGuide) settingsRepo.setTheme(IslandTheme.REGULAR) },
             modifier = Modifier.weight(1f)
         )
         VisualThemeCard(
@@ -254,14 +159,16 @@ internal fun HomeTabContent(
             selected = config.theme == IslandTheme.NOTHING,
             isDotMatrixCard = true,
             isNothingHost = isNothing,
-            onClick = { settingsRepo.setTheme(IslandTheme.NOTHING) },
+            onClick = { if (!needsPowerActivation && !isFocusTestGuide) settingsRepo.setTheme(IslandTheme.NOTHING) },
             modifier = Modifier.weight(1f)
         )
+    }
     }
 
     Spacer(modifier = Modifier.height(22.dp))
 
     // 3. Smart Experience Modes (Balanced / Minimal / Expressive)
+    Column(modifier = Modifier.fillMaxWidth().alpha(dimAlpha)) {
     FlagshipSectionLabel(text = "Experience Mode", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
 
@@ -276,11 +183,11 @@ internal fun HomeTabContent(
                     .border(
                         BorderStroke(
                             if (selected) 1.6.dp else 1.dp,
-                            if (selected) FlagshipColors.accentPrimary(isNothing) else FlagshipColors.cardBorder(isNothing)
+                            if (selected) FlagshipColors.selectionBorder(isNothing) else FlagshipColors.cardBorder(isNothing)
                         ),
                         RoundedCornerShape(22.dp)
                     )
-                    .clickable {
+                    .clickable(enabled = !needsPowerActivation && !isFocusTestGuide) {
                         settingsRepo.applyExperienceMode(mode.id)
                     }
                     .padding(14.dp),
@@ -296,7 +203,7 @@ internal fun HomeTabContent(
                             .size(40.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(
-                                if (selected) FlagshipColors.accentPrimary(isNothing) else FlagshipColors.canvas(isNothing)
+                                if (selected) FlagshipColors.primaryFill(isNothing) else FlagshipColors.innerWell(isNothing)
                             )
                             .border(
                                 width = if (selected) 0.dp else 1.dp,
@@ -308,7 +215,7 @@ internal fun HomeTabContent(
                         Icon(
                             imageVector = mode.icon,
                             contentDescription = null,
-                            tint = if (selected) Color.White else FlagshipColors.inkMuted(isNothing),
+                            tint = if (selected) FlagshipColors.primaryText(isNothing) else FlagshipColors.inkMuted(isNothing),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -327,14 +234,14 @@ internal fun HomeTabContent(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(
-                                        if (selected) FlagshipColors.accentHighlight(isNothing).copy(alpha = 0.16f)
-                                        else FlagshipColors.canvas(isNothing)
+                                        if (selected && !isNothing) FlagshipColors.accentHighlight(false).copy(alpha = 0.16f)
+                                        else FlagshipColors.innerWell(isNothing)
                                     )
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = mode.badge,
-                                    color = if (selected) FlagshipColors.accentHighlight(isNothing) else FlagshipColors.inkMuted(isNothing),
+                                    color = if (selected && !isNothing) FlagshipColors.accentHighlight(false) else FlagshipColors.inkMuted(isNothing),
                                     fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace
@@ -357,25 +264,198 @@ internal fun HomeTabContent(
                         .size(20.dp)
                         .clip(CircleShape)
                         .background(
-                            if (selected) FlagshipColors.accentPrimary(isNothing) else Color.Transparent
+                            if (selected) FlagshipColors.primaryFill(isNothing) else Color.Transparent
                         )
                         .border(
                             1.5.dp,
-                            if (selected) FlagshipColors.accentPrimary(isNothing) else FlagshipColors.inkPrimary(isNothing).copy(alpha = 0.22f),
+                            if (selected) FlagshipColors.selectionBorder(isNothing) else FlagshipColors.inkPrimary(isNothing).copy(alpha = 0.22f),
                             CircleShape
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     if (selected) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Selected",
-                            tint = Color.White,
-                            modifier = Modifier.size(12.dp)
-                        )
+                        if (isNothing) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(FlagshipColors.NothingRed)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selected",
+                                tint = Color.White,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+    }
+
+    Spacer(modifier = Modifier.height(22.dp))
+
+    // 3. Highlighted Tooltip Guide pointing down-left at Play Demo
+    if (!needsPowerActivation && showTestGuide && !isTestingLive) {
+        val pulse = rememberInfiniteTransition(label = "test_guide_pulse")
+        val arrowOffset by pulse.animateFloat(
+            initialValue = 0f,
+            targetValue = 4f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(650, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "arrow_bob"
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.Start
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isNothing) FlagshipColors.card(true) else FlagshipColors.accentHighlight(false))
+                    .then(
+                        if (isNothing) Modifier.border(1.dp, FlagshipColors.cardBorder(true), RoundedCornerShape(16.dp))
+                        else Modifier
+                    )
+                    .clickable {
+                        onDismissTestGuide()
+                        if (!hasAccessibilityPermission) {
+                            onRequestPowerActivation()
+                        } else {
+                            onStartService()
+                            stateManager.startAutomatedDemo()
+                        }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.SouthWest,
+                    contentDescription = null,
+                    tint = if (isNothing) FlagshipColors.NothingRed else FlagshipColors.canvas(false),
+                    modifier = Modifier
+                        .offset(x = (-arrowOffset / 2f).dp, y = arrowOffset.dp)
+                        .size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Tap here to see demo working of Dynamic Dot",
+                    color = if (isNothing) FlagshipColors.inkPrimary(true) else FlagshipColors.canvas(false),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                )
+            }
+        }
+    }
+
+    // Side-by-side 'Play Demo' & 'Adjust' Action Bar
+    val testBg = when {
+        isNothing && isTestingLive -> FlagshipColors.NothingRed
+        isNothing -> FlagshipColors.primaryFill(true)
+        isTestingLive -> FlagshipColors.inkPrimary(false)
+        else -> FlagshipColors.accentPrimary(false)
+    }
+    val testContentColor = when {
+        isNothing && isTestingLive -> Color.White
+        isNothing -> FlagshipColors.primaryText(true)
+        isTestingLive -> FlagshipColors.canvas(false)
+        else -> Color.White
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Play Demo Button
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .alpha(testDimAlpha)
+                .shadow(if (isTestingLive || needsPowerActivation) 2.dp else 8.dp, RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(22.dp))
+                .background(testBg)
+                .then(
+                    if (!needsPowerActivation && showTestGuide && !isTestingLive) {
+                        Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(22.dp))
+                    } else Modifier
+                )
+                .clickable(enabled = !needsPowerActivation) {
+                    onDismissTestGuide()
+                    if (!hasAccessibilityPermission) {
+                        onRequestPowerActivation()
+                        return@clickable
+                    }
+                    onStartService()
+                    if (isTestingLive) {
+                        stateManager.stopAutomatedDemo()
+                        stateManager.clearAllTasks()
+                    } else {
+                        stateManager.startAutomatedDemo()
+                    }
+                },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isTestingLive) Icons.Default.Stop else Icons.Default.PlayArrow,
+                contentDescription = null,
+                tint = testContentColor,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = when {
+                    isTestingLive && isNothing -> "STOP DEMO"
+                    isTestingLive -> "Stop Demo"
+                    isNothing -> "PLAY DEMO"
+                    else -> "Play Demo"
+                },
+                color = testContentColor,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+            )
+        }
+
+        // Adjust Button
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+                .alpha(dimAlpha)
+                .clip(RoundedCornerShape(22.dp))
+                .background(FlagshipColors.card(isNothing))
+                .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(22.dp))
+                .clickable(enabled = !needsPowerActivation && !isFocusTestGuide) { onOpenAdjust() },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Tune,
+                contentDescription = "Adjust",
+                tint = FlagshipColors.accentHighlight(isNothing),
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (isNothing) "ADJUST" else "Adjust",
+                color = FlagshipColors.inkPrimary(isNothing),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+            )
         }
     }
 }
@@ -389,7 +469,7 @@ private fun VisualThemeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val borderColor = if (selected) FlagshipColors.accentPrimary(isNothingHost) else FlagshipColors.cardBorder(isNothingHost)
+    val borderColor = if (selected) FlagshipColors.selectionBorder(isNothingHost) else FlagshipColors.cardBorder(isNothingHost)
 
     Column(
         modifier = modifier
@@ -464,10 +544,10 @@ private fun VisualThemeCard(
                 modifier = Modifier
                     .size(18.dp)
                     .clip(CircleShape)
-                    .background(if (selected) FlagshipColors.accentPrimary(isNothingHost) else Color.Transparent)
+                    .background(if (selected) FlagshipColors.primaryFill(isNothingHost) else Color.Transparent)
                     .border(
                         1.5.dp,
-                        if (selected) FlagshipColors.accentPrimary(isNothingHost) else FlagshipColors.inkPrimary(isNothingHost).copy(alpha = 0.22f),
+                        if (selected) FlagshipColors.selectionBorder(isNothingHost) else FlagshipColors.inkPrimary(isNothingHost).copy(alpha = 0.22f),
                         CircleShape
                     ),
                 contentAlignment = Alignment.Center
@@ -476,7 +556,7 @@ private fun VisualThemeCard(
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = "Selected",
-                        tint = Color.White,
+                        tint = FlagshipColors.primaryText(isNothingHost),
                         modifier = Modifier.size(11.dp)
                     )
                 }

@@ -141,6 +141,9 @@ class SettingsRepository(context: Context) {
             putInt(KEY_LONG_PRESS_ACTION, config.longPressAction)
             putInt(KEY_RIGHT_SWIPE_ACTION, config.rightSwipeAction)
             putBoolean(KEY_ENABLE_INLINE_REPLY, config.enableInlineReply)
+            putBoolean(KEY_ENABLE_CALLS, config.enableCalls)
+            putBoolean(KEY_ENABLE_BLUETOOTH, config.enableBluetooth)
+            putInt(KEY_VIBRATION_INTENSITY, config.vibrationIntensity)
             putInt(KEY_MAX_NOTIFICATION_LINES, config.maxNotificationLines)
             putBoolean(KEY_SHOW_NOTIFICATION_IMAGES, config.showNotificationImages)
             putBoolean(KEY_BLOCK_NATIVE_HEADS_UP, config.blockNativeHeadsUp)
@@ -385,7 +388,7 @@ class SettingsRepository(context: Context) {
             pillWidth = prefs.getFloat(KEY_PILL_WIDTH, 108f),
             pillHeight = prefs.getFloat(KEY_PILL_HEIGHT, 34f),
             pillRadius = prefs.getFloat(KEY_PILL_RADIUS, 17f),
-            pillEdgePadding = prefs.getFloat(KEY_PILL_EDGE_PADDING, 5f),
+            pillEdgePadding = prefs.getFloat(KEY_PILL_EDGE_PADDING, 7f),
             cutoutGap = prefs.getFloat(KEY_CUTOUT_GAP, 32f),
             splitSpacing = prefs.getFloat(KEY_SPLIT_SPACING, 10f),
             enableHaptics = prefs.getBoolean(KEY_HAPTICS, true),
@@ -414,12 +417,15 @@ class SettingsRepository(context: Context) {
             showOnLockscreen = prefs.getBoolean(KEY_SHOW_ON_LOCKSCREEN, true),
             hideSensitiveOnLockscreen = prefs.getBoolean(KEY_HIDE_SENSITIVE_LOCKSCREEN, true),
             enableFaceUnlock = prefs.getBoolean(KEY_ENABLE_FACE_UNLOCK, true),
-            pillTimeoutSeconds = prefs.getInt(KEY_PILL_TIMEOUT_SECONDS, 4),
-            expandedTimeoutSeconds = prefs.getInt(KEY_EXPANDED_TIMEOUT_SECONDS, 4),
+            pillTimeoutSeconds = prefs.getInt(KEY_PILL_TIMEOUT_SECONDS, 6),
+            expandedTimeoutSeconds = prefs.getInt(KEY_EXPANDED_TIMEOUT_SECONDS, 6),
             singleTapAction = prefs.getInt(KEY_SINGLE_TAP_ACTION, 1),
             longPressAction = prefs.getInt(KEY_LONG_PRESS_ACTION, 0),
             rightSwipeAction = prefs.getInt(KEY_RIGHT_SWIPE_ACTION, 0),
             enableInlineReply = prefs.getBoolean(KEY_ENABLE_INLINE_REPLY, true),
+            enableCalls = prefs.getBoolean(KEY_ENABLE_CALLS, false),
+            enableBluetooth = prefs.getBoolean(KEY_ENABLE_BLUETOOTH, false),
+            vibrationIntensity = prefs.getInt(KEY_VIBRATION_INTENSITY, 2),
             maxNotificationLines = prefs.getInt(KEY_MAX_NOTIFICATION_LINES, 6),
             showNotificationImages = prefs.getBoolean(KEY_SHOW_NOTIFICATION_IMAGES, true),
             blockNativeHeadsUp = prefs.getBoolean(KEY_BLOCK_NATIVE_HEADS_UP, false),
@@ -474,6 +480,9 @@ class SettingsRepository(context: Context) {
         private const val KEY_LONG_PRESS_ACTION = "long_press_action"
         private const val KEY_RIGHT_SWIPE_ACTION = "right_swipe_action"
         private const val KEY_ENABLE_INLINE_REPLY = "enable_inline_reply"
+        private const val KEY_ENABLE_CALLS = "enable_calls"
+        private const val KEY_ENABLE_BLUETOOTH = "enable_bluetooth"
+        private const val KEY_VIBRATION_INTENSITY = "vibration_intensity"
         private const val KEY_MAX_NOTIFICATION_LINES = "max_notification_lines"
         private const val KEY_SHOW_NOTIFICATION_IMAGES = "show_notification_images"
         private const val KEY_BLOCK_NATIVE_HEADS_UP = "block_native_heads_up"

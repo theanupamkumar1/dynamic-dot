@@ -1,12 +1,17 @@
 package com.dynamicisland.app.ui.settings
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -74,13 +79,15 @@ internal fun ActivitiesTabContent(
     context: Context,
     config: CutoutConfig,
     isNothing: Boolean,
+    hasNotificationAccess: Boolean,
     hasSecureHeadsUpPermission: Boolean,
     hasCompanionAssociation: Boolean,
     nativeHeadsUpEnabled: Boolean,
     settingsRepo: SettingsRepository,
     onNativeHeadsUpChanged: (Boolean) -> Unit,
     onCompanionAssociated: () -> Unit,
-    onOpenAppsSheet: () -> Unit
+    onOpenAppsSheet: () -> Unit,
+    onOpenAutoExpandAppsSheet: () -> Unit = {}
 ) {
     val companionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -115,6 +122,186 @@ internal fun ActivitiesTabContent(
             )
         }
     }
+    var hasPhonePerm by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var hasBtPerm by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                hasPhonePerm = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+                hasBtPerm = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val phonePermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val granted = results[Manifest.permission.READ_PHONE_STATE] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        hasPhonePerm = granted
+        val latest = settingsRepo.configFlow.value
+        if (granted) {
+            settingsRepo.updateConfig(latest.copy(enableCalls = true))
+        } else {
+            settingsRepo.updateConfig(latest.copy(enableCalls = false))
+            Toast.makeText(context, "Phone permission is required for Calls on Island.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val bluetoothPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val actualGranted = granted ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        hasBtPerm = actualGranted
+        val latest = settingsRepo.configFlow.value
+        if (actualGranted) {
+            settingsRepo.updateConfig(latest.copy(enableBluetooth = true))
+        } else {
+            settingsRepo.updateConfig(latest.copy(enableBluetooth = false))
+            Toast.makeText(context, "Nearby Devices permission is required for Bluetooth on Island.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // 0. Live Activities (Notification Access)
+    FlagshipSectionLabel(text = "Live Activities", isNothing = isNothing)
+    Spacer(modifier = Modifier.height(10.dp))
+
+    FlagshipCard(isNothing = isNothing) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !hasNotificationAccess) {
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    } catch (_: Exception) {}
+                },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (hasNotificationAccess) FlagshipColors.innerWell(isNothing)
+                            else FlagshipColors.accentPrimary(isNothing).copy(alpha = 0.14f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (hasNotificationAccess) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
+                        contentDescription = null,
+                        tint = if (hasNotificationAccess) FlagshipColors.inkPrimary(isNothing) else FlagshipColors.accentPrimary(isNothing),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = "Notification Access",
+                        color = FlagshipColors.inkPrimary(isNothing),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                    )
+                    Text(
+                        text = "Required to read music, timers, calls & live alerts.",
+                        color = FlagshipColors.inkMuted(isNothing),
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (hasNotificationAccess) FlagshipColors.primaryFill(isNothing)
+                        else FlagshipColors.accentPrimary(isNothing)
+                    )
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = if (hasNotificationAccess) "Granted" else "Enable",
+                    color = if (hasNotificationAccess) FlagshipColors.primaryText(isNothing) else Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                )
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // 0b. Calls & Bluetooth (Just-in-time permissions)
+    FlagshipSectionLabel(text = "Calls & Bluetooth", isNothing = isNothing)
+    Spacer(modifier = Modifier.height(10.dp))
+
+    FlagshipCard(isNothing = isNothing) {
+        FlagshipToggleRow(
+            title = "Calls on Island",
+            subtitle = "Shows incoming & active calls with timer on the dot.",
+            checked = config.enableCalls && hasPhonePerm,
+            isNothing = isNothing,
+            onCheckedChange = { enable ->
+                val latest = settingsRepo.configFlow.value
+                if (!enable) {
+                    settingsRepo.updateConfig(latest.copy(enableCalls = false))
+                } else if (hasPhonePerm) {
+                    settingsRepo.updateConfig(latest.copy(enableCalls = true))
+                } else {
+                    val perms = buildList {
+                        add(Manifest.permission.READ_PHONE_STATE)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            add(Manifest.permission.ANSWER_PHONE_CALLS)
+                        }
+                    }.toTypedArray()
+                    phonePermissionsLauncher.launch(perms)
+                }
+            }
+        )
+        FlagshipDivider(isNothing)
+        FlagshipToggleRow(
+            title = "Bluetooth & Earbuds",
+            subtitle = "Shows connected earbuds, headphones & battery level.",
+            checked = config.enableBluetooth && hasBtPerm,
+            isNothing = isNothing,
+            onCheckedChange = { enable ->
+                val latest = settingsRepo.configFlow.value
+                if (!enable) {
+                    settingsRepo.updateConfig(latest.copy(enableBluetooth = false))
+                } else if (hasBtPerm) {
+                    settingsRepo.updateConfig(latest.copy(enableBluetooth = true))
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    bluetoothPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                }
+            }
+        )
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
     // 1. Exclusive Features (Carousel Demo + Toggles)
     FlagshipSectionLabel(text = "Exclusive Features", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
@@ -279,6 +466,51 @@ internal fun ActivitiesTabContent(
 
         FlagshipDivider(isNothing)
 
+        FlagshipToggleRow(
+            title = "Auto-Expand Incoming Alerts",
+            subtitle = "Automatically open full card on new message",
+            checked = config.autoExpandNotifications,
+            isNothing = isNothing,
+            onCheckedChange = { settingsRepo.updateConfig(config.copy(autoExpandNotifications = it)) }
+        )
+        if (config.autoExpandNotifications) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FlagshipColors.canvas(isNothing))
+                    .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(14.dp))
+                    .clickable { onOpenAutoExpandAppsSheet() }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Auto-Expand Apps",
+                        color = FlagshipColors.inkPrimary(isNothing),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = if (config.autoExpandAllApps) "All apps enabled"
+                        else "${config.autoExpandPackages.size} selected apps",
+                        color = FlagshipColors.accentPrimary(isNothing),
+                        fontSize = 11.sp
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = "Select Auto-Expand Apps",
+                    tint = FlagshipColors.inkMuted(isNothing),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        FlagshipDivider(isNothing)
+
         Text(
             text = "Landscape Mode",
             color = FlagshipColors.inkPrimary(isNothing),
@@ -335,6 +567,267 @@ internal fun ActivitiesTabContent(
             isNothing = isNothing,
             onCheckedChange = { settingsRepo.updateConfig(config.copy(showNotificationImages = it)) }
         )
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+
+    // 3b. Collapsible Module Sections (Visual Effects, Gestures & Touch, Battery & Charging, Lockscreen & Privacy)
+    FlagshipSectionLabel(text = "Customization & Behavior", isNothing = isNothing)
+    Spacer(modifier = Modifier.height(10.dp))
+
+    var expandedSection by remember { mutableStateOf<String?>(null) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Visual Effects (with Animation Style + both Timeout sliders)
+        val motionLabel = if (config.animationStyle == "expand") "Expand" else "Spring"
+        CollapsibleFeatureSection(
+            title = "Visual Effects",
+            summary = "${if (config.dynamicWaveColor) "Dynamic Wave" else "Green Wave"} • $motionLabel • ${config.pillTimeoutSeconds}s/${config.expandedTimeoutSeconds}s",
+            icon = Icons.Default.AutoAwesome,
+            isNothing = isNothing,
+            expanded = expandedSection == "visuals",
+            onToggleExpand = { expandedSection = if (expandedSection == "visuals") null else "visuals" }
+        ) {
+            FlagshipToggleRow(
+                title = "Dynamic Music Wave Color",
+                subtitle = "Match equalizer wave bars to album art (Green when off)",
+                checked = config.dynamicWaveColor,
+                isNothing = isNothing,
+                onCheckedChange = { settingsRepo.updateConfig(config.copy(dynamicWaveColor = it)) }
+            )
+            FlagshipDivider(isNothing)
+            Text(
+                text = "Animation Style",
+                color = FlagshipColors.inkPrimary(isNothing),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            FlagshipSegmentedControl(
+                options = listOf("Spring", "Expand"),
+                selectedIndex = if (config.animationStyle == "expand") 1 else 0,
+                isNothing = isNothing,
+                onSelect = { idx ->
+                    val next = if (idx == 1) "expand" else "spring"
+                    settingsRepo.updateConfig(config.copy(animationStyle = next))
+                }
+            )
+            FlagshipDivider(isNothing)
+            FlagshipCapsuleSlider(
+                label = "Max Message Lines",
+                value = config.maxNotificationLines.toFloat(),
+                valueRange = 1f..10f,
+                unit = "lines",
+                isNothing = isNothing,
+                onValueChange = { settingsRepo.updateConfig(config.copy(maxNotificationLines = it.toInt())) }
+            )
+            FlagshipDivider(isNothing)
+            FlagshipCapsuleSlider(
+                label = "Compact Pill Auto-Dismiss",
+                value = config.pillTimeoutSeconds.toFloat(),
+                valueRange = 0f..20f,
+                unit = "sec",
+                zeroLabel = "Never",
+                isNothing = isNothing,
+                onValueChange = { settingsRepo.updateConfig(config.copy(pillTimeoutSeconds = it.toInt())) }
+            )
+            FlagshipDivider(isNothing)
+            FlagshipCapsuleSlider(
+                label = "Expanded Card Timeout",
+                value = config.expandedTimeoutSeconds.toFloat(),
+                valueRange = 0f..20f,
+                unit = "sec",
+                zeroLabel = "Never",
+                isNothing = isNothing,
+                onValueChange = { settingsRepo.updateConfig(config.copy(expandedTimeoutSeconds = it.toInt())) }
+            )
+        }
+
+        // Gestures & Touch (with merged Vibration Intensity)
+        val tapLabel = when (config.singleTapAction) {
+            0 -> "Open App"
+            1 -> "Expand"
+            else -> "Off"
+        }
+        val vibLabel = when (config.vibrationIntensity.coerceIn(0, 3)) {
+            0 -> "Off"
+            1 -> "Subtle"
+            2 -> "Mid"
+            else -> "High"
+        }
+        CollapsibleFeatureSection(
+            title = "Gestures & Touch",
+            summary = "Tap: $tapLabel • Vibration: $vibLabel",
+            icon = Icons.Default.TouchApp,
+            isNothing = isNothing,
+            expanded = expandedSection == "gestures",
+            onToggleExpand = { expandedSection = if (expandedSection == "gestures") null else "gestures" }
+        ) {
+            Text("Single Tap Action", color = FlagshipColors.inkPrimary(isNothing), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(6.dp))
+            FlagshipSegmentedControl(
+                options = listOf("Open App", "Expand", "None"),
+                selectedIndex = config.singleTapAction.coerceIn(0, 2),
+                isNothing = isNothing,
+                onSelect = { settingsRepo.updateConfig(config.copy(singleTapAction = it)) }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Text("Long Press Action", color = FlagshipColors.inkPrimary(isNothing), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(6.dp))
+            FlagshipSegmentedControl(
+                options = listOf("Open App", "Expand", "Dismiss"),
+                selectedIndex = config.longPressAction.coerceIn(0, 2),
+                isNothing = isNothing,
+                onSelect = { settingsRepo.updateConfig(config.copy(longPressAction = it)) }
+            )
+            FlagshipDivider(isNothing)
+            FlagshipToggleRow(
+                title = "Swipe to Dismiss",
+                subtitle = "Slide horizontally to clear alerts",
+                checked = config.enableSwipeDismiss,
+                isNothing = isNothing,
+                onCheckedChange = { settingsRepo.updateConfig(config.copy(enableSwipeDismiss = it)) }
+            )
+            FlagshipDivider(isNothing)
+            Text("Right Swipe Action", color = FlagshipColors.inkPrimary(isNothing), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "Hide the pill on right swipe; swipe left on the cutout to reveal it again",
+                color = FlagshipColors.inkMuted(isNothing),
+                fontSize = 11.5.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            FlagshipSegmentedControl(
+                options = listOf("None", "Hide"),
+                selectedIndex = if (config.rightSwipeAction == 1) 1 else 0,
+                isNothing = isNothing,
+                onSelect = { idx -> settingsRepo.updateConfig(config.copy(rightSwipeAction = idx)) }
+            )
+            FlagshipDivider(isNothing)
+            Text("Vibration Intensity", color = FlagshipColors.inkPrimary(isNothing), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "Controls haptic feedback on gestures and incoming alerts",
+                color = FlagshipColors.inkMuted(isNothing),
+                fontSize = 11.5.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            FlagshipSegmentedControl(
+                options = listOf("Off", "Subtle", "Mid", "High"),
+                selectedIndex = config.vibrationIntensity.coerceIn(0, 3),
+                isNothing = isNothing,
+                onSelect = { level ->
+                    val enabled = level > 0
+                    settingsRepo.updateConfig(
+                        config.copy(
+                            vibrationIntensity = level,
+                            enableHaptics = enabled,
+                            enableAlertHaptics = enabled
+                        )
+                    )
+                }
+            )
+        }
+
+        // Battery & Charging
+        CollapsibleFeatureSection(
+            title = "Battery & Charging",
+            summary = "${if (config.batteryShowWattage) "Wattage readout" else "Basic alert"} • Low <15%",
+            icon = Icons.Default.BatteryChargingFull,
+            isNothing = isNothing,
+            expanded = expandedSection == "battery",
+            onToggleExpand = { expandedSection = if (expandedSection == "battery") null else "battery" }
+        ) {
+            FlagshipToggleRow(
+                title = "Charger Connected",
+                subtitle = "Animate island when plugged into power",
+                checked = config.batteryShowCharging,
+                isNothing = isNothing,
+                onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowCharging = it)) }
+            )
+            FlagshipDivider(isNothing)
+            FlagshipToggleRow(
+                title = "Fast Charging Wattage",
+                subtitle = "Show live SuperVOOC / USB-PD speed",
+                checked = config.batteryShowWattage,
+                isNothing = isNothing,
+                onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowWattage = it)) }
+            )
+            FlagshipDivider(isNothing)
+            FlagshipToggleRow(
+                title = "Low Battery Warning (<15%)",
+                subtitle = "Pulse low battery alert below 15%",
+                checked = config.batteryShowLow,
+                isNothing = isNothing,
+                onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowLow = it)) }
+            )
+            FlagshipDivider(isNothing)
+            FlagshipToggleRow(
+                title = "Battery Fully Charged",
+                subtitle = "Notify when charge hits 100%",
+                checked = config.batteryShowFull,
+                isNothing = isNothing,
+                onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowFull = it)) }
+            )
+        }
+
+        // Lockscreen & Privacy
+        CollapsibleFeatureSection(
+            title = "Lockscreen & Privacy",
+            summary = "${if (config.showOnLockscreen) "Visible on lock" else "Hidden on lock"} • ${if (config.enableFaceUnlock) "Biometric on" else "Biometric off"}",
+            icon = Icons.Default.Security,
+            isNothing = isNothing,
+            expanded = expandedSection == "privacy",
+            onToggleExpand = { expandedSection = if (expandedSection == "privacy") null else "privacy" }
+        ) {
+            FlagshipToggleRow(
+                title = "Show on Lockscreen & AOD",
+                subtitle = "Render island while device is locked",
+                checked = config.showOnLockscreen,
+                isNothing = isNothing,
+                onCheckedChange = { settingsRepo.updateConfig(config.copy(showOnLockscreen = it)) }
+            )
+            FlagshipDivider(isNothing)
+            FlagshipToggleRow(
+                title = "Biometric Unlock Widget",
+                subtitle = "Show lock animation when unlocking with Face or Fingerprint",
+                checked = config.enableFaceUnlock,
+                isNothing = isNothing,
+                onCheckedChange = { settingsRepo.updateConfig(config.copy(enableFaceUnlock = it)) }
+            )
+            FlagshipDivider(isNothing)
+            FlagshipToggleRow(
+                title = "Hide Sensitive Content",
+                subtitle = "Mask message text until unlocked",
+                checked = config.hideSensitiveOnLockscreen,
+                isNothing = isNothing,
+                onCheckedChange = { settingsRepo.updateConfig(config.copy(hideSensitiveOnLockscreen = it)) }
+            )
+            FlagshipDivider(isNothing)
+            FlagshipToggleRow(
+                title = "Respect Do Not Disturb",
+                subtitle = "Respect system DND rules (priority alerts allowed)",
+                checked = config.ignoreDnd,
+                isNothing = isNothing,
+                onCheckedChange = { settingsRepo.updateConfig(config.copy(ignoreDnd = it)) }
+            )
+            FlagshipDivider(isNothing)
+            FlagshipToggleRow(
+                title = "Ignore Persistent Services",
+                subtitle = "Hide background system & ongoing notifications",
+                checked = config.ignoreOngoing,
+                isNothing = isNothing,
+                onCheckedChange = { settingsRepo.updateConfig(config.copy(ignoreOngoing = it)) }
+            )
+            FlagshipDivider(isNothing)
+            FlagshipToggleRow(
+                title = "Pause in Own App",
+                subtitle = "Hide island while configuring Dynamic Dot",
+                checked = config.hideInForeground,
+                isNothing = isNothing,
+                onCheckedChange = { settingsRepo.updateConfig(config.copy(hideInForeground = it)) }
+            )
+        }
     }
 
     Spacer(modifier = Modifier.height(20.dp))

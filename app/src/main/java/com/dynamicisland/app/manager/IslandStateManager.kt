@@ -507,7 +507,7 @@ class IslandStateManager private constructor() {
                                 }
                             }
                             is CallTask -> {
-                                if (!t.isIncoming) {
+                                if (!t.isIncoming && t.isTimerRunning) {
                                     activeTasks[i] = t.copy(durationSeconds = t.durationSeconds + 1L)
                                     changed = true
                                     shouldContinue = true
@@ -713,12 +713,12 @@ class IslandStateManager private constructor() {
                 collapseIsland()
                 delay(600)
 
-                // 4. Incoming Call: Anupam (Minimised)
+                // 4. Incoming Call: Alex Rivera (Minimised)
                 clearAllTasks()
                 collapseIsland()
-                demoCurrentStep.value = "4. Incoming Call: Anupam (Minimised)"
+                demoCurrentStep.value = "4. Incoming Call: Alex Rivera (Minimised)"
                 postTask(CallTask(
-                    callerName = "Anupam",
+                    callerName = "Alex Rivera",
                     callerNumber = "+1 (555) 019-2834",
                     isIncoming = true,
                     isVoip = true,

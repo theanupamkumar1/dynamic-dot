@@ -157,8 +157,8 @@ fun DynamicIslandOverlay(
         }
         if (key != lastAlertHapticKey) {
             lastAlertHapticKey = key
-            if (isServiceActive && config.enableAlertHaptics && !hiddenInLandscape) {
-                triggerSubtleAlertHaptic(context)
+            if (isServiceActive && config.vibrationIntensity > 0 && config.enableAlertHaptics && !hiddenInLandscape) {
+                triggerSubtleAlertHaptic(context, config.vibrationIntensity)
             }
         }
     }
@@ -833,7 +833,7 @@ fun DynamicIslandOverlay(
                                 )
                             faceUnlockTask != null && faceUnlockTask.isError -> Modifier.border(
                                 width = 1.4.dp,
-                                color = if (isNothingTheme) Color(0xFFE5252A) else Color(0xFFD71921),
+                                color = if (isNothingTheme) Color(0xFFE5252A) else Color(0xFFD71920),
                                 shape = pillShape
                             )
                             faceUnlockTask != null && faceHaloAlpha.value > 0.01f -> Modifier.border(
@@ -1125,7 +1125,13 @@ private val MotionCloseWidthEasing = Easing { t -> 1f - sampleLinearCurve(MOTION
 private val MotionCloseHeightEasing = Easing { t -> 1f - sampleLinearCurve(MOTION_OPEN_H_SAMPLES, 1f - t) }
 
 @Suppress("DEPRECATION")
-private fun triggerSubtleAlertHaptic(context: android.content.Context) {
+private fun triggerSubtleAlertHaptic(context: android.content.Context, intensity: Int = 2) {
+    if (intensity <= 0) return
+    val (durationMs, amplitude) = when (intensity) {
+        1 -> 12L to 45
+        3 -> 26L to 200
+        else -> 18L to 110
+    }
     try {
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vm = context.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager
@@ -1135,9 +1141,9 @@ private fun triggerSubtleAlertHaptic(context: android.content.Context) {
         } ?: return
         if (!vibrator.hasVibrator()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(android.os.VibrationEffect.createOneShot(18L, 70))
+            vibrator.vibrate(android.os.VibrationEffect.createOneShot(durationMs, amplitude))
         } else {
-            vibrator.vibrate(18L)
+            vibrator.vibrate(durationMs)
         }
     } catch (_: Exception) {
     }

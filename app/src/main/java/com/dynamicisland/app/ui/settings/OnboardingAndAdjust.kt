@@ -13,7 +13,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccessibilityNew
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,6 +25,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -106,10 +112,14 @@ internal fun AccessibilityPermissionDialog(
         confirmButton = {
             Button(
                 onClick = onAllow,
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = "Allow"
+                    role = Role.Button
+                },
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = FlagshipColors.accentPrimary(isNothing),
-                    contentColor = Color.White
+                    containerColor = FlagshipColors.primaryFill(isNothing),
+                    contentColor = FlagshipColors.primaryText(isNothing)
                 )
             ) {
                 Text(
@@ -120,7 +130,13 @@ internal fun AccessibilityPermissionDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.semantics(mergeDescendants = true) {
+                    contentDescription = "Close"
+                    role = Role.Button
+                }
+            ) {
                 Text(
                     text = "Close",
                     color = FlagshipColors.inkMuted(isNothing),
@@ -143,6 +159,9 @@ internal fun SizeAndPositionScreen(
     onStartService: () -> Unit,
     onComplete: () -> Unit
 ) {
+    val primaryTask by stateManager.primaryTask.collectAsState()
+    val isOverlayServiceRunning by com.dynamicisland.app.service.IslandAccessibilityService.isRunningFlow.collectAsState()
+
     LaunchedEffect(Unit) {
         onStartService()
         stateManager.clearAllTasks()
@@ -155,15 +174,19 @@ internal fun SizeAndPositionScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(FlagshipColors.canvas(isNothing))
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
         // Leave clear space at top for the live red overlay pill behind the camera cutout
         Spacer(modifier = Modifier.height(34.dp))
 
@@ -254,7 +277,7 @@ internal fun SizeAndPositionScreen(
                         )
                         Text(
                             text = "Auto-Detect",
-                            color = FlagshipColors.accentHighlight(isNothing),
+                            color = FlagshipColors.inkPrimary(isNothing),
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -323,23 +346,21 @@ internal fun SizeAndPositionScreen(
                     }
                 )
 
-                if (!isOnboarding) {
-                    FlagshipDivider(isNothing)
+                FlagshipDivider(isNothing)
 
-                    FlagshipCapsuleSlider(
-                        label = "Edge Padding",
-                        value = config.pillEdgePadding,
-                        valueRange = 2f..18f,
-                        unit = "dp",
-                        isNothing = isNothing,
-                        onValueChange = { newPad ->
-                            settingsRepo.updateConfig(
-                                config.copy(pillEdgePadding = newPad, activePresetName = null)
-                            )
-                            stateManager.postTask(CalibrationTask(showEdgePaddingPreview = true))
-                        }
-                    )
-                }
+                FlagshipCapsuleSlider(
+                    label = "Edge Padding",
+                    value = config.pillEdgePadding,
+                    valueRange = 2f..18f,
+                    unit = "dp",
+                    isNothing = isNothing,
+                    onValueChange = { newPad ->
+                        settingsRepo.updateConfig(
+                            config.copy(pillEdgePadding = newPad, activePresetName = null)
+                        )
+                        stateManager.postTask(CalibrationTask(showEdgePaddingPreview = true))
+                    }
+                )
             }
         }
 
@@ -357,8 +378,8 @@ internal fun SizeAndPositionScreen(
                     .shadow(10.dp, RoundedCornerShape(22.dp)),
                 shape = RoundedCornerShape(22.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = FlagshipColors.accentPrimary(isNothing),
-                    contentColor = Color.White
+                    containerColor = FlagshipColors.primaryFill(isNothing),
+                    contentColor = FlagshipColors.primaryText(isNothing)
                 )
             ) {
                 Text(
@@ -373,6 +394,79 @@ internal fun SizeAndPositionScreen(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
+            }
+        }
+        }
+
+        // In-app cutout alignment preview when Accessibility overlay is not yet active (e.g. onboarding).
+        val calTask = primaryTask as? CalibrationTask
+        if (!isOverlayServiceRunning && calTask != null) {
+            val isEdgePreview = calTask.showEdgePaddingPreview
+            val previewWidth = if (isEdgePreview) {
+                maxOf(config.pillWidth, config.cutoutGap + 56f + config.pillEdgePadding * 2f)
+            } else {
+                config.pillWidth
+            }
+            val previewShape = RoundedCornerShape(
+                if (isEdgePreview) config.pillRadius.dp
+                else (minOf(config.pillWidth, config.pillHeight) / 2f).dp
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(x = config.offsetX.dp, y = config.offsetY.dp)
+                    .size(width = previewWidth.dp, height = config.pillHeight.dp)
+                    .clip(previewShape)
+                    .background(if (isEdgePreview) Color.Black else Color(0xFFEF4444))
+                    .then(
+                        if (isEdgePreview) {
+                            Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), previewShape)
+                        } else {
+                            Modifier
+                                .border(4.dp, Color(0xFFEF4444).copy(alpha = 0.35f), previewShape)
+                                .border(1.dp, Color.White.copy(alpha = 0.85f), previewShape)
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isEdgePreview) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = config.pillEdgePadding.coerceIn(2f, 20f).dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFD71920).copy(alpha = 0.25f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Notifications,
+                                contentDescription = null,
+                                tint = Color(0xFFD71920),
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Bolt,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

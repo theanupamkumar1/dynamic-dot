@@ -88,6 +88,9 @@ object ConfigJsonMapper {
                 put("animationStyle", config.animationStyle)
                 put("landscapePosition", config.landscapePosition)
                 put("experienceMode", config.experienceMode)
+                put("enableCalls", config.enableCalls)
+                put("enableBluetooth", config.enableBluetooth)
+                put("vibrationIntensity", config.vibrationIntensity)
             }.toString()
         }
 
@@ -170,7 +173,10 @@ object ConfigJsonMapper {
                     blockNativeHeadsUp = o.optBoolean("blockNativeHeadsUp", false),
                     animationStyle = o.optString("animationStyle", "expand"),
                     landscapePosition = o.optString("landscapePosition", "top"),
-                    experienceMode = o.optString("experienceMode", "balanced")
+                    experienceMode = o.optString("experienceMode", "balanced"),
+                    enableCalls = o.optBoolean("enableCalls", false),
+                    enableBluetooth = o.optBoolean("enableBluetooth", false),
+                    vibrationIntensity = o.optInt("vibrationIntensity", 2).coerceIn(0, 3)
                 )
         } catch (_: Exception) {
             CutoutConfig()

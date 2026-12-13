@@ -54,7 +54,7 @@ fun CompactPillView(
 ) {
     if (task == null) return
 
-    val nothingRed = Color(0xFFD71A21)
+    val nothingRed = Color(0xFFD71920)
     val nothingGreen = Color(0xFF00D26A)
     val defaultWaveGreen = Color(0xFF22C55E)
     val textFontFamily = if (theme == IslandTheme.NOTHING) FontFamily.Monospace else FontFamily.Default
@@ -87,14 +87,14 @@ fun CompactPillView(
                             bitmap = task.albumArt.asImageBitmap(),
                             contentDescription = "Album Art",
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(21.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .border(0.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
                         )
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(21.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(Brush.linearGradient(listOf(Color(0xFFFF2D55), Color(0xFFFA233B)))),
                             contentAlignment = Alignment.Center
@@ -389,7 +389,7 @@ fun CompactPillView(
 
             // 8. HOTSPOT / TETHERING (Hotspot Icon + Connected Device Count flanking cutout)
             is HotspotTask -> {
-                val deviceCount = task.connectedDevices ?: 0
+                val deviceCount = task.connectedDevices
                 Icon(
                     imageVector = Icons.Default.Link,
                     contentDescription = "Hotspot",
@@ -399,17 +399,21 @@ fun CompactPillView(
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
-                Text(
-                    text = "$deviceCount",
-                    color = Color(0xFF30D158),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = textFontFamily,
-                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip
-                )
+                if (deviceCount != null) {
+                    Text(
+                        text = "$deviceCount",
+                        color = Color(0xFF30D158),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = textFontFamily,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
+                } else {
+                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF30D158)))
+                }
             }
 
             // 9. SILENT / VIBRATE / RING MODE ALERTS (Icon flanking cutout, zero "Silent mode" text)
@@ -884,14 +888,14 @@ private fun NothingCompactPillContent(
                     bitmap = task.albumArt.asImageBitmap(),
                     contentDescription = "Album Art",
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(21.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .border(0.5.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
                 )
             } else {
                 Box(
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(21.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(Brush.linearGradient(listOf(Color(0xFFFF2D55), Color(0xFFFA233B)))),
                     contentAlignment = Alignment.Center
@@ -942,7 +946,7 @@ private fun NothingCompactPillContent(
                     Text(
                         text = initial,
                         color = Color.White,
-                        fontSize = 11.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = DotoFontFamily
                     )
@@ -954,21 +958,21 @@ private fun NothingCompactPillContent(
                     modifier = Modifier
                         .size(20.dp)
                         .clip(CircleShape)
-                        .background(NothingRed),
+                        .background(Color.White),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Call,
                         contentDescription = "Incoming Call",
-                        tint = Color.White,
+                        tint = Color.Black,
                         modifier = Modifier.size(11.dp)
                     )
                 }
             } else {
                 Text(
                     text = formatPillClock(task.durationSeconds),
-                    color = NothingRed,
-                    fontSize = 11.sp,
+                    color = Color.White,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = DotoFontFamily,
                     maxLines = 1,
@@ -990,7 +994,7 @@ private fun NothingCompactPillContent(
             Text(
                 text = formatPillClock(task.remainingSeconds),
                 color = if (task.isRunning) Color.White else Color(0xFFA1A1AA),
-                fontSize = 12.5.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily,
                 maxLines = 1,
@@ -1030,7 +1034,7 @@ private fun NothingCompactPillContent(
                 Text(
                     text = navRightText,
                     color = Color.White,
-                    fontSize = 11.5.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = DotoFontFamily,
                     maxLines = 1,
@@ -1042,7 +1046,7 @@ private fun NothingCompactPillContent(
                     modifier = Modifier
                         .size(9.dp)
                         .clip(CircleShape)
-                        .background(NothingRed)
+                        .background(Color.White)
                 )
             }
         }
@@ -1058,8 +1062,8 @@ private fun NothingCompactPillContent(
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             Text(
                 text = task.etaText.ifBlank { "${task.progressPercent ?: 50}%" },
-                color = NothingRed,
-                fontSize = 11.5.sp,
+                color = Color.White,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily,
                 maxLines = 1,
@@ -1083,8 +1087,8 @@ private fun NothingCompactPillContent(
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             Text(
                 text = formatPillClock(task.durationSeconds),
-                color = NothingRed,
-                fontSize = 12.5.sp,
+                color = Color.White,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily,
                 maxLines = 1,
@@ -1124,14 +1128,14 @@ private fun NothingCompactPillContent(
             Icon(
                 imageVector = if (task.isLowBattery) Icons.Default.BatteryAlert else Icons.Default.Bolt,
                 contentDescription = "Charging",
-                tint = if (task.isLowBattery || task.isFastCharging) NothingRed else Color.White,
+                tint = if (task.isLowBattery || task.isFastCharging) NothingRed else NothingRed,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             Text(
                 text = "${task.batteryPercent}%",
                 color = Color.White,
-                fontSize = 11.5.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily,
                 maxLines = 1
@@ -1151,36 +1155,40 @@ private fun NothingCompactPillContent(
             if (batt != null) {
                 Text(
                     text = "$batt%",
-                    color = NothingRed,
-                    fontSize = 11.sp,
+                    color = Color.White,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = DotoFontFamily
                 )
             } else {
-                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(NothingRed))
+                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color.White))
             }
         }
 
-        // 04c. HOTSPOT (Red Wifi + White Doto Count)
+        // 04c. HOTSPOT (Red Link + White Doto Count when available)
         is HotspotTask -> {
-            val deviceCount = task.connectedDevices ?: 0
+            val deviceCount = task.connectedDevices
             Icon(
-                imageVector = Icons.Default.Wifi,
+                imageVector = Icons.Default.Link,
                 contentDescription = "Hotspot",
                 tint = NothingRed,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
-            Text(
-                text = "$deviceCount",
-                color = Color.White,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = DotoFontFamily,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip
-            )
+            if (deviceCount != null) {
+                Text(
+                    text = "$deviceCount",
+                    color = Color.White,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = DotoFontFamily,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
+                )
+            } else {
+                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color.White))
+            }
         }
 
         // 04d. FOCUS / DND (Moon + "FOCUS")
@@ -1194,8 +1202,8 @@ private fun NothingCompactPillContent(
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             Text(
                 text = if (task.isEnabled) "FOCUS" else "OFF",
-                color = if (task.isEnabled) NothingRed else Color(0xFFA1A1AA),
-                fontSize = 10.sp,
+                color = if (task.isEnabled) Color.White else Color(0xFFA1A1AA),
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace
             )
@@ -1203,7 +1211,7 @@ private fun NothingCompactPillContent(
 
         // 02e. RINGER / GLYPH (Icon + Red Dot)
         is RingerAlert -> {
-            val ringerAccent = if (task.state == RingerState.SILENT) NothingRed else Color.White
+            val ringerAccent = if (task.state == RingerState.SILENT) NothingRed else NothingRed
             Icon(
                 imageVector = when (task.state) {
                     RingerState.SILENT -> Icons.Default.NotificationsOff
@@ -1239,8 +1247,8 @@ private fun NothingCompactPillContent(
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             Text(
                 text = "${task.progressPercent}%",
-                color = NothingRed,
-                fontSize = 12.sp,
+                color = Color.White,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily
             )
@@ -1258,7 +1266,7 @@ private fun NothingCompactPillContent(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(if (task.isConnected) Color.White else NothingRed)
+                    .background(if (task.isConnected) Color.White else Color.White)
             )
         }
 
@@ -1274,7 +1282,7 @@ private fun NothingCompactPillContent(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(if (task.isEnabled) NothingRed else Color(0xFF3F3F46))
+                    .background(if (task.isEnabled) Color.White else Color(0xFF3F3F46))
             )
         }
 
@@ -1290,7 +1298,7 @@ private fun NothingCompactPillContent(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(if (task.isConnected) Color.White else NothingRed)
+                    .background(if (task.isConnected) Color.White else Color.White)
             )
         }
 
@@ -1298,7 +1306,7 @@ private fun NothingCompactPillContent(
             Icon(
                 imageVector = Icons.Default.AirplanemodeActive,
                 contentDescription = "Flight",
-                tint = if (task.isEnabled) NothingRed else Color.White,
+                tint = if (task.isEnabled) NothingRed else NothingRed,
                 modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
@@ -1306,7 +1314,7 @@ private fun NothingCompactPillContent(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(if (task.isEnabled) NothingRed else Color.White)
+                    .background(if (task.isEnabled) Color.White else Color.White)
             )
         }
 
@@ -1430,7 +1438,7 @@ private fun CompactMultiSplitCenterContent(
     dynamicWaveColor: Boolean
 ) {
     val isNothing = theme == IslandTheme.NOTHING
-    val nothingRed = Color(0xFFD71A21)
+    val nothingRed = Color(0xFFD71920)
     val accent = when (task) {
         is MediaTask -> if (dynamicWaveColor && task.accentColor != null) Color(task.accentColor)
             else if (isNothing) nothingRed else Color(0xFF22C55E)

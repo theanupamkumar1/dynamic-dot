@@ -28,11 +28,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,12 +54,6 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     settingsRepo: SettingsRepository,
     stateManager: IslandStateManager,
-    showRuntimePermIntro: Boolean = false,
-    hasHandledRuntimePermIntro: Boolean = true,
-    needsBluetoothPermission: Boolean = false,
-    needsPhonePermissions: Boolean = false,
-    onContinueRuntimePermissions: () -> Unit = {},
-    onDismissRuntimePermissions: () -> Unit = {},
     onStartService: () -> Unit,
     onStopService: () -> Unit
 ) {
@@ -129,7 +125,8 @@ fun SettingsScreen(
 
     var onboardingCompleted by remember { mutableStateOf(settingsRepo.hasCompletedOnboarding()) }
     var justCompletedOnboarding by remember { mutableStateOf(false) }
-    var dismissedAccessibilityIntroThisSession by remember { mutableStateOf(false) }
+    var showAccessibilityPromptDialog by remember { mutableStateOf(false) }
+    var pendingAccessibilityActivation by remember { mutableStateOf(false) }
     var showAdjustScreen by remember { mutableStateOf(false) }
 
     // First-launch hardware DisplayCutout auto-snap (waits for portrait insets before marking done)
@@ -153,6 +150,18 @@ fun SettingsScreen(
         hasNotificationAccess = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
             ?.contains(context.packageName) == true
         hasAccessibilityPermission = isAccessibilityActuallyRunning()
+        if (!hasAccessibilityPermission && settingsRepo.isServiceActiveFlow.value) {
+            settingsRepo.setServiceActive(false)
+        }
+        if (hasAccessibilityPermission && pendingAccessibilityActivation) {
+            pendingAccessibilityActivation = false
+            showAccessibilityPromptDialog = false
+            settingsRepo.setServiceActive(true)
+            onStartService()
+            if (onboardingCompleted) {
+                justCompletedOnboarding = true
+            }
+        }
         isBatteryOptIgnored = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
         } else true
@@ -176,7 +185,7 @@ fun SettingsScreen(
     }
 
     val headerSubtitle = when {
-        !isServiceActive -> "PAUSED"
+        !isServiceActive -> "INACTIVE"
         isDemoRunning -> "DEMO RUNNING"
         primaryTask != null && primaryTask !is AmbientTask -> "LIVE ACTIVITY"
         else -> "ACTIVE"
@@ -190,9 +199,8 @@ fun SettingsScreen(
             SettingsTab.SETTINGS to androidx.compose.foundation.ScrollState(0)
         )
     }
-    val corePermissionsOk = hasOverlayPermission &&
-        hasAccessibilityPermission &&
-        hasNotificationAccess
+    val corePermissionsOk = hasAccessibilityPermission && hasNotificationAccess
+    val needsPowerActivation = onboardingCompleted && (!hasAccessibilityPermission || !isServiceActive)
     val navigateToPermissions: () -> Unit = {
         coroutineScope.launch {
             pagerState.animateScrollToPage(SettingsTab.SETTINGS.ordinal)
@@ -200,10 +208,14 @@ fun SettingsScreen(
         }
     }
 
+    val showOnboardingCalibration = !onboardingCompleted
+    val isCalibrationOverlayOpen = showOnboardingCalibration || showAdjustScreen
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(FlagshipColors.canvas(isNothing))
+            .then(if (isCalibrationOverlayOpen) Modifier.clearAndSetSemantics {} else Modifier)
     ) {
         if (isNothing) {
             Box(
@@ -224,21 +236,32 @@ fun SettingsScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             FlagshipTopHeader(
                 theme = config.theme,
-                isServiceActive = isServiceActive,
+                isServiceActive = isServiceActive && hasAccessibilityPermission,
                 statusSubtitle = headerSubtitle,
+                highlightPowerSwitch = needsPowerActivation,
                 onToggleService = { active ->
-                    settingsRepo.setServiceActive(active)
                     if (active) {
-                        onStartService()
+                        if (!hasAccessibilityPermission) {
+                            pendingAccessibilityActivation = true
+                            showAccessibilityPromptDialog = true
+                        } else {
+                            settingsRepo.setServiceActive(true)
+                            onStartService()
+                        }
                     } else {
+                        pendingAccessibilityActivation = false
+                        settingsRepo.setServiceActive(false)
                         stateManager.clearAllTasks()
                         onStopService()
+                        com.dynamicisland.app.service.IslandAccessibilityService.requestDisableSelf(context)
+                        hasAccessibilityPermission = false
                     }
                 }
             )
 
             HorizontalPager(
                 state = pagerState,
+                userScrollEnabled = !needsPowerActivation,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -256,12 +279,21 @@ fun SettingsScreen(
                             context = context,
                             config = config,
                             isNothing = isNothing,
-                            corePermissionsOk = corePermissionsOk,
-                            showTestGuide = justCompletedOnboarding || (hasHandledRuntimePermIntro && !corePermissionsOk),
+                            hasAccessibilityPermission = hasAccessibilityPermission,
+                            needsPowerActivation = needsPowerActivation,
+                            showTestGuide = justCompletedOnboarding && hasAccessibilityPermission && isServiceActive,
                             settingsRepo = settingsRepo,
                             stateManager = stateManager,
                             onStartService = onStartService,
-                            onNavigateToPermissions = navigateToPermissions,
+                            onRequestPowerActivation = {
+                                if (!hasAccessibilityPermission) {
+                                    pendingAccessibilityActivation = true
+                                    showAccessibilityPromptDialog = true
+                                } else {
+                                    settingsRepo.setServiceActive(true)
+                                    onStartService()
+                                }
+                            },
                             onOpenAdjust = { showAdjustScreen = true },
                             onDismissTestGuide = { justCompletedOnboarding = false }
                         )
@@ -269,6 +301,7 @@ fun SettingsScreen(
                             context = context,
                             config = config,
                             isNothing = isNothing,
+                            hasNotificationAccess = hasNotificationAccess,
                             hasSecureHeadsUpPermission = hasSecureHeadsUpPermission,
                             hasCompanionAssociation = hasCompanionAssociation,
                             nativeHeadsUpEnabled = nativeHeadsUpEnabled,
@@ -278,7 +311,8 @@ fun SettingsScreen(
                                 hasCompanionAssociation = true
                                 NativeHeadsUpHelper.triggerChannelSync(context)
                             },
-                            onOpenAppsSheet = { activeSheet = ActiveSheet.APPS }
+                            onOpenAppsSheet = { activeSheet = ActiveSheet.APPS },
+                            onOpenAutoExpandAppsSheet = { activeSheet = ActiveSheet.AUTO_EXPAND_APPS }
                         )
                         SettingsTab.SETTINGS -> SettingsModulesTabContent(
                             context = context,
@@ -300,11 +334,15 @@ fun SettingsScreen(
             selectedTab = selectedTab,
             isNothing = isNothing,
             onSelectTab = { tab ->
-                coroutineScope.launch {
-                    pagerState.animateScrollToPage(tab.ordinal)
+                if (!needsPowerActivation) {
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage(tab.ordinal)
+                    }
                 }
             },
-            modifier = Modifier.align(Alignment.BottomCenter)
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .then(if (needsPowerActivation) Modifier.alpha(0.30f) else Modifier)
         )
     }
 
@@ -320,8 +358,7 @@ fun SettingsScreen(
         onDismiss = { activeSheet = null }
     )
 
-    val showOnboardingCalibration = hasAccessibilityPermission && !onboardingCompleted
-    if (showOnboardingCalibration || showAdjustScreen) {
+    if (isCalibrationOverlayOpen) {
         SizeAndPositionScreen(
             view = view,
             config = config,
@@ -334,26 +371,21 @@ fun SettingsScreen(
                 if (showOnboardingCalibration) {
                     settingsRepo.markOnboardingCompleted()
                     onboardingCompleted = true
-                    justCompletedOnboarding = true
                 }
                 showAdjustScreen = false
             }
         )
     }
 
-    if (showRuntimePermIntro) {
-        RuntimePermissionsIntroDialog(
-            isNothing = isNothing,
-            needsBluetooth = needsBluetoothPermission,
-            needsPhone = needsPhonePermissions,
-            onContinue = onContinueRuntimePermissions,
-            onDismiss = onDismissRuntimePermissions
-        )
-    } else if (!hasAccessibilityPermission && !dismissedAccessibilityIntroThisSession) {
+    if (showAccessibilityPromptDialog && !hasAccessibilityPermission) {
         AccessibilityPermissionDialog(
             isNothing = isNothing,
-            onDismiss = { dismissedAccessibilityIntroThisSession = true },
+            onDismiss = {
+                showAccessibilityPromptDialog = false
+                pendingAccessibilityActivation = false
+            },
             onAllow = {
+                showAccessibilityPromptDialog = false
                 try {
                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 } catch (_: Exception) {}

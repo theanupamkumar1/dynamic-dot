@@ -776,7 +776,8 @@ private fun AppsSheetBody(
                 onCheckedChange = { allowAll ->
                     allowAllState = allowAll
                     currentSelected.clear()
-                }
+                },
+                label = allToggleTitle
             )
         }
 
@@ -855,7 +856,8 @@ private fun AppsSheetBody(
                         FlagshipToggleSwitch(
                             checked = checked,
                             isNothing = isNothing,
-                            onCheckedChange = { isChecked -> toggleApp(app.packageName, isChecked) }
+                            onCheckedChange = { isChecked -> toggleApp(app.packageName, isChecked) },
+                            label = app.label
                         )
                     }
                 }

@@ -1512,7 +1512,7 @@ internal fun NothingExpandedRecordingContent(
 
 @Composable
 internal fun NothingExpandedHotspotContent(task: HotspotTask) {
-    val deviceCount = task.connectedDevices ?: 0
+    val deviceCount = task.connectedDevices
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -1528,7 +1528,7 @@ internal fun NothingExpandedHotspotContent(task: HotspotTask) {
                 activeColor = Color.White
             ) {
                 Icon(
-                    imageVector = Icons.Default.Wifi,
+                    imageVector = Icons.Default.Link,
                     contentDescription = "Hotspot",
                     tint = Color.White,
                     modifier = Modifier.size(18.dp)
@@ -1544,7 +1544,11 @@ internal fun NothingExpandedHotspotContent(task: HotspotTask) {
                     fontFamily = DotoFontFamily
                 )
                 Text(
-                    text = if (deviceCount == 1) "1 DEVICE CONNECTED" else "$deviceCount DEVICES CONNECTED",
+                    text = when (deviceCount) {
+                        null -> "HOTSPOT ACTIVE"
+                        1 -> "1 DEVICE CONNECTED"
+                        else -> "$deviceCount DEVICES CONNECTED"
+                    },
                     color = NothingRed,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,

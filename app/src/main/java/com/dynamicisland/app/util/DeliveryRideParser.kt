@@ -78,7 +78,7 @@ object DeliveryRideParser {
     )
 
     private val promoRejectRegex = Regex(
-        """\b(\d+%\s*off|min\.?\s*\d+%\s*off|up\s*to\s*\d+%\s*off|flat\s*(?:₹|rs\.?|inr|\$)?\s*\d+\s*off|coupon|promo\s*code|discount|flash\s*sale|end\s+of\s+reason\s+sale|midnight\s+steals?|offer\s+ends?\s+in|ends?\s+in|hurry!?|shop\s*now|shop\s*@|grab\s*now|limited\s*time|deal\s+of\s+the\s+day|weekend\s+deal|mega\s+sale|cashback|win\s+₹|craving|hungry\?|miss\s+your|rate\s+your|how\s+was\s+your|review\s+your|refer\s+a\s+friend|order\s+now|book\s+(?:your\s+ride\s+)?now)\b""",
+        """\b(\d+%\s*off|min\.?\s*\d+%\s*off|up\s*to\s*\d+%\s*off|flat\s*(?:₹|rs\.?|inr|\$)?\s*\d+\s*off|coupon|promo\s*code|discount|flash\s*sale|end\s+of\s+reason\s+sale|midnight\s+steals?|offer\s+ends?\s+in|ends?\s+in|hurry!?|shop\s*now|shop\s*@|grab\s*now|limited\s*time|deal\s+of\s+the\s+day|weekend\s+deal|mega\s+sale|cashback|win\s+₹|craving|hungry\?|miss\s+your|rate\s+your|how\s+was\s+your|review\s+your|refer\s+a\s+friend|order\s+now|book\s+(?:your\s+ride\s+)?now|recap|wrapped|check\s+it\s+out|complete\s+booking)\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -112,7 +112,7 @@ object DeliveryRideParser {
             p.contains("olacabs") ||
             p.contains("rapido") ||
             p.contains("swiggy") ||
-            p.contains("zomato") ||
+            (p.contains("zomato") && !p.contains("district")) ||
             p.contains("blinkit") ||
             p.contains("grofers") ||
             p.contains("zepto") ||
@@ -221,8 +221,11 @@ object DeliveryRideParser {
             }
 
             // Quick delivery (Blinkit, Zepto, bbnow, Swiggy, Zomato) & Cabs (Ola, Uber, Rapido):
-            // Must be live panel data (ongoing / progress / Live Update chip) OR carry explicit active tracking status.
-            return isOngoing ||
+            // Must be live panel data (ongoing / progress / Live Update chip) AND carry live tracking status,
+            // or carry an explicit strong delivery/ride phrase or OTP/PIN.
+            return ((isOngoing || hasProgress || shortCriticalText.isNotBlank()) && hasLiveStatus) ||
+                hasStrongPhrase ||
+                hasOtpOrPlate
                 hasProgress ||
                 shortCriticalText.isNotBlank() ||
                 hasStrongPhrase ||
