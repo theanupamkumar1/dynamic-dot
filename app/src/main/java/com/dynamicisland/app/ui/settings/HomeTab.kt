@@ -2,7 +2,12 @@ package com.dynamicisland.app.ui.settings
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -70,75 +76,134 @@ internal fun HomeTabContent(
     config: CutoutConfig,
     isNothing: Boolean,
     hasAccessibilityPermission: Boolean,
+    hasNotificationAccess: Boolean,
     needsPowerActivation: Boolean,
+    needsLiveAlertActivation: Boolean,
     showTestGuide: Boolean,
     settingsRepo: SettingsRepository,
     stateManager: IslandStateManager,
     onStartService: () -> Unit,
     onRequestPowerActivation: () -> Unit,
+    onRequestLiveAlert: () -> Unit,
+    onRequireNotificationAccess: () -> Unit,
+    onDemoStarted: () -> Unit,
     onOpenAdjust: () -> Unit,
     onDismissTestGuide: () -> Unit = {}
 ) {
     val isDemoRunning by stateManager.isDemoRunning.collectAsState()
     val primaryTask by stateManager.primaryTask.collectAsState()
     val isTestingLive = isDemoRunning || (primaryTask != null && primaryTask !is AmbientTask && primaryTask !is CalibrationTask)
-    val isFocusTestGuide = !needsPowerActivation && showTestGuide && !isTestingLive
-    val dimAlpha = if (needsPowerActivation || isFocusTestGuide) 0.30f else 1f
-    val testDimAlpha = if (needsPowerActivation) 0.30f else 1f
+    val isFocusTestGuide = !needsPowerActivation && !needsLiveAlertActivation && showTestGuide && !isTestingLive
+    val isAnyHomeFocus = needsPowerActivation || needsLiveAlertActivation || isFocusTestGuide
+    val dimAlpha = if (isAnyHomeFocus) 0.30f else 1f
+    val testDimAlpha = if (needsPowerActivation || needsLiveAlertActivation) 0.30f else 1f
+    val focusBlurModifier = if (isFocusTestGuide || needsLiveAlertActivation) Modifier.blur(8.dp) else Modifier
 
-    // Highlighted Tooltip Guide pointing up-right at the Power Switch when activation is required
-    if (needsPowerActivation) {
-        val pulse = rememberInfiniteTransition(label = "power_guide_pulse")
-        val arrowOffset by pulse.animateFloat(
-            initialValue = 0f,
-            targetValue = 4f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(650, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "power_arrow_bob"
-        )
-
-        Row(
+    // Live Alert Access Card on Home during setup (disappears smoothly once granted)
+    AnimatedVisibility(
+        visible = needsLiveAlertActivation,
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically()
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.End
+                .padding(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (isNothing) FlagshipColors.card(true) else FlagshipColors.accentHighlight(false))
-                    .then(
-                        if (isNothing) Modifier.border(1.dp, FlagshipColors.cardBorder(true), RoundedCornerShape(16.dp))
-                        else Modifier
-                    )
-                    .clickable { onRequestPowerActivation() }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically
+            FlagshipCard(
+                isNothing = isNothing,
+                modifier = Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
             ) {
-                Text(
-                    text = "Turn on Dynamic Dot to continue",
-                    color = if (isNothing) FlagshipColors.inkPrimary(true) else FlagshipColors.canvas(false),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.Default.NorthEast,
-                    contentDescription = null,
-                    tint = if (isNothing) FlagshipColors.NothingRed else FlagshipColors.canvas(false),
+                Row(
                     modifier = Modifier
-                        .offset(x = (arrowOffset / 2f).dp, y = (-arrowOffset).dp)
-                        .size(16.dp)
-                )
+                        .fillMaxWidth()
+                        .clickable { onRequestLiveAlert() },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(FlagshipColors.accentPrimary(isNothing).copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = null,
+                                tint = FlagshipColors.accentPrimary(isNothing),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "Live Alert",
+                                color = FlagshipColors.inkPrimary(isNothing),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                            )
+                            Text(
+                                text = "Show music, calls, timers & notifications in the pill.",
+                                color = FlagshipColors.inkMuted(isNothing),
+                                fontSize = 11.5.sp,
+                                lineHeight = 15.sp
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(FlagshipColors.accentPrimary(isNothing))
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = "Enable",
+                            color = Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Start
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isNothing) FlagshipColors.card(true) else FlagshipColors.accentHighlight(false))
+                        .then(
+                            if (isNothing) Modifier.border(1.dp, FlagshipColors.cardBorder(true), RoundedCornerShape(16.dp))
+                            else Modifier
+                        )
+                        .clickable { onRequestLiveAlert() }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Enable Live Alert to see music, calls & notifications",
+                        color = if (isNothing) FlagshipColors.inkPrimary(true) else FlagshipColors.canvas(false),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                    )
+                }
             }
         }
     }
 
     // 1. Visual-First Theme Selector (No text-heavy descriptions)
-    Column(modifier = Modifier.fillMaxWidth().alpha(dimAlpha)) {
+    Column(modifier = Modifier.fillMaxWidth().then(focusBlurModifier).alpha(dimAlpha)) {
     FlagshipSectionLabel(text = "Theme Style", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
 
@@ -151,7 +216,7 @@ internal fun HomeTabContent(
             selected = config.theme == IslandTheme.REGULAR,
             isDotMatrixCard = false,
             isNothingHost = isNothing,
-            onClick = { if (!needsPowerActivation && !isFocusTestGuide) settingsRepo.setTheme(IslandTheme.REGULAR) },
+            onClick = { if (!isAnyHomeFocus) settingsRepo.setTheme(IslandTheme.REGULAR) },
             modifier = Modifier.weight(1f)
         )
         VisualThemeCard(
@@ -159,7 +224,7 @@ internal fun HomeTabContent(
             selected = config.theme == IslandTheme.NOTHING,
             isDotMatrixCard = true,
             isNothingHost = isNothing,
-            onClick = { if (!needsPowerActivation && !isFocusTestGuide) settingsRepo.setTheme(IslandTheme.NOTHING) },
+            onClick = { if (!isAnyHomeFocus) settingsRepo.setTheme(IslandTheme.NOTHING) },
             modifier = Modifier.weight(1f)
         )
     }
@@ -168,7 +233,7 @@ internal fun HomeTabContent(
     Spacer(modifier = Modifier.height(22.dp))
 
     // 3. Smart Experience Modes (Balanced / Minimal / Expressive)
-    Column(modifier = Modifier.fillMaxWidth().alpha(dimAlpha)) {
+    Column(modifier = Modifier.fillMaxWidth().then(focusBlurModifier).alpha(dimAlpha)) {
     FlagshipSectionLabel(text = "Experience Mode", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
 
@@ -187,7 +252,7 @@ internal fun HomeTabContent(
                         ),
                         RoundedCornerShape(22.dp)
                     )
-                    .clickable(enabled = !needsPowerActivation && !isFocusTestGuide) {
+                    .clickable(enabled = !isAnyHomeFocus) {
                         settingsRepo.applyExperienceMode(mode.id)
                     }
                     .padding(14.dp),
@@ -299,7 +364,7 @@ internal fun HomeTabContent(
     Spacer(modifier = Modifier.height(22.dp))
 
     // 3. Highlighted Tooltip Guide pointing down-left at Play Demo
-    if (!needsPowerActivation && showTestGuide && !isTestingLive) {
+    if (!needsPowerActivation && !needsLiveAlertActivation && showTestGuide && !isTestingLive) {
         val pulse = rememberInfiniteTransition(label = "test_guide_pulse")
         val arrowOffset by pulse.animateFloat(
             initialValue = 0f,
@@ -329,9 +394,12 @@ internal fun HomeTabContent(
                         onDismissTestGuide()
                         if (!hasAccessibilityPermission) {
                             onRequestPowerActivation()
+                        } else if (!hasNotificationAccess) {
+                            onRequireNotificationAccess()
                         } else {
                             onStartService()
                             stateManager.startAutomatedDemo()
+                            onDemoStarted()
                         }
                     }
                     .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -382,6 +450,7 @@ internal fun HomeTabContent(
             modifier = Modifier
                 .weight(1f)
                 .height(48.dp)
+                .then(if (needsLiveAlertActivation) Modifier.blur(8.dp) else Modifier)
                 .alpha(testDimAlpha)
                 .shadow(if (isTestingLive || needsPowerActivation) 2.dp else 8.dp, RoundedCornerShape(22.dp))
                 .clip(RoundedCornerShape(22.dp))
@@ -391,10 +460,14 @@ internal fun HomeTabContent(
                         Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(22.dp))
                     } else Modifier
                 )
-                .clickable(enabled = !needsPowerActivation) {
+                .clickable(enabled = !needsPowerActivation && !needsLiveAlertActivation) {
                     onDismissTestGuide()
                     if (!hasAccessibilityPermission) {
                         onRequestPowerActivation()
+                        return@clickable
+                    }
+                    if (!hasNotificationAccess) {
+                        onRequireNotificationAccess()
                         return@clickable
                     }
                     onStartService()
@@ -403,6 +476,7 @@ internal fun HomeTabContent(
                         stateManager.clearAllTasks()
                     } else {
                         stateManager.startAutomatedDemo()
+                        onDemoStarted()
                     }
                 },
             horizontalArrangement = Arrangement.Center,
@@ -434,11 +508,12 @@ internal fun HomeTabContent(
             modifier = Modifier
                 .weight(1f)
                 .height(48.dp)
+                .then(focusBlurModifier)
                 .alpha(dimAlpha)
                 .clip(RoundedCornerShape(22.dp))
                 .background(FlagshipColors.card(isNothing))
                 .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(22.dp))
-                .clickable(enabled = !needsPowerActivation && !isFocusTestGuide) { onOpenAdjust() },
+                .clickable(enabled = !isAnyHomeFocus) { onOpenAdjust() },
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {

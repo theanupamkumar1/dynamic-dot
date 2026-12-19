@@ -227,27 +227,28 @@ internal fun FlagshipSectionLabel(
 internal fun FlagshipCard(
     isNothing: Boolean,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(if (compact) 20.dp else 24.dp),
         colors = CardDefaults.cardColors(containerColor = FlagshipColors.card(isNothing)),
         border = BorderStroke(1.dp, FlagshipColors.cardBorder(isNothing)),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(if (compact) 12.dp else 16.dp),
             content = content
         )
     }
 }
 
 @Composable
-internal fun FlagshipDivider(isNothing: Boolean = false) {
+internal fun FlagshipDivider(isNothing: Boolean = false, compact: Boolean = false) {
     HorizontalDivider(
         color = FlagshipColors.divider(isNothing),
         thickness = 0.8.dp,
-        modifier = Modifier.padding(vertical = 12.dp)
+        modifier = Modifier.padding(vertical = if (compact) 4.dp else 12.dp)
     )
 }
 
@@ -434,13 +435,14 @@ internal fun FlagshipCapsuleSlider(
     isNothing: Boolean,
     subtitle: String? = null,
     zeroLabel: String? = null,
+    compact: Boolean = false,
     onValueChange: (Float) -> Unit
 ) {
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1f)
     val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
     val displayInt = value.roundToInt()
 
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = if (compact) 2.dp else 6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -494,7 +496,7 @@ internal fun FlagshipCapsuleSlider(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
 
         var trackWidthPx by remember { mutableIntStateOf(1) }
         val latestOnChange by rememberUpdatedState(onValueChange)
@@ -508,7 +510,7 @@ internal fun FlagshipCapsuleSlider(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(24.dp)
+                .height(if (compact) 18.dp else 24.dp)
                 .clip(CircleShape)
                 .onSizeChanged { trackWidthPx = it.width }
                 .pointerInput(valueRange) {
@@ -544,8 +546,7 @@ internal fun FlagshipCapsuleSlider(
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(3.5.dp)
-                                .height(12.dp)
+                                .size(12.dp)
                                 .clip(CircleShape)
                                 .background(FlagshipColors.NothingRed)
                         )
@@ -573,8 +574,7 @@ internal fun FlagshipCapsuleSlider(
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(3.dp)
-                                .height(11.dp)
+                                .size(12.dp)
                                 .clip(CircleShape)
                                 .background(Color.White.copy(alpha = 0.94f))
                         )
@@ -627,54 +627,13 @@ internal fun FlagshipTopHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = "Dynamic Dot",
-                color = FlagshipColors.inkPrimary(isNothing),
-                fontSize = if (isNothing) 16.sp else 19.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
-            )
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        if (isServiceActive) FlagshipColors.accentHighlight(isNothing).copy(alpha = 0.16f)
-                        else FlagshipColors.card(isNothing)
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (isServiceActive) FlagshipColors.accentHighlight(isNothing).copy(alpha = 0.55f)
-                        else FlagshipColors.cardBorder(isNothing),
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isServiceActive) FlagshipColors.accentHighlight(isNothing)
-                            else FlagshipColors.inkPrimary(isNothing).copy(alpha = 0.35f)
-                        )
-                )
-                Text(
-                    text = statusSubtitle,
-                    color = if (isServiceActive) FlagshipColors.accentHighlight(isNothing) else FlagshipColors.inkMuted(isNothing),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+        Text(
+            text = "Dynamic Dot",
+            color = FlagshipColors.inkPrimary(isNothing),
+            fontSize = if (isNothing) 16.sp else 19.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+        )
 
         val powerBg by animateColorAsState(
             targetValue = when {
@@ -739,6 +698,7 @@ internal fun FlagshipFloatingNavBar(
     selectedTab: SettingsTab,
     isNothing: Boolean,
     onSelectTab: (SettingsTab) -> Unit,
+    highlightFeaturesTab: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -772,15 +732,18 @@ internal fun FlagshipFloatingNavBar(
         ) {
             SettingsTab.entries.forEach { tab ->
                 val active = selectedTab == tab
+                val isHighlighted = highlightFeaturesTab && tab == SettingsTab.ACTIVITIES
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(20.dp))
                         .then(
-                            if (active) {
-                                Modifier.background(FlagshipColors.primaryFill(isNothing))
-                            } else {
-                                Modifier
+                            when {
+                                active -> Modifier.background(FlagshipColors.primaryFill(isNothing))
+                                isHighlighted -> Modifier
+                                    .background(FlagshipColors.accentHighlight(isNothing).copy(alpha = 0.16f))
+                                    .border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(20.dp))
+                                else -> Modifier
                             }
                         )
                         .clickable { onSelectTab(tab) }
@@ -791,15 +754,23 @@ internal fun FlagshipFloatingNavBar(
                     Icon(
                         imageVector = tab.icon,
                         contentDescription = tab.label,
-                        tint = if (active) FlagshipColors.primaryText(isNothing) else FlagshipColors.inkMuted(isNothing),
+                        tint = when {
+                            active -> FlagshipColors.primaryText(isNothing)
+                            isHighlighted -> FlagshipColors.accentHighlight(isNothing)
+                            else -> FlagshipColors.inkMuted(isNothing)
+                        },
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = tab.label,
-                        color = if (active) FlagshipColors.primaryText(isNothing) else FlagshipColors.inkMuted(isNothing),
+                        color = when {
+                            active -> FlagshipColors.primaryText(isNothing)
+                            isHighlighted -> FlagshipColors.accentHighlight(isNothing)
+                            else -> FlagshipColors.inkMuted(isNothing)
+                        },
                         fontSize = if (active && isNothing) 11.sp else 12.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        fontWeight = if (active || isHighlighted) FontWeight.Bold else FontWeight.Medium,
                         fontFamily = if (active && isNothing) FontFamily.Monospace else FontFamily.Default,
                         maxLines = 1
                     )

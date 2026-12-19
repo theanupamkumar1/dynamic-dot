@@ -66,7 +66,11 @@ internal fun SettingsModulesTabContent(
                     isNothing = isNothing,
                     onClick = {
                         try {
-                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            openHighlightedSettings(
+                                context,
+                                Settings.ACTION_ACCESSIBILITY_SETTINGS,
+                                com.dynamicisland.app.service.IslandAccessibilityService::class.java
+                            )
                         } catch (_: Exception) {}
                     }
                 )
@@ -75,13 +79,17 @@ internal fun SettingsModulesTabContent(
             if (!hasNotificationAccess) {
                 if (needsDivider) FlagshipDivider(isNothing)
                 PermissionRow(
-                    title = "Notification Listener",
-                    subtitle = "Reads live notifications, music playback, timers & calls for the island.",
+                    title = "Live Alert",
+                    subtitle = "Shows live notifications, music playback, timers & calls for the island.",
                     accent = FlagshipColors.accentPrimary(isNothing),
                     isNothing = isNothing,
                     onClick = {
                         try {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            openHighlightedSettings(
+                                context,
+                                Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS,
+                                com.dynamicisland.app.service.IslandNotificationListener::class.java
+                            )
                         } catch (_: Exception) {}
                     }
                 )
@@ -181,7 +189,7 @@ internal fun SettingsModulesTabContent(
                 "Dynamic Dot processes all notifications, calls, media, and device events strictly on-device.\n\n" +
                 "• Accessibility Service is used only to render the Dynamic Dot overlay above the status bar and handle touch gestures.\n" +
                 "• Notification Access is used only to display live activities inside the pill.\n" +
-                "• We do not collect, store, or transmit personal data, messages, or passwords."
+                "• All processing stays locally on your device. We do not collect, store, or transmit personal data."
             else -> "About Dynamic Dot" to
                 "Dynamic Dot brings an interactive pill around your camera cutout for live music, timers, calls, deliveries, and system alerts.\n\n" +
                 "Version: $versionName"
@@ -236,12 +244,17 @@ internal fun SettingsModulesTabContent(
             .border(BorderStroke(1.dp, FlagshipColors.cardBorder(isNothing)), RoundedCornerShape(24.dp))
             .clickable {
                 try {
-                    context.startActivity(
-                        Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.parse("package:${context.packageName}")
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}")
+                    ).apply {
+                        putExtra(":settings:fragment_args_key", "battery_settings")
+                        putExtra(
+                            ":settings:show_fragment_args",
+                            android.os.Bundle().apply { putString(":settings:fragment_args_key", "battery_settings") }
                         )
-                    )
+                    }
+                    context.startActivity(intent)
                 } catch (_: Exception) {}
             }
             .padding(16.dp),

@@ -1,5 +1,18 @@
 package com.dynamicisland.app.ui.settings
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.NorthEast
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -45,6 +58,7 @@ import com.dynamicisland.app.bridge.IslandBridgeClient
 import com.dynamicisland.app.manager.IslandStateManager
 import com.dynamicisland.app.manager.SettingsRepository
 import com.dynamicisland.app.model.AmbientTask
+import com.dynamicisland.app.model.CalibrationTask
 import com.dynamicisland.app.model.IslandTheme
 import com.dynamicisland.app.util.CutoutDetectionHelper
 import com.dynamicisland.app.util.NativeHeadsUpHelper
@@ -127,6 +141,19 @@ fun SettingsScreen(
     var justCompletedOnboarding by remember { mutableStateOf(false) }
     var showAccessibilityPromptDialog by remember { mutableStateOf(false) }
     var pendingAccessibilityActivation by remember { mutableStateOf(false) }
+    var showLiveAlertPromptDialog by remember { mutableStateOf(false) }
+    var pendingPlayDemoAfterNotificationAccess by remember { mutableStateOf(false) }
+    var pendingFeaturesGuide by remember { mutableStateOf(false) }
+    var showFeaturesGuide by remember { mutableStateOf(false) }
+    var hasShownFeaturesGuide by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pendingFeaturesGuide) {
+        if (pendingFeaturesGuide) {
+            kotlinx.coroutines.delay(5000L)
+            pendingFeaturesGuide = false
+            showFeaturesGuide = true
+        }
+    }
     var showAdjustScreen by remember { mutableStateOf(false) }
 
     // First-launch hardware DisplayCutout auto-snap (waits for portrait insets before marking done)
@@ -162,6 +189,9 @@ fun SettingsScreen(
                 justCompletedOnboarding = true
             }
         }
+        if (hasNotificationAccess && pendingPlayDemoAfterNotificationAccess) {
+            pendingPlayDemoAfterNotificationAccess = false
+        }
         isBatteryOptIgnored = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
         } else true
@@ -192,6 +222,12 @@ fun SettingsScreen(
     }
 
     val coroutineScope = rememberCoroutineScope()
+    LaunchedEffect(hasNotificationAccess) {
+        if (hasNotificationAccess && pendingPlayDemoAfterNotificationAccess) {
+            pendingPlayDemoAfterNotificationAccess = false
+            pagerState.animateScrollToPage(SettingsTab.HOME.ordinal)
+        }
+    }
     val scrollStates = remember {
         mapOf(
             SettingsTab.HOME to androidx.compose.foundation.ScrollState(0),
@@ -201,6 +237,9 @@ fun SettingsScreen(
     }
     val corePermissionsOk = hasAccessibilityPermission && hasNotificationAccess
     val needsPowerActivation = onboardingCompleted && (!hasAccessibilityPermission || !isServiceActive)
+    val needsLiveAlertActivation = onboardingCompleted && hasAccessibilityPermission && isServiceActive && !hasNotificationAccess
+    val isTestingLive = isDemoRunning || (primaryTask != null && primaryTask !is AmbientTask && primaryTask !is CalibrationTask)
+    val isFocusTestGuide = !needsPowerActivation && !needsLiveAlertActivation && justCompletedOnboarding && hasAccessibilityPermission && isServiceActive && hasNotificationAccess && !isTestingLive
     val navigateToPermissions: () -> Unit = {
         coroutineScope.launch {
             pagerState.animateScrollToPage(SettingsTab.SETTINGS.ordinal)
@@ -234,13 +273,58 @@ fun SettingsScreen(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            FlagshipTopHeader(
-                theme = config.theme,
-                isServiceActive = isServiceActive && hasAccessibilityPermission,
-                statusSubtitle = headerSubtitle,
-                highlightPowerSwitch = needsPowerActivation,
-                onToggleService = { active ->
-                    if (active) {
+            val blockHeaderTouches = isFocusTestGuide || needsLiveAlertActivation || showFeaturesGuide
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (blockHeaderTouches) Modifier.blur(8.dp) else Modifier)
+                ) {
+                    FlagshipTopHeader(
+                        theme = config.theme,
+                        isServiceActive = isServiceActive && hasAccessibilityPermission,
+                        statusSubtitle = headerSubtitle,
+                        highlightPowerSwitch = needsPowerActivation,
+                        onToggleService = { active ->
+                            if (active) {
+                                if (!hasAccessibilityPermission) {
+                                    pendingAccessibilityActivation = true
+                                    showAccessibilityPromptDialog = true
+                                } else {
+                                    settingsRepo.setServiceActive(true)
+                                    onStartService()
+                                }
+                            } else {
+                                pendingAccessibilityActivation = false
+                                settingsRepo.setServiceActive(false)
+                                stateManager.clearAllTasks()
+                                onStopService()
+                                com.dynamicisland.app.service.IslandAccessibilityService.requestDisableSelf(context)
+                                hasAccessibilityPermission = false
+                            }
+                        }
+                    )
+                }
+                if (blockHeaderTouches) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        awaitPointerEvent()
+                                    }
+                                }
+                            }
+                    )
+                }
+            }
+
+            // Unblurred guide tip pointing up-right at the Power Switch
+            if (needsPowerActivation) {
+                PowerActivationGuideTip(
+                    isNothing = isNothing,
+                    onClick = {
                         if (!hasAccessibilityPermission) {
                             pendingAccessibilityActivation = true
                             showAccessibilityPromptDialog = true
@@ -248,24 +332,23 @@ fun SettingsScreen(
                             settingsRepo.setServiceActive(true)
                             onStartService()
                         }
-                    } else {
-                        pendingAccessibilityActivation = false
-                        settingsRepo.setServiceActive(false)
-                        stateManager.clearAllTasks()
-                        onStopService()
-                        com.dynamicisland.app.service.IslandAccessibilityService.requestDisableSelf(context)
-                        hasAccessibilityPermission = false
                     }
-                }
-            )
+                )
+            }
 
-            HorizontalPager(
-                state = pagerState,
-                userScrollEnabled = !needsPowerActivation,
+            val blockPagerTouches = needsPowerActivation || showFeaturesGuide
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-            ) { pageIndex ->
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = !needsPowerActivation && !needsLiveAlertActivation && !isFocusTestGuide && !showFeaturesGuide,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (blockPagerTouches) Modifier.blur(8.dp) else Modifier)
+                ) { pageIndex ->
                 val tab = SettingsTab.entries[pageIndex]
                 Column(
                     modifier = Modifier
@@ -280,7 +363,9 @@ fun SettingsScreen(
                             config = config,
                             isNothing = isNothing,
                             hasAccessibilityPermission = hasAccessibilityPermission,
+                            hasNotificationAccess = hasNotificationAccess,
                             needsPowerActivation = needsPowerActivation,
+                            needsLiveAlertActivation = needsLiveAlertActivation,
                             showTestGuide = justCompletedOnboarding && hasAccessibilityPermission && isServiceActive,
                             settingsRepo = settingsRepo,
                             stateManager = stateManager,
@@ -294,6 +379,20 @@ fun SettingsScreen(
                                     onStartService()
                                 }
                             },
+                            onRequestLiveAlert = { showLiveAlertPromptDialog = true },
+                            onRequireNotificationAccess = {
+                                pendingPlayDemoAfterNotificationAccess = true
+                                coroutineScope.launch {
+                                    pagerState.animateScrollToPage(SettingsTab.ACTIVITIES.ordinal)
+                                    scrollStates[SettingsTab.ACTIVITIES]?.animateScrollTo(0)
+                                }
+                            },
+                            onDemoStarted = {
+                                if (!hasShownFeaturesGuide) {
+                                    hasShownFeaturesGuide = true
+                                    pendingFeaturesGuide = true
+                                }
+                            },
                             onOpenAdjust = { showAdjustScreen = true },
                             onDismissTestGuide = { justCompletedOnboarding = false }
                         )
@@ -302,6 +401,7 @@ fun SettingsScreen(
                             config = config,
                             isNothing = isNothing,
                             hasNotificationAccess = hasNotificationAccess,
+                            highlightLiveAlert = pendingPlayDemoAfterNotificationAccess && !hasNotificationAccess,
                             hasSecureHeadsUpPermission = hasSecureHeadsUpPermission,
                             hasCompanionAssociation = hasCompanionAssociation,
                             nativeHeadsUpEnabled = nativeHeadsUpEnabled,
@@ -328,22 +428,80 @@ fun SettingsScreen(
                     }
                 }
             }
+            if (blockPagerTouches) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent()
+                                }
+                            }
+                        }
+                )
+            }
+            }
         }
 
-        FlagshipFloatingNavBar(
-            selectedTab = selectedTab,
-            isNothing = isNothing,
-            onSelectTab = { tab ->
-                if (!needsPowerActivation) {
+        if (showFeaturesGuide) {
+            FeaturesGuideTip(
+                isNothing = isNothing,
+                onClick = {
+                    showFeaturesGuide = false
                     coroutineScope.launch {
-                        pagerState.animateScrollToPage(tab.ordinal)
+                        pagerState.animateScrollToPage(SettingsTab.ACTIVITIES.ordinal)
+                        scrollStates[SettingsTab.ACTIVITIES]?.animateScrollTo(0)
                     }
-                }
-            },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .then(if (needsPowerActivation) Modifier.alpha(0.30f) else Modifier)
-        )
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 86.dp)
+            )
+        }
+
+        val blockNavTouches = needsPowerActivation || needsLiveAlertActivation || isFocusTestGuide
+        Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+            FlagshipFloatingNavBar(
+                selectedTab = selectedTab,
+                isNothing = isNothing,
+                highlightFeaturesTab = showFeaturesGuide,
+                onSelectTab = { tab ->
+                    if (showFeaturesGuide) {
+                        if (tab == SettingsTab.ACTIVITIES) {
+                            showFeaturesGuide = false
+                            coroutineScope.launch {
+                                pagerState.animateScrollToPage(tab.ordinal)
+                                scrollStates[SettingsTab.ACTIVITIES]?.animateScrollTo(0)
+                            }
+                        }
+                    } else if (!blockNavTouches) {
+                        coroutineScope.launch {
+                            pagerState.animateScrollToPage(tab.ordinal)
+                        }
+                    }
+                },
+                modifier = Modifier.then(
+                    if (blockNavTouches) {
+                        Modifier.blur(8.dp).alpha(0.45f)
+                    } else Modifier
+                )
+            )
+            if (blockNavTouches) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent()
+                                }
+                            }
+                        }
+                )
+            }
+        }
     }
 
     SettingsSheetHost(
@@ -386,11 +544,155 @@ fun SettingsScreen(
             },
             onAllow = {
                 showAccessibilityPromptDialog = false
-                try {
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                } catch (_: Exception) {}
+                openHighlightedSettings(
+                    context,
+                    Settings.ACTION_ACCESSIBILITY_SETTINGS,
+                    com.dynamicisland.app.service.IslandAccessibilityService::class.java
+                )
             }
         )
+    }
+
+    if (showLiveAlertPromptDialog && !hasNotificationAccess) {
+        LiveAlertPermissionDialog(
+            isNothing = isNothing,
+            onDismiss = { showLiveAlertPromptDialog = false },
+            onAllow = {
+                showLiveAlertPromptDialog = false
+                openHighlightedSettings(
+                    context,
+                    Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS,
+                    com.dynamicisland.app.service.IslandNotificationListener::class.java
+                )
+            }
+        )
+    }
+}
+
+@Composable
+private fun PowerActivationGuideTip(
+    isNothing: Boolean,
+    onClick: () -> Unit
+) {
+    val pulse = rememberInfiniteTransition(label = "power_guide_pulse")
+    val arrowOffset by pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(650, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "power_arrow_bob"
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(top = 2.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.End
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (isNothing) FlagshipColors.card(true) else FlagshipColors.accentHighlight(false))
+                .then(
+                    if (isNothing) Modifier.border(1.dp, FlagshipColors.cardBorder(true), RoundedCornerShape(16.dp))
+                    else Modifier
+                )
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Turn on Dynamic Dot to continue",
+                color = if (isNothing) FlagshipColors.inkPrimary(true) else FlagshipColors.canvas(false),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Default.NorthEast,
+                contentDescription = null,
+                tint = if (isNothing) FlagshipColors.NothingRed else FlagshipColors.canvas(false),
+                modifier = Modifier
+                    .offset(x = (arrowOffset / 2f).dp, y = (-arrowOffset).dp)
+                    .size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeaturesGuideTip(
+    isNothing: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .padding(horizontal = 24.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (isNothing) FlagshipColors.card(true) else FlagshipColors.accentHighlight(false))
+            .then(
+                if (isNothing) Modifier.border(1.dp, FlagshipColors.cardBorder(true), RoundedCornerShape(16.dp))
+                else Modifier
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Explore Features to customize music, calls, timers & more",
+            color = if (isNothing) FlagshipColors.inkPrimary(true) else FlagshipColors.canvas(false),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+        )
+    }
+}
+
+internal fun openHighlightedSettings(
+    context: android.content.Context,
+    action: String,
+    serviceClass: Class<*>
+) {
+    val component = android.content.ComponentName(context, serviceClass)
+    val componentName = component.flattenToString()
+    val newTaskFlag = if (context !is android.app.Activity) Intent.FLAG_ACTIVITY_NEW_TASK else 0
+
+    // On Android 11+ (API 30+), Notification Listener has an official direct detail page for our service.
+    if (action == Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val detailIntent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).apply {
+            putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, componentName)
+            if (newTaskFlag != 0) addFlags(newTaskFlag)
+        }
+        try {
+            context.startActivity(detailIntent)
+            return
+        } catch (_: Exception) {
+            // Fall through to highlighted list settings
+        }
+    }
+
+    val intent = Intent(action).apply {
+        putExtra(":settings:fragment_args_key", componentName)
+        putExtra(
+            ":settings:show_fragment_args",
+            android.os.Bundle().apply { putString(":settings:fragment_args_key", componentName) }
+        )
+        putExtra(Intent.EXTRA_COMPONENT_NAME, component)
+        if (newTaskFlag != 0) addFlags(newTaskFlag)
+    }
+    try {
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        try {
+            context.startActivity(
+                Intent(action).apply { if (newTaskFlag != 0) addFlags(newTaskFlag) }
+            )
+        } catch (_: Exception) {}
     }
 }
 

@@ -57,3 +57,9 @@ decompiled_settings.txt
 settings_catalog.txt
 settings_catalog_utf8.txt
 settings_detailed.txt
+
+# Release signing
+release-keystore.jks
+*.jks
+*.keystore
+keystore.properties

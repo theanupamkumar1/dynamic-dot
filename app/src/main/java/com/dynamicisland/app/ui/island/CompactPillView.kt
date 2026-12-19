@@ -129,6 +129,7 @@ fun CompactPillView(
 
             // 2. INCOMING & ONGOING CALLS (Left = Caller Photo/Avatar, Right = Call Icon / Live Duration)
             is CallTask -> {
+                val callAccent = if (task.appName.contains("teams", ignoreCase = true)) Color(0xFF6264A7) else nothingGreen
                 if (task.callerPhoto != null) {
                     Image(
                         bitmap = task.callerPhoto.asImageBitmap(),
@@ -136,7 +137,7 @@ fun CompactPillView(
                         modifier = Modifier
                             .size(22.dp)
                             .clip(CircleShape)
-                            .border(0.8.dp, nothingGreen.copy(alpha = 0.7f), CircleShape)
+                            .border(0.8.dp, callAccent.copy(alpha = 0.7f), CircleShape)
                     )
                 } else {
                     val initial = task.callerName
@@ -148,12 +149,12 @@ fun CompactPillView(
                         modifier = Modifier
                             .size(22.dp)
                             .clip(CircleShape)
-                            .background(nothingGreen.copy(alpha = 0.24f)),
+                            .background(callAccent.copy(alpha = 0.24f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = initial,
-                            color = nothingGreen,
+                            color = callAccent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -167,20 +168,20 @@ fun CompactPillView(
                         modifier = Modifier
                             .size(20.dp)
                             .clip(CircleShape)
-                            .background(nothingGreen.copy(alpha = 0.22f)),
+                            .background(callAccent.copy(alpha = 0.22f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Call,
                             contentDescription = "Incoming Call",
-                            tint = nothingGreen,
+                            tint = callAccent,
                             modifier = Modifier.size(12.dp)
                         )
                     }
                 } else {
                     Text(
                         text = formatPillClock(task.durationSeconds),
-                        color = nothingGreen,
+                        color = callAccent,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = textFontFamily,
@@ -573,9 +574,12 @@ fun CompactPillView(
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
-                if (task.etaText.isNotBlank()) {
+                val rightLabel = task.etaText.ifBlank {
+                    task.statusText.ifBlank { task.title }
+                }
+                if (rightLabel.isNotBlank()) {
                     Text(
-                        text = task.etaText,
+                        text = rightLabel.take(10),
                         color = accent,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -1061,7 +1065,9 @@ private fun NothingCompactPillContent(
             )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             Text(
-                text = task.etaText.ifBlank { "${task.progressPercent ?: 50}%" },
+                text = task.etaText.ifBlank {
+                    task.statusText.ifBlank { task.title.ifBlank { "${task.progressPercent ?: 50}%" } }
+                }.take(10),
                 color = Color.White,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,

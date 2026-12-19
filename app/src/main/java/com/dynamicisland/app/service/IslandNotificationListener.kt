@@ -863,7 +863,8 @@ class IslandNotificationListener : NotificationListenerService() {
         }
 
         // 4. Generic Progress Notification (Downloads, QuickShare, Play Store, file transfers)
-        if ((maxProgress > 0 || remoteSnap.progressPercent != null) && !isGroupSummaryProgress) {
+        val isIndeterminateProgress = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        if ((maxProgress > 0 || remoteSnap.progressPercent != null) && !isGroupSummaryProgress && !isIndeterminateProgress) {
             val pct = effectiveProgPct ?: 0
             val isCompleted = pct >= 100
             val progressTaskId = "progress_${sbn.id}"

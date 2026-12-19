@@ -80,6 +80,7 @@ internal fun ActivitiesTabContent(
     config: CutoutConfig,
     isNothing: Boolean,
     hasNotificationAccess: Boolean,
+    highlightLiveAlert: Boolean = false,
     hasSecureHeadsUpPermission: Boolean,
     hasCompanionAssociation: Boolean,
     nativeHeadsUpEnabled: Boolean,
@@ -182,13 +183,22 @@ internal fun ActivitiesTabContent(
     FlagshipSectionLabel(text = "Live Activities", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
 
-    FlagshipCard(isNothing = isNothing) {
+    FlagshipCard(
+        isNothing = isNothing,
+        modifier = if (highlightLiveAlert && !hasNotificationAccess) {
+            Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
+        } else Modifier
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = !hasNotificationAccess) {
                     try {
-                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        openHighlightedSettings(
+                            context,
+                            Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS,
+                            com.dynamicisland.app.service.IslandNotificationListener::class.java
+                        )
                     } catch (_: Exception) {}
                 },
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -218,14 +228,14 @@ internal fun ActivitiesTabContent(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "Notification Access",
+                        text = "Live Alert",
                         color = FlagshipColors.inkPrimary(isNothing),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
                     )
                     Text(
-                        text = "Required to read music, timers, calls & live alerts.",
+                        text = "Required to show music, timers, calls & live alerts.",
                         color = FlagshipColors.inkMuted(isNothing),
                         fontSize = 11.5.sp,
                         lineHeight = 15.sp
@@ -258,7 +268,12 @@ internal fun ActivitiesTabContent(
     FlagshipSectionLabel(text = "Calls & Bluetooth", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
 
-    FlagshipCard(isNothing = isNothing) {
+    FlagshipCard(
+        isNothing = isNothing,
+        modifier = if (highlightLiveAlert && !hasNotificationAccess) {
+            Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
+        } else Modifier
+    ) {
         FlagshipToggleRow(
             title = "Calls on Island",
             subtitle = "Shows incoming & active calls with timer on the dot.",
@@ -309,7 +324,12 @@ internal fun ActivitiesTabContent(
     val pagerState = rememberPagerState(pageCount = { 2 })
     val scope = rememberCoroutineScope()
 
-    FlagshipCard(isNothing = isNothing) {
+    FlagshipCard(
+        isNothing = isNothing,
+        modifier = if (highlightLiveAlert && !hasNotificationAccess) {
+            Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
+        } else Modifier
+    ) {
         // Feature selector pills above sample animation carousel
         Row(
             modifier = Modifier
@@ -411,7 +431,12 @@ internal fun ActivitiesTabContent(
     FlagshipSectionLabel(text = "Preferences", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
 
-    FlagshipCard(isNothing = isNothing) {
+    FlagshipCard(
+        isNothing = isNothing,
+        modifier = if (highlightLiveAlert && !hasNotificationAccess) {
+            Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
+        } else Modifier
+    ) {
         FlagshipToggleRow(
             title = "Hide Native Android Pop-Ups",
             subtitle = NativeHeadsUpHelper.resolveSummary(
@@ -551,7 +576,12 @@ internal fun ActivitiesTabContent(
     FlagshipSectionLabel(text = "Interactive Messages & Media", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
 
-    FlagshipCard(isNothing = isNothing) {
+    FlagshipCard(
+        isNothing = isNothing,
+        modifier = if (highlightLiveAlert && !hasNotificationAccess) {
+            Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
+        } else Modifier
+    ) {
         FlagshipToggleRow(
             title = "Inline Quick Reply",
             subtitle = "Reply to chats directly inside expanded card",
@@ -871,7 +901,12 @@ internal fun ActivitiesTabContent(
         }
     }
 
-    FlagshipCard(isNothing = isNothing) {
+    FlagshipCard(
+        isNothing = isNothing,
+        modifier = if (highlightLiveAlert && !hasNotificationAccess) {
+            Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
+        } else Modifier
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

@@ -1,7 +1,13 @@
 package com.dynamicisland.app.ui.settings
 
 import android.view.View
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,8 +20,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,9 +40,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dynamicisland.app.manager.IslandStateManager
@@ -55,13 +72,13 @@ internal fun AccessibilityPermissionDialog(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(FlagshipColors.accentPrimary(isNothing).copy(alpha = 0.16f)),
+                    .background(Color(0xFF22C55E).copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.AccessibilityNew,
                     contentDescription = null,
-                    tint = FlagshipColors.accentHighlight(isNothing),
+                    tint = Color(0xFF22C55E),
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -79,9 +96,20 @@ internal fun AccessibilityPermissionDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Dynamic Dot needs Accessibility Service to display the pill above your status bar and respond to taps and swipes across all apps.",
-                    color = FlagshipColors.inkMuted(isNothing),
-                    fontSize = 13.sp,
+                    text = buildAnnotatedString {
+                        append("Dynamic Dot needs Accessibility Service solely to ")
+                        withStyle(SpanStyle(color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)) {
+                            append("display the interactive pill above your status bar")
+                        }
+                        append(" and ")
+                        withStyle(SpanStyle(color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)) {
+                            append("respond to your taps and swipes")
+                        }
+                        append(" across apps.")
+                    },
+                    color = FlagshipColors.inkPrimary(isNothing),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
                     lineHeight = 19.sp
                 )
                 Row(
@@ -96,12 +124,12 @@ internal fun AccessibilityPermissionDialog(
                     Icon(
                         imageVector = Icons.Default.VerifiedUser,
                         contentDescription = null,
-                        tint = FlagshipColors.accentHighlight(isNothing),
+                        tint = Color(0xFF22C55E),
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "We do not collect any data or read your screen content, messages, or passwords.",
+                        text = "All processing stays locally on your device. No personal data is ever collected or shared.",
                         color = FlagshipColors.inkPrimary(isNothing),
                         fontSize = 11.5.sp,
                         lineHeight = 16.sp
@@ -137,6 +165,218 @@ internal fun AccessibilityPermissionDialog(
                     role = Role.Button
                 }
             ) {
+                Text(
+                    text = "Close",
+                    color = FlagshipColors.inkMuted(isNothing),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    )
+}
+
+private data class LiveAlertPreviewItem(
+    val leftIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    val leftTint: Color,
+    val rightText: String?,
+    val isMusicEqualizer: Boolean = false
+)
+
+@Composable
+internal fun LiveAlertPermissionDialog(
+    isNothing: Boolean,
+    onDismiss: () -> Unit,
+    onAllow: () -> Unit
+) {
+    val previews = remember {
+        listOf(
+            LiveAlertPreviewItem(Icons.Default.MusicNote, Color(0xFF1DB954), null, isMusicEqualizer = true),
+            LiveAlertPreviewItem(Icons.AutoMirrored.Filled.Chat, Color(0xFF25D366), "now"),
+            LiveAlertPreviewItem(Icons.Default.DirectionsCar, Color(0xFF38BDF8), "3m"),
+            LiveAlertPreviewItem(Icons.Default.Timer, Color(0xFFF59E0B), "04:32")
+        )
+    }
+    var previewIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1400L)
+            previewIndex = (previewIndex + 1) % previews.size
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = FlagshipColors.card(isNothing),
+        shape = RoundedCornerShape(28.dp),
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF22C55E).copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.NotificationsActive,
+                    contentDescription = null,
+                    tint = Color(0xFF22C55E),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        },
+        title = {
+            Text(
+                text = if (isNothing) "LIVE ALERT ACCESS" else "Live Alert Access",
+                color = FlagshipColors.inkPrimary(isNothing),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Quick animated Dynamic Dot pill preview (split around camera dot)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(FlagshipColors.canvas(isNothing))
+                        .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(16.dp))
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimatedContent(
+                        targetState = previews[previewIndex],
+                        transitionSpec = {
+                            (fadeIn(tween(260)) + slideInVertically { it / 3 }) togetherWith
+                                (fadeOut(tween(200)) + slideOutVertically { -it / 3 })
+                        },
+                        label = "live_alert_pill_preview"
+                    ) { item ->
+                        Row(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black)
+                                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(item.leftTint.copy(alpha = 0.22f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = item.leftIcon,
+                                    contentDescription = null,
+                                    tint = item.leftTint,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+
+                            // Simulated camera cutout dot
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF141416))
+                                    .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                            )
+
+                            if (item.isMusicEqualizer) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    listOf(7.dp, 13.dp, 9.dp, 11.dp).forEach { barH ->
+                                        Box(
+                                            modifier = Modifier
+                                                .width(2.dp)
+                                                .height(barH)
+                                                .clip(CircleShape)
+                                                .background(item.leftTint)
+                                        )
+                                    }
+                                }
+                            } else if (item.rightText != null) {
+                                Text(
+                                    text = item.rightText,
+                                    color = item.leftTint,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = buildAnnotatedString {
+                        append("Dynamic Dot needs Live Alert access solely to ")
+                        withStyle(SpanStyle(color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)) {
+                            append("show your active music, messages, rides, timers, etc.")
+                        }
+                        append(" in the pill.")
+                    },
+                    color = FlagshipColors.inkPrimary(isNothing),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 18.sp
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(FlagshipColors.canvas(isNothing))
+                        .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = null,
+                        tint = Color(0xFF22C55E),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "All processing stays locally on your device. No personal data is ever collected or shared.",
+                        color = FlagshipColors.inkPrimary(isNothing),
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onAllow,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = FlagshipColors.primaryFill(isNothing),
+                    contentColor = FlagshipColors.primaryText(isNothing)
+                )
+            ) {
+                Text(
+                    text = "Allow",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
                 Text(
                     text = "Close",
                     color = FlagshipColors.inkMuted(isNothing),
@@ -184,12 +424,9 @@ internal fun SizeAndPositionScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-        // Leave clear space at top for the live red overlay pill behind the camera cutout
-        Spacer(modifier = Modifier.height(34.dp))
-
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -197,94 +434,182 @@ internal fun SizeAndPositionScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Alignment Status Pill Badge
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(FlagshipColors.card(isNothing))
-                    .border(1.dp, FlagshipColors.cardBorder(isNothing), CircleShape)
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            // Headline
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(top = 6.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(FlagshipColors.accentPrimary(isNothing))
+                Text(
+                    text = "Align with Camera",
+                    color = FlagshipColors.inkPrimary(isNothing),
+                    fontSize = 20.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
+                    textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "Align Pill with Camera",
-                    color = FlagshipColors.accentHighlight(isNothing),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                    text = "Position the Dynamic Dot around your phone's camera cutout",
+                    color = FlagshipColors.inkMuted(isNothing),
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                    textAlign = TextAlign.Center
                 )
             }
 
-            // Headline & Instructions
-            Text(
-                text = "Place the red pill behind your camera",
-                color = FlagshipColors.inkPrimary(isNothing),
-                fontSize = 20.sp,
-                lineHeight = 25.sp,
-                fontWeight = FontWeight.ExtraBold,
-                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
-
-            // Animated Demo showing the red circle sliding into alignment behind the black camera punch-hole
-            CutoutAlignmentAnimation(isNothing = isNothing)
-
-            // Secondary Surface Card with 4 Sliders (X, Y, Width, Height) + Auto-Detect
+            // Interactive Calibration Grid + Auto-Detect Button
+            val latestConfig by rememberUpdatedState(config)
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            val gridInk = FlagshipColors.inkPrimary(isNothing)
             FlagshipCard(isNothing = isNothing) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(112.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(FlagshipColors.innerWell(isNothing))
+                            .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(16.dp))
+                            .pointerInput(Unit) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    val dxDp = with(density) { dragAmount.x.toDp().value }
+                                    val dyDp = with(density) { dragAmount.y.toDp().value }
+                                    val cur = latestConfig
+                                    settingsRepo.updateConfig(
+                                        cur.copy(
+                                            offsetX = (cur.offsetX + dxDp).coerceIn(-120f, 120f),
+                                            offsetY = (cur.offsetY + dyDp).coerceIn(0f, 60f),
+                                            activePresetName = null
+                                        )
+                                    )
+                                    stateManager.postTask(CalibrationTask())
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                            val step = 14.dp.toPx()
+                            var x = step
+                            while (x < size.width) {
+                                var y = step
+                                while (y < size.height) {
+                                    drawCircle(
+                                        color = gridInk.copy(alpha = 0.14f),
+                                        radius = 1.2.dp.toPx(),
+                                        center = androidx.compose.ui.geometry.Offset(x, y)
+                                    )
+                                    y += step
+                                }
+                                x += step
+                            }
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            drawLine(
+                                color = gridInk.copy(alpha = 0.12f),
+                                start = androidx.compose.ui.geometry.Offset(0f, cy),
+                                end = androidx.compose.ui.geometry.Offset(size.width, cy),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                            drawLine(
+                                color = gridInk.copy(alpha = 0.12f),
+                                start = androidx.compose.ui.geometry.Offset(cx, 0f),
+                                end = androidx.compose.ui.geometry.Offset(cx, size.height),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                            drawCircle(
+                                color = gridInk.copy(alpha = 0.10f),
+                                radius = 32.dp.toPx(),
+                                center = androidx.compose.ui.geometry.Offset(cx, cy),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())
+                            )
+                            drawCircle(
+                                color = gridInk.copy(alpha = 0.06f),
+                                radius = 48.dp.toPx(),
+                                center = androidx.compose.ui.geometry.Offset(cx, cy),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())
+                            )
+                        }
+
+                        // Draggable Target Reticle
+                        Box(
+                            modifier = Modifier
+                                .offset(
+                                    x = (config.offsetX * 0.45f).dp,
+                                    y = ((config.offsetY - 12f) * 0.45f).dp
+                                )
+                                .size(34.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(FlagshipColors.accentPrimary(isNothing).copy(alpha = 0.25f))
+                                    .border(2.dp, FlagshipColors.accentPrimary(isNothing), CircleShape)
+                            )
+                        }
+                    }
+
                     Text(
-                        text = "Pill Position & Size",
-                        color = FlagshipColors.inkPrimary(isNothing),
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                        text = "Drag circle over camera • X: ${config.offsetX.toInt()}, Y: ${config.offsetY.toInt()}",
+                        color = FlagshipColors.inkMuted(isNothing),
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
                     )
 
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(FlagshipColors.canvas(isNothing))
-                            .border(1.dp, FlagshipColors.cardBorder(isNothing), CircleShape)
-                            .clickable {
-                                val fit = CutoutDetectionHelper.detectFromView(view)
-                                val snapped = CutoutDetectionHelper.applyFitToConfig(config, fit)
-                                settingsRepo.updateConfig(
-                                    snapped.copy(activePresetName = null)
-                                )
-                                stateManager.postTask(CalibrationTask())
-                            }
-                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    Button(
+                        onClick = {
+                            val fit = CutoutDetectionHelper.detectFromView(view)
+                            val snapped = CutoutDetectionHelper.applyFitToConfig(config, fit)
+                            settingsRepo.updateConfig(
+                                snapped.copy(activePresetName = null)
+                            )
+                            stateManager.postTask(CalibrationTask())
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = FlagshipColors.accentPrimary(isNothing),
+                            contentColor = FlagshipColors.accentOnPrimary(isNothing)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
+                        modifier = Modifier.height(44.dp).fillMaxWidth(0.72f)
                     ) {
                         Icon(
                             imageVector = Icons.Default.MyLocation,
-                            contentDescription = "Auto-Detect",
-                            tint = FlagshipColors.accentHighlight(isNothing),
-                            modifier = Modifier.size(13.dp)
+                            contentDescription = "Auto-Detect Cutout",
+                            modifier = Modifier.size(17.dp)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Auto-Detect",
-                            color = FlagshipColors.inkPrimary(isNothing),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold
+                            text = if (isNothing) "AUTO-DETECT CUTOUT" else "Auto-Detect Cutout",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
                         )
                     }
                 }
+            }
 
-                FlagshipDivider(isNothing)
+            // Secondary Surface Card with Manual Sliders (X, Y, Width, Height, Edge Padding)
+            FlagshipCard(isNothing = isNothing) {
+                Text(
+                    text = "Pill Position & Size",
+                    color = FlagshipColors.inkPrimary(isNothing),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                )
+
+                FlagshipDivider(isNothing, compact = true)
 
                 FlagshipCapsuleSlider(
                     label = "Horizontal (X)",
@@ -298,7 +623,7 @@ internal fun SizeAndPositionScreen(
                     }
                 )
 
-                FlagshipDivider(isNothing)
+                FlagshipDivider(isNothing, compact = true)
 
                 FlagshipCapsuleSlider(
                     label = "Vertical (Y)",
@@ -312,7 +637,7 @@ internal fun SizeAndPositionScreen(
                     }
                 )
 
-                FlagshipDivider(isNothing)
+                FlagshipDivider(isNothing, compact = true)
 
                 FlagshipCapsuleSlider(
                     label = "Width",
@@ -329,7 +654,7 @@ internal fun SizeAndPositionScreen(
                     }
                 )
 
-                FlagshipDivider(isNothing)
+                FlagshipDivider(isNothing, compact = true)
 
                 FlagshipCapsuleSlider(
                     label = "Height",
@@ -346,7 +671,7 @@ internal fun SizeAndPositionScreen(
                     }
                 )
 
-                FlagshipDivider(isNothing)
+                FlagshipDivider(isNothing, compact = true)
 
                 FlagshipCapsuleSlider(
                     label = "Edge Padding",
@@ -402,20 +727,23 @@ internal fun SizeAndPositionScreen(
         val calTask = primaryTask as? CalibrationTask
         if (!isOverlayServiceRunning && calTask != null) {
             val isEdgePreview = calTask.showEdgePaddingPreview
+            val circleSize = minOf(config.pillWidth, config.pillHeight)
             val previewWidth = if (isEdgePreview) {
                 maxOf(config.pillWidth, config.cutoutGap + 56f + config.pillEdgePadding * 2f)
             } else {
-                config.pillWidth
+                circleSize
             }
-            val previewShape = RoundedCornerShape(
-                if (isEdgePreview) config.pillRadius.dp
-                else (minOf(config.pillWidth, config.pillHeight) / 2f).dp
-            )
+            val previewHeight = if (isEdgePreview) config.pillHeight else circleSize
+            val previewShape = if (isEdgePreview) {
+                RoundedCornerShape(config.pillRadius.dp)
+            } else {
+                CircleShape
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .offset(x = config.offsetX.dp, y = config.offsetY.dp)
-                    .size(width = previewWidth.dp, height = config.pillHeight.dp)
+                    .size(width = previewWidth.dp, height = previewHeight.dp)
                     .clip(previewShape)
                     .background(if (isEdgePreview) Color.Black else Color(0xFFEF4444))
                     .then(

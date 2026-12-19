@@ -1557,21 +1557,23 @@ internal fun NothingExpandedHotspotContent(task: HotspotTask) {
             }
         }
 
-        Box(
-            modifier = Modifier
-                .size(width = 48.dp, height = 42.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF0A0A0A))
-                .border(1.dp, Color(0xFF2E2E2E), RoundedCornerShape(14.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "$deviceCount",
-                color = Color.White,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = DotoFontFamily
-            )
+        if (deviceCount != null) {
+            Box(
+                modifier = Modifier
+                    .size(width = 48.dp, height = 42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF0A0A0A))
+                    .border(1.dp, Color(0xFF2E2E2E), RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "$deviceCount",
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = DotoFontFamily
+                )
+            }
         }
     }
 }
