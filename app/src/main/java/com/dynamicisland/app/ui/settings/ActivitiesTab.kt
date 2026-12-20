@@ -81,11 +81,8 @@ internal fun ActivitiesTabContent(
     isNothing: Boolean,
     hasNotificationAccess: Boolean,
     highlightLiveAlert: Boolean = false,
-    hasSecureHeadsUpPermission: Boolean,
     hasCompanionAssociation: Boolean,
-    nativeHeadsUpEnabled: Boolean,
     settingsRepo: SettingsRepository,
-    onNativeHeadsUpChanged: (Boolean) -> Unit,
     onCompanionAssociated: () -> Unit,
     onOpenAppsSheet: () -> Unit,
     onOpenAutoExpandAppsSheet: () -> Unit = {}
@@ -441,26 +438,21 @@ internal fun ActivitiesTabContent(
             title = "Hide Native Android Pop-Ups",
             subtitle = NativeHeadsUpHelper.resolveSummary(
                 hideNativePopups = config.blockNativeHeadsUp,
-                hasSecurePermission = hasSecureHeadsUpPermission,
-                hasCompanionAssociation = hasCompanionAssociation,
-                nativeHeadsUpCurrentlyEnabled = nativeHeadsUpEnabled
+                hasCompanionAssociation = hasCompanionAssociation
             ),
             checked = config.blockNativeHeadsUp,
             isNothing = isNothing,
             onCheckedChange = { checked ->
                 settingsRepo.updateConfig(config.copy(blockNativeHeadsUp = checked))
-                if (hasSecureHeadsUpPermission) {
-                    NativeHeadsUpHelper.applyNativeHeadsUpChoice(context, checked)
-                } else if (hasCompanionAssociation) {
+                if (hasCompanionAssociation) {
                     NativeHeadsUpHelper.triggerChannelSync(context)
                 } else if (checked) {
                     startCompanionPairing()
                 }
-                onNativeHeadsUpChanged(NativeHeadsUpHelper.isNativeHeadsUpEnabled(context))
             }
         )
         if (config.blockNativeHeadsUp) {
-            if (!hasSecureHeadsUpPermission && !hasCompanionAssociation) {
+            if (!hasCompanionAssociation) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(
                     onClick = { startCompanionPairing() },
@@ -851,8 +843,8 @@ internal fun ActivitiesTabContent(
             )
             FlagshipDivider(isNothing)
             FlagshipToggleRow(
-                title = "Pause in Own App",
-                subtitle = "Hide island while configuring Dynamic Dot",
+                title = "Hide in Foreground",
+                subtitle = "Auto-hide the pill when you are already inside that app",
                 checked = config.hideInForeground,
                 isNothing = isNothing,
                 onCheckedChange = { settingsRepo.updateConfig(config.copy(hideInForeground = it)) }

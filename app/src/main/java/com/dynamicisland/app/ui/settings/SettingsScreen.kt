@@ -110,7 +110,6 @@ fun SettingsScreen(
         return listActive || IslandBridgeClient.isAccessibilityRunning(context)
     }
 
-    var hasOverlayPermission by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var hasNotificationAccess by remember {
         mutableStateOf(
             Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
@@ -127,14 +126,8 @@ fun SettingsScreen(
             } else true
         )
     }
-    var hasSecureHeadsUpPermission by remember {
-        mutableStateOf(NativeHeadsUpHelper.hasWriteSecureSettings(context))
-    }
     var hasCompanionAssociation by remember {
         mutableStateOf(NativeHeadsUpHelper.hasCompanionDeviceAssociation(context))
-    }
-    var nativeHeadsUpEnabled by remember {
-        mutableStateOf(NativeHeadsUpHelper.isNativeHeadsUpEnabled(context))
     }
 
     var onboardingCompleted by remember { mutableStateOf(settingsRepo.hasCompletedOnboarding()) }
@@ -173,7 +166,6 @@ fun SettingsScreen(
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     fun refreshPermissions() {
         settingsRepo.syncFromBridge()
-        hasOverlayPermission = Settings.canDrawOverlays(context)
         hasNotificationAccess = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
             ?.contains(context.packageName) == true
         hasAccessibilityPermission = isAccessibilityActuallyRunning()
@@ -195,9 +187,7 @@ fun SettingsScreen(
         isBatteryOptIgnored = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
         } else true
-        hasSecureHeadsUpPermission = NativeHeadsUpHelper.hasWriteSecureSettings(context)
         hasCompanionAssociation = NativeHeadsUpHelper.hasCompanionDeviceAssociation(context)
-        nativeHeadsUpEnabled = NativeHeadsUpHelper.isNativeHeadsUpEnabled(context)
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -402,11 +392,8 @@ fun SettingsScreen(
                             isNothing = isNothing,
                             hasNotificationAccess = hasNotificationAccess,
                             highlightLiveAlert = pendingPlayDemoAfterNotificationAccess && !hasNotificationAccess,
-                            hasSecureHeadsUpPermission = hasSecureHeadsUpPermission,
                             hasCompanionAssociation = hasCompanionAssociation,
-                            nativeHeadsUpEnabled = nativeHeadsUpEnabled,
                             settingsRepo = settingsRepo,
-                            onNativeHeadsUpChanged = { nativeHeadsUpEnabled = it },
                             onCompanionAssociated = {
                                 hasCompanionAssociation = true
                                 NativeHeadsUpHelper.triggerChannelSync(context)
@@ -418,7 +405,6 @@ fun SettingsScreen(
                             context = context,
                             config = config,
                             isNothing = isNothing,
-                            hasOverlayPermission = hasOverlayPermission,
                             hasAccessibilityPermission = hasAccessibilityPermission,
                             hasNotificationAccess = hasNotificationAccess,
                             isBatteryOptIgnored = isBatteryOptIgnored,

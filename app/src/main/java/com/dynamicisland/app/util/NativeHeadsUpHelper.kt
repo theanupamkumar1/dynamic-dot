@@ -10,7 +10,6 @@ import android.companion.CompanionDeviceManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -21,19 +20,14 @@ import android.service.notification.NotificationListenerService
 import android.util.Log
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
-import androidx.core.content.ContextCompat
 
 /**
- * Controls Android's floating heads-up notification banners via:
- * 1. Global setting ("heads_up_notifications_enabled") when WRITE_SECURE_SETTINGS is granted, OR
- * 2. CompanionDeviceManager + NotificationListenerService.updateNotificationChannel() (no ADB),
- *    downgrading IMPORTANCE_HIGH channels to IMPORTANCE_DEFAULT and restoring them when turned off.
+ * Controls Android's floating heads-up notification banners via
+ * CompanionDeviceManager + NotificationListenerService.updateNotificationChannel() (no ADB),
+ * downgrading IMPORTANCE_HIGH channels to IMPORTANCE_DEFAULT and restoring them when turned off.
  */
 object NativeHeadsUpHelper {
 
-    const val HEADS_UP_SETTING_KEY = "heads_up_notifications_enabled"
-    const val ADB_GRANT_COMMAND =
-        "adb shell pm grant com.theanupamkumar.dynamicdot android.permission.WRITE_SECURE_SETTINGS"
     const val ACTION_SYNC_HEADS_UP_CHANNELS = "com.theanupamkumar.dynamicdot.ACTION_SYNC_HEADS_UP_CHANNELS"
     private const val PREFS_CHANNEL_BACKUP = "heads_up_channel_backup"
 
@@ -41,13 +35,6 @@ object NativeHeadsUpHelper {
         "com.android.deskclock",
         "com.google.android.deskclock"
     )
-
-    fun hasWriteSecureSettings(context: Context): Boolean {
-        return ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.WRITE_SECURE_SETTINGS
-        ) == PackageManager.PERMISSION_GRANTED
-    }
 
     fun hasCompanionDeviceAssociation(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
@@ -231,44 +218,15 @@ object NativeHeadsUpHelper {
         }
     }
 
-    fun isNativeHeadsUpEnabled(context: Context): Boolean {
-        return try {
-            Settings.Global.getInt(context.contentResolver, HEADS_UP_SETTING_KEY, 1) != 0
-        } catch (_: Exception) {
-            true
-        }
-    }
-
-    fun applyNativeHeadsUpChoice(context: Context, hideNativePopups: Boolean): Boolean {
-        if (!hasWriteSecureSettings(context)) return false
-        return try {
-            Settings.Global.putInt(
-                context.contentResolver,
-                HEADS_UP_SETTING_KEY,
-                if (hideNativePopups) 0 else 1
-            )
-        } catch (_: SecurityException) {
-            false
-        } catch (_: Exception) {
-            false
-        }
-    }
-
     fun resolveSummary(
         hideNativePopups: Boolean,
-        hasSecurePermission: Boolean,
-        hasCompanionAssociation: Boolean,
-        nativeHeadsUpCurrentlyEnabled: Boolean
+        hasCompanionAssociation: Boolean
     ): String {
         return when {
-            hideNativePopups && hasSecurePermission && !nativeHeadsUpCurrentlyEnabled ->
-                "Active: Only Dynamic Dot pill pops up (native Android banners hidden; notification shade still receives alerts)"
             hideNativePopups && hasCompanionAssociation ->
-                "Active (One-Tap Channel Mode): Native pop-up banners are hidden via Companion Device without ADB"
-            hideNativePopups && !hasSecurePermission ->
-                "Tap 'Enable One-Tap Mode' below (pick any Bluetooth/Wi-Fi device once) to hide native banners without ADB"
+                "Active (One-Tap Channel Mode): Native pop-up banners are hidden via Companion Device"
             hideNativePopups ->
-                "Tap toggle to hide native Android floating pop-up banners"
+                "Tap 'Enable One-Tap Mode' below (pick any Bluetooth/Wi-Fi device once) to hide native banners"
             else ->
                 "Show both native Android pop-up banners and the Dynamic Dot pill"
         }

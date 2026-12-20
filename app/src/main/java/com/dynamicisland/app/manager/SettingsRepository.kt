@@ -85,16 +85,7 @@ class SettingsRepository(context: Context) {
     }
 
     fun updateConfig(config: CutoutConfig) {
-        val prevBlockNative = _configFlow.value.blockNativeHeadsUp
         _configFlow.value = config
-        if (config.blockNativeHeadsUp != prevBlockNative &&
-            com.dynamicisland.app.util.NativeHeadsUpHelper.hasWriteSecureSettings(appContext)
-        ) {
-            com.dynamicisland.app.util.NativeHeadsUpHelper.applyNativeHeadsUpChoice(
-                appContext,
-                hideNativePopups = config.blockNativeHeadsUp
-            )
-        }
         if (!isMain) {
             val extras = Bundle().apply {
                 putString(IslandBridgeProvider.KEY_CONFIG_JSON, ConfigJsonMapper.toJson(config))

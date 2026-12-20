@@ -14,7 +14,6 @@ import com.dynamicisland.app.manager.IslandStateManager
 import com.dynamicisland.app.manager.SettingsRepository
 import com.dynamicisland.app.model.*
 import com.dynamicisland.app.service.IslandAccessibilityService
-import com.dynamicisland.app.service.IslandOverlayService
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -248,18 +247,6 @@ class IslandBridgeProvider : ContentProvider() {
             METHOD_SET_SERVICE_ACTIVE -> {
                 val active = extras?.getBoolean(KEY_BOOL, true) ?: true
                 repo.setServiceActive(active)
-                val serviceIntent = Intent(ctx, IslandOverlayService::class.java)
-                if (active) {
-                    if (Settings.canDrawOverlays(ctx)) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            ctx.startForegroundService(serviceIntent)
-                        } else {
-                            ctx.startService(serviceIntent)
-                        }
-                    }
-                } else {
-                    ctx.stopService(serviceIntent)
-                }
             }
             METHOD_SAVE_PRESET -> {
                 repo.saveCurrentAsCustomPreset(arg ?: "")

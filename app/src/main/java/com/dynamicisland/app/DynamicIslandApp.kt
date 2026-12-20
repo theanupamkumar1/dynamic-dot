@@ -12,15 +12,12 @@ class DynamicIslandApp : Application() {
         super.onCreate()
         instance = this
 
-        // 1. Crash Shield: Prevent any unexpected UI or background thread exception from terminating the app
+        // 1. Log unhandled exceptions on every thread and always delegate to the system crash handler
+        // so background worker failures are never silently swallowed.
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            Log.e("DynamicIslandApp", "Caught unhandled exception in thread ${thread.name}: ${throwable.message}", throwable)
-            // Log without terminating the whole app process if possible
-            if (thread.name == "main") {
-                // Main thread exception - pass to system handler or restart service
-                defaultHandler?.uncaughtException(thread, throwable)
-            }
+            Log.e("DynamicIslandApp", "Unhandled exception in thread ${thread.name}: ${throwable.message}", throwable)
+            defaultHandler?.uncaughtException(thread, throwable)
         }
 
         // 2. Pre-create foreground service notification channels

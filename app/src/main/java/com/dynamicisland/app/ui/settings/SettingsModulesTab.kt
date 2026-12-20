@@ -42,7 +42,6 @@ internal fun SettingsModulesTabContent(
     context: Context,
     config: CutoutConfig,
     isNothing: Boolean,
-    hasOverlayPermission: Boolean,
     hasAccessibilityPermission: Boolean,
     hasNotificationAccess: Boolean,
     isBatteryOptIgnored: Boolean,

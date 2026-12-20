@@ -18,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.dynamicisland.app.manager.IslandStateManager
 import com.dynamicisland.app.manager.SettingsRepository
-import com.dynamicisland.app.service.IslandOverlayService
 import com.dynamicisland.app.ui.settings.SettingsScreen
 
 class MainActivity : ComponentActivity() {
@@ -30,12 +29,8 @@ class MainActivity : ComponentActivity() {
     private var hasHandledRuntimePermIntro by mutableStateOf(false)
 
     private val runtimePermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             hasHandledRuntimePermIntro = true
-            if (results.values.any { it } && settingsRepo.isServiceActiveFlow.value && Settings.canDrawOverlays(this)) {
-                // Restart/notify overlay service so newly granted Telephony / Bluetooth monitors attach immediately
-                startOverlayService()
-            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,18 +48,12 @@ class MainActivity : ComponentActivity() {
             hasHandledRuntimePermIntro = true
         }
 
-        if (settingsRepo.isServiceActiveFlow.value && Settings.canDrawOverlays(this)) {
-            startOverlayService()
-        }
-
         setContent {
             SettingsScreen(
                 settingsRepo = settingsRepo,
                 stateManager = stateManager,
-                onStartService = {
-                    startOverlayService()
-                },
-                onStopService = { stopOverlayService() }
+                onStartService = {},
+                onStopService = {}
             )
         }
     }
@@ -106,10 +95,6 @@ class MainActivity : ComponentActivity() {
                 android.service.notification.NotificationListenerService.requestRebind(component)
             }
         } catch (_: Exception) {}
-
-        if (settingsRepo.isServiceActiveFlow.value && Settings.canDrawOverlays(this)) {
-            startOverlayService()
-        }
     }
 
     override fun onPause() {
@@ -129,21 +114,5 @@ class MainActivity : ComponentActivity() {
                 settingsRepo.configFlow.value.theme
             )
         }
-    }
-
-    private fun startOverlayService() {
-        if (!Settings.canDrawOverlays(this)) return
-
-        val intent = Intent(this, IslandOverlayService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(intent)
-        } else {
-            startService(intent)
-        }
-    }
-
-    private fun stopOverlayService() {
-        val intent = Intent(this, IslandOverlayService::class.java)
-        stopService(intent)
     }
 }

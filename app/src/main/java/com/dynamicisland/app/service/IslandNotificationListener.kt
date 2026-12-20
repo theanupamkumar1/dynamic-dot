@@ -118,7 +118,6 @@ class IslandNotificationListener : NotificationListenerService() {
         try {
             val cfg = com.dynamicisland.app.manager.SettingsRepository.getInstance(applicationContext).configFlow.value
             if (cfg.blockNativeHeadsUp &&
-                !NativeHeadsUpHelper.hasWriteSecureSettings(applicationContext) &&
                 NativeHeadsUpHelper.hasCompanionDeviceAssociation(applicationContext)
             ) {
                 scope.launch(Dispatchers.IO) {
@@ -170,6 +169,10 @@ class IslandNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        try {
+            NativeHeadsUpHelper.syncAllPackagesHeadsUpChannels(this, false)
+        } catch (_: Exception) {}
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try {
                 requestRebind(ComponentName(this, IslandNotificationListener::class.java))
@@ -178,6 +181,9 @@ class IslandNotificationListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        try {
+            NativeHeadsUpHelper.syncAllPackagesHeadsUpChannels(this, false)
+        } catch (_: Exception) {}
         super.onDestroy()
         try {
             unregisterReceiver(channelSyncReceiver)
@@ -203,7 +209,7 @@ class IslandNotificationListener : NotificationListenerService() {
             } catch (_: Exception) {
                 null
             } ?: return
-            if (cfg.blockNativeHeadsUp && !NativeHeadsUpHelper.hasWriteSecureSettings(applicationContext)) {
+            if (cfg.blockNativeHeadsUp) {
                 NativeHeadsUpHelper.downgradeChannelIfNeeded(this, pkg, user, channel)
             }
         }
@@ -798,20 +804,44 @@ class IslandNotificationListener : NotificationListenerService() {
             remoteSnap.progressPercent != null -> remoteSnap.progressPercent
             else -> null
         }
-        val isDeliveryOrRide = !isGroupSummaryProgress && DeliveryRideParser.isDeliveryOrRideNotification(
-            pkg = pkg,
-            channelId = channelId,
-            category = category,
-            isOngoing = isOngoingFlag,
-            hasProgress = hasProgress || effectiveProgPct != null,
-            title = title,
-            text = text,
-            subText = rawSubText,
-            extraTexts = remoteSnap.texts,
-            shortCriticalText = shortCriticalText
+        var api36ProgressPct: Int? = null
+        var api36ShortCriticalText = ""
+        var isApi36PromotedLiveUpdate = false
+        if (Build.VERSION.SDK_INT >= 36) {
+            try {
+                isApi36PromotedLiveUpdate = notification.hasPromotableCharacteristics()
+                api36ShortCriticalText = notification.shortCriticalText?.toString()?.trim().orEmpty()
+                val recoveredStyle = Notification.Builder.recoverBuilder(applicationContext, notification).style
+                if (recoveredStyle is Notification.ProgressStyle) {
+                    val segTotal = recoveredStyle.progressSegments.sumOf { it.length }
+                    val maxVal = maxOf(segTotal, recoveredStyle.progressMax)
+                    if (maxVal > 0) {
+                        api36ProgressPct = ((recoveredStyle.progress * 100) / maxVal).coerceIn(0, 100)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+        val effectiveShortCritical = api36ShortCriticalText.ifBlank { shortCriticalText }
+        val effectiveProgPct2: Int? = api36ProgressPct ?: effectiveProgPct
+        val isDeliveryOrRide = !isGroupSummaryProgress && (
+            DeliveryRideParser.isDeliveryOrRideNotification(
+                pkg = pkg,
+                channelId = channelId,
+                category = category,
+                isOngoing = isOngoingFlag,
+                hasProgress = hasProgress || effectiveProgPct2 != null,
+                title = title,
+                text = text,
+                subText = rawSubText,
+                extraTexts = remoteSnap.texts,
+                shortCriticalText = effectiveShortCritical
+            ) || (isApi36PromotedLiveUpdate && api36ProgressPct != null)
         )
         if (isDeliveryOrRide) {
-            val deliveryTaskId = "delivery_${sbn.id}"
+            if (DeliveryRideParser.isSecondaryPinReminder(title, text, hasProgress || effectiveProgPct2 != null)) {
+                return
+            }
+            val deliveryTaskId = "delivery_$pkg"
             trackedKeyToTaskId[sbn.key] = deliveryTaskId
             taskIdToNotificationKey[deliveryTaskId] = sbn.key
             val appName = getAppName(pkg)
@@ -823,8 +853,8 @@ class IslandNotificationListener : NotificationListenerService() {
                 rawBody = text,
                 rawSubText = rawSubText,
                 extraTexts = remoteSnap.texts,
-                shortCriticalText = shortCriticalText,
-                rawProgressPercent = effectiveProgPct
+                shortCriticalText = effectiveShortCritical,
+                rawProgressPercent = effectiveProgPct2
             )
             val notifAccent = extractNotificationAccentColor(notification, appIcon)
             val finalAccent = notifAccent ?: parsed.accentColorHex
@@ -998,10 +1028,12 @@ class IslandNotificationListener : NotificationListenerService() {
         seenNotificationSignatures.remove(sbn.key)
         dismissedNotificationPostTimes.remove(sbn.key)
         trackedKeyToTaskId.remove(sbn.key)?.let { taskId ->
-            taskIdToNotificationKey.remove(taskId)
-            timerTotalSeconds.remove(taskId)
-            activeTimerNotifications.remove(taskId)
-            stateManager.removeTask(taskId)
+            if (taskIdToNotificationKey[taskId] == sbn.key) {
+                taskIdToNotificationKey.remove(taskId)
+                timerTotalSeconds.remove(taskId)
+                activeTimerNotifications.remove(taskId)
+                stateManager.removeTask(taskId)
+            }
         }
         if (sbn.id == activeCallNotification?.id) {
             activeCallNotification = null

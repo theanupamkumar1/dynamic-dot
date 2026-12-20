@@ -83,7 +83,7 @@ object DeliveryRideParser {
     )
 
     private val liveStatusRegex = Regex(
-        """\b(arriving|arrived|on\s+the\s+way|on\s+way|out\s+for\s+delivery|preparing|cooking|baking|packing|packed|picked\s+up|picking\s+(?:up|you)|heading\s+to|in\s+progress|en\s*route|driver\s+is|captain\s+is|rider\s+is|valet|delivery\s+partner|order\s+confirmed|order\s+placed|order\s+accepted|trip\s+started|trip\s+in\s+progress|reached\s+pickup|at\s+pickup|waiting\s+at|delivered|dispatched|doorstep|mins?\s+away|min\s+away)\b""",
+        """\b(arriving|arrived|is\s+here|is\s+waiting|drop[\s-]*off|heading\s+to|on\s+the\s+way|on\s+way|out\s+for\s+delivery|preparing|cooking|baking|packing|packed|picked\s+up|picking\s+(?:up|you)|in\s+progress|en\s*route|driver\s+is|captain\s+is|rider\s+is|valet|delivery\s+partner|order\s+confirmed|order\s+placed|order\s+accepted|trip\s+started|trip\s+in\s+progress|reached\s+pickup|at\s+pickup|waiting\s+at|delivered|dispatched|doorstep|mins?\s+away|min\s+away)\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -257,7 +257,11 @@ object DeliveryRideParser {
         val isDeliveredOrDone = Regex("""\b(order\s+delivered|delivered\s+to|has\s+been\s+delivered|trip\s+completed|ride\s+completed|dropped\s+off)\b""")
             .containsMatchIn(combinedLower) || combinedLower == "delivered"
 
-        val etaText = extractEtaText(shortCriticalText, mergedTexts, isDeliveredOrDone)
+        val isAtPickup = !isDeliveredOrDone && Regex(
+            """\b(is\s+here|has\s+arrived|arrived\s+at|reached\s+pickup|has\s+reached|is\s+waiting|waiting\s+at|waiting\s+for\s+you|at\s+pickup|at\s+your\s+door)\b"""
+        ).containsMatchIn(combinedLower)
+
+        val etaText = extractEtaText(shortCriticalText, mergedTexts, isDeliveredOrDone, isAtPickup)
         val otpOrCodeText = extractOtpOrPlate(combined)
 
         val (stageIndex, stageLabels, fallbackProgress) = inferStageAndLabels(
@@ -293,15 +297,29 @@ object DeliveryRideParser {
         )
     }
 
+    fun isSecondaryPinReminder(
+        title: String,
+        text: String,
+        hasProgress: Boolean
+    ): Boolean {
+        if (hasProgress) return false
+        val combined = "$title $text".lowercase()
+        val looksLikePinOnly = Regex("""\b(?:use\s+pin|give\s+it\s+to\s+your\s+driver)\b""").containsMatchIn(combined)
+        val hasRealTripInfo = Regex("""\b(pick\s*up\s+in|drop[\s-]*off|heading\s+to|\d{1,2}\s*mins?\b|\d{1,2}:\d{2})\b""").containsMatchIn(combined)
+        return looksLikePinOnly && !hasRealTripInfo
+    }
+
     private fun extractEtaText(
         shortCriticalText: String,
         texts: List<String>,
-        isDeliveredOrDone: Boolean
+        isDeliveredOrDone: Boolean,
+        isAtPickup: Boolean
     ): String {
+        if (isDeliveredOrDone) return "Done"
+        if (isAtPickup) return "Arrived"
         if (shortCriticalText.isNotBlank()) {
             return normalizeCompactEta(shortCriticalText)
         }
-        if (isDeliveredOrDone) return "Done"
 
         val joined = texts.joinToString(" · ")
         val minMatch = Regex("""\b(\d{1,3})\s*(?:mins?|minutes?|m)\b""", RegexOption.IGNORE_CASE)
@@ -310,7 +328,7 @@ object DeliveryRideParser {
             return "${minMatch.groupValues[1]} min"
         }
 
-        val timeMatch = Regex("""\b(?:by|at|arrive\s+by|eta)\s+(\d{1,2}:\d{2}(?:\s*[ap]m)?)\b""", RegexOption.IGNORE_CASE)
+        val timeMatch = Regex("""\b(?:by|at|arrive\s+by|eta|drop[\s-]*off\s+at)\s+(\d{1,2}:\d{2}(?:\s*[ap]m)?)\b""", RegexOption.IGNORE_CASE)
             .find(joined)
         if (timeMatch != null) {
             return timeMatch.groupValues[1].trim()
@@ -351,11 +369,11 @@ object DeliveryRideParser {
         return if (kind == DeliveryRideKind.CAB_RIDE) {
             val labels = listOf("Booked", "Arriving", "At Pickup", "On Trip")
             val textStage = when {
-                isCompleted || Regex("""\b(trip\s+started|heading\s+to\s+drop|in\s+progress|on\s+trip|dropping|destination)\b""")
+                isCompleted || Regex("""\b(trip\s+started|drop[\s-]*off|heading\s+to|en\s*route\s+to|on\s+your\s+way\s+to|in\s+progress|on\s+trip|dropping|destination)\b""")
                     .containsMatchIn(combinedLower) -> 3
-                Regex("""\b(has\s+arrived|arrived\s+at|reached\s+pickup|waiting\s+at|waiting\s+for\s+you)\b""")
+                Regex("""\b(is\s+here|has\s+arrived|arrived\s+at|reached\s+pickup|has\s+reached|is\s+waiting|waiting\s+at|waiting\s+for\s+you|at\s+pickup)\b""")
                     .containsMatchIn(combinedLower) -> 2
-                Regex("""\b(on\s+the\s+way|arriving|picking\s+up|away|driver\s+is|captain\s+is)\b""")
+                Regex("""\b(on\s+the\s+way|arriving|picking\s+up|pick\s*up\s+in|away|driver\s+is|captain\s+is)\b""")
                     .containsMatchIn(combinedLower) -> 1
                 else -> null
             }

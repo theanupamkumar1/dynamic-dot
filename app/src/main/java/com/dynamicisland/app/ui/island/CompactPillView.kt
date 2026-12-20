@@ -575,7 +575,9 @@ fun CompactPillView(
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
                 val rightLabel = task.etaText.ifBlank {
-                    task.statusText.ifBlank { task.title }
+                    task.otpOrCodeText.ifBlank {
+                        task.stageLabels.getOrNull(task.currentStageIndex).orEmpty()
+                    }
                 }
                 if (rightLabel.isNotBlank()) {
                     Text(
@@ -1066,7 +1068,10 @@ private fun NothingCompactPillContent(
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             Text(
                 text = task.etaText.ifBlank {
-                    task.statusText.ifBlank { task.title.ifBlank { "${task.progressPercent ?: 50}%" } }
+                    task.otpOrCodeText.ifBlank {
+                        task.stageLabels.getOrNull(task.currentStageIndex)
+                            ?: "${task.progressPercent ?: 50}%"
+                    }
                 }.take(10),
                 color = Color.White,
                 fontSize = 13.5.sp,

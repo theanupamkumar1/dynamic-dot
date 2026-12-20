@@ -28,6 +28,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.animation.DecelerateInterpolator
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.ContextCompat
+import com.dynamicisland.app.BuildConfig
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -115,11 +117,6 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             }
         } catch (_: Exception) {}
 
-        if (settingsRepo.configFlow.value.blockNativeHeadsUp &&
-            com.dynamicisland.app.util.NativeHeadsUpHelper.hasWriteSecureSettings(this)
-        ) {
-            com.dynamicisland.app.util.NativeHeadsUpHelper.applyNativeHeadsUpChoice(this, true)
-        }
         setupAccessibilityOverlayWindow()
         setupAppLaunchFallback()
         registerHardwareAndScreenListeners()
@@ -292,7 +289,6 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
         try {
             windowManager.addView(composeView, params)
             Log.i(TAG, "Added TYPE_ACCESSIBILITY_OVERLAY window successfully at layer 221000")
-            IslandOverlayService.removeOverlayIfPresent()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to add accessibility overlay window", e)
         }
@@ -477,12 +473,8 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
     private fun safeRegisterReceiver(receiver: BroadcastReceiver?, filter: IntentFilter, exported: Boolean = false) {
         if (receiver == null) return
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val flags = if (exported) Context.RECEIVER_EXPORTED else Context.RECEIVER_NOT_EXPORTED
-                registerReceiver(receiver, filter, flags)
-            } else {
-                registerReceiver(receiver, filter)
-            }
+            val flags = if (exported) ContextCompat.RECEIVER_EXPORTED else ContextCompat.RECEIVER_NOT_EXPORTED
+            ContextCompat.registerReceiver(this, receiver, filter, flags)
         } catch (e: Exception) {
             Log.e("IslandAccessibility", "safeRegisterReceiver failed for action ${try { filter.getAction(0) } catch (_: Exception) { "" }}: ${e.message}")
         }
@@ -517,8 +509,10 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
         val closeFilter = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS).apply { addAction(ACTION_DISABLE_ACCESSIBILITY) }
         safeRegisterReceiver(closeDialogsReceiver, closeFilter, exported = false)
 
-        val testFilter = IntentFilter("com.dynamicisland.TRIGGER_TEST")
-        safeRegisterReceiver(testReceiver, testFilter, exported = true)
+        if (BuildConfig.DEBUG) {
+            val testFilter = IntentFilter("com.dynamicisland.TRIGGER_TEST")
+            safeRegisterReceiver(testReceiver, testFilter, exported = false)
+        }
 
         val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
         if (dm != null) {
@@ -562,9 +556,11 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             } catch (_: Exception) {}
             closeDialogsReceiver = null
         }
-        try {
-            unregisterReceiver(testReceiver)
-        } catch (_: Exception) {}
+        if (BuildConfig.DEBUG) {
+            try {
+                unregisterReceiver(testReceiver)
+            } catch (_: Exception) {}
+        }
     }
 
     private fun updateOverlayVisibility(interactiveAndUnlocked: Boolean) {
