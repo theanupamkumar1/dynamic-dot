@@ -399,7 +399,8 @@ fun SettingsScreen(
                                 NativeHeadsUpHelper.triggerChannelSync(context)
                             },
                             onOpenAppsSheet = { activeSheet = ActiveSheet.APPS },
-                            onOpenAutoExpandAppsSheet = { activeSheet = ActiveSheet.AUTO_EXPAND_APPS }
+                            onOpenAutoExpandAppsSheet = { activeSheet = ActiveSheet.AUTO_EXPAND_APPS },
+                            onOpenSheet = { activeSheet = it }
                         )
                         SettingsTab.SETTINGS -> SettingsModulesTabContent(
                             context = context,
@@ -601,7 +602,7 @@ private fun PowerActivationGuideTip(
             Icon(
                 imageVector = Icons.Default.NorthEast,
                 contentDescription = null,
-                tint = if (isNothing) FlagshipColors.NothingRed else FlagshipColors.canvas(false),
+                tint = if (isNothing) Color.White else FlagshipColors.canvas(false),
                 modifier = Modifier
                     .offset(x = (arrowOffset / 2f).dp, y = (-arrowOffset).dp)
                     .size(16.dp)
@@ -630,7 +631,7 @@ private fun FeaturesGuideTip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Explore Features to customize music, calls, timers & more",
+            text = "Explore Features to customize music, calls, timers, and more.",
             color = if (isNothing) FlagshipColors.inkPrimary(true) else FlagshipColors.canvas(false),
             fontSize = 12.sp,
             fontWeight = FontWeight.ExtraBold,
@@ -723,7 +724,7 @@ private fun RuntimePermissionsIntroDialog(
                     RuntimePermReasonRow(
                         icon = Icons.Default.Call,
                         title = "Phone & Call Controls",
-                        reason = "Detects incoming or active calls so the pill can show live call status and let you answer or hang up.",
+                        reason = "Detects incoming or active calls so the dot can show live call status and let you answer or hang up.",
                         isNothing = isNothing
                     )
                 }
@@ -771,7 +772,7 @@ private fun RuntimePermReasonRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = FlagshipColors.accentHighlight(isNothing),
+            tint = if (isNothing) Color.White else FlagshipColors.accentHighlight(false),
             modifier = Modifier
                 .padding(top = 2.dp)
                 .size(18.dp)

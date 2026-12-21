@@ -75,12 +75,12 @@ internal fun SettingsSheetHost(
         }
     ) {
         val (title, subtitle) = when (activeSheet) {
-            ActiveSheet.CUTOUT -> "Cutout Calibration" to "Fine-tune pill coordinates & save presets"
-            ActiveSheet.VISUALS -> "Visual Effects" to "Configure wave color & message line limit"
-            ActiveSheet.GESTURES -> "Gestures & Touch" to "Configure taps, animations, auto-expand & timers"
-            ActiveSheet.BATTERY -> "Battery & Charging" to "Choose which charging events animate"
-            ActiveSheet.PRIVACY -> "Lockscreen & Privacy" to "Control lockscreen, DND & visibility"
-            ActiveSheet.APPS -> "Notification Sources" to "Choose which apps can trigger Dynamic Island"
+            ActiveSheet.CUTOUT -> "Cutout Calibration" to "Fine-tune dot coordinates and save presets"
+            ActiveSheet.VISUALS -> "Visual Effects" to "Customize wave color, motion style, and timers"
+            ActiveSheet.GESTURES -> "Gestures & Touch" to "Configure taps, swipes, and haptic feedback"
+            ActiveSheet.BATTERY -> "Battery & Charging" to "Choose which charging events animate in the dot"
+            ActiveSheet.PRIVACY -> "Lockscreen & Privacy" to "Control lockscreen, DND, and visibility"
+            ActiveSheet.APPS -> "Notification Sources" to "Choose which apps can trigger Dynamic Dot"
             ActiveSheet.AUTO_EXPAND_APPS -> "Auto-Expand Apps" to "Choose which apps auto-expand on arrival"
         }
 
@@ -145,41 +145,18 @@ internal fun SettingsSheetHost(
                 ActiveSheet.VISUALS -> Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     FlagshipToggleRow(
                         title = "Dynamic Music Wave Color",
-                        subtitle = "Match equalizer wave bars to album art (Green when off)",
+                        subtitle = "Match equalizer wave bars to album art (green when off).",
                         checked = config.dynamicWaveColor,
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(dynamicWaveColor = it)) }
                     )
                     FlagshipDivider(isNothing)
-                    FlagshipCapsuleSlider(
-                        label = "Max Message Lines",
-                        value = config.maxNotificationLines.toFloat(),
-                        valueRange = 1f..10f,
-                        unit = "lines",
-                        isNothing = isNothing,
-                        onValueChange = { settingsRepo.updateConfig(config.copy(maxNotificationLines = it.toInt())) }
+                    Text(
+                        text = "Animation Style",
+                        color = FlagshipColors.inkPrimary(isNothing),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
-                }
-                ActiveSheet.GESTURES -> Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Single Tap Action", color = FlagshipColors.inkPrimary(isNothing), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    FlagshipSegmentedControl(
-                        options = listOf("Open App", "Expand", "None"),
-                        selectedIndex = config.singleTapAction.coerceIn(0, 2),
-                        isNothing = isNothing,
-                        onSelect = { settingsRepo.updateConfig(config.copy(singleTapAction = it)) }
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text("Long Press Action", color = FlagshipColors.inkPrimary(isNothing), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    FlagshipSegmentedControl(
-                        options = listOf("Open App", "Expand", "Dismiss"),
-                        selectedIndex = config.longPressAction.coerceIn(0, 2),
-                        isNothing = isNothing,
-                        onSelect = { settingsRepo.updateConfig(config.copy(longPressAction = it)) }
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text("Animation Style", color = FlagshipColors.inkPrimary(isNothing), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(6.dp))
                     FlagshipSegmentedControl(
                         options = listOf("Spring", "Expand"),
@@ -191,52 +168,57 @@ internal fun SettingsSheetHost(
                         }
                     )
                     FlagshipDivider(isNothing)
-                    FlagshipToggleRow(
-                        title = "Auto-Expand Incoming Alerts",
-                        subtitle = "Automatically open full card on new message",
-                        checked = config.autoExpandNotifications,
+                    FlagshipCapsuleSlider(
+                        label = "Max Message Lines",
+                        value = config.maxNotificationLines.toFloat(),
+                        valueRange = 1f..10f,
+                        unit = "lines",
                         isNothing = isNothing,
-                        onCheckedChange = { settingsRepo.updateConfig(config.copy(autoExpandNotifications = it)) }
+                        onValueChange = { settingsRepo.updateConfig(config.copy(maxNotificationLines = it.toInt())) }
                     )
-                    if (config.autoExpandNotifications) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(FlagshipColors.canvas(isNothing))
-                                .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(14.dp))
-                                .clickable { onSwitchSheet(ActiveSheet.AUTO_EXPAND_APPS) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Auto-Expand Apps",
-                                    color = FlagshipColors.inkPrimary(isNothing),
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = if (config.autoExpandAllApps) "All apps enabled"
-                                    else "${config.autoExpandPackages.size} selected apps",
-                                    color = FlagshipColors.accentPrimary(isNothing),
-                                    fontSize = 11.sp
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Default.ChevronRight,
-                                contentDescription = "Select Auto-Expand Apps",
-                                tint = FlagshipColors.inkMuted(isNothing),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
+                    FlagshipDivider(isNothing)
+                    FlagshipCapsuleSlider(
+                        label = "Compact Dot Auto-Dismiss",
+                        value = config.pillTimeoutSeconds.toFloat(),
+                        valueRange = 0f..20f,
+                        unit = "sec",
+                        zeroLabel = "Never",
+                        isNothing = isNothing,
+                        onValueChange = { settingsRepo.updateConfig(config.copy(pillTimeoutSeconds = it.toInt())) }
+                    )
+                    FlagshipDivider(isNothing)
+                    FlagshipCapsuleSlider(
+                        label = "Expanded Card Timeout",
+                        value = config.expandedTimeoutSeconds.toFloat(),
+                        valueRange = 0f..20f,
+                        unit = "sec",
+                        zeroLabel = "Never",
+                        isNothing = isNothing,
+                        onValueChange = { settingsRepo.updateConfig(config.copy(expandedTimeoutSeconds = it.toInt())) }
+                    )
+                }
+                ActiveSheet.GESTURES -> Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Single Tap Action", color = FlagshipColors.inkPrimary(isNothing), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlagshipSegmentedControl(
+                        options = listOf("Open App", "Expand", "None"),
+                        selectedIndex = config.singleTapAction.coerceIn(0, 2),
+                        isNothing = isNothing,
+                        onSelect = { settingsRepo.updateConfig(config.copy(singleTapAction = it)) }
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text("Long Press Action", color = FlagshipColors.inkPrimary(isNothing), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlagshipSegmentedControl(
+                        options = listOf("Open App", "Expand", "Dismiss"),
+                        selectedIndex = config.longPressAction.coerceIn(0, 2),
+                        isNothing = isNothing,
+                        onSelect = { settingsRepo.updateConfig(config.copy(longPressAction = it)) }
+                    )
                     FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Swipe to Dismiss",
-                        subtitle = "Slide horizontally to clear alerts",
+                        subtitle = "Slide horizontally to clear alerts.",
                         checked = config.enableSwipeDismiss,
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(enableSwipeDismiss = it)) }
@@ -245,12 +227,12 @@ internal fun SettingsSheetHost(
                     Text(
                         text = "Right Swipe Action",
                         color = FlagshipColors.inkPrimary(isNothing),
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = "Hide the pill on right swipe; swipe left on the cutout to reveal it again",
+                        text = "Hide the dot on right swipe; swipe left on the cutout to reveal it again.",
                         color = FlagshipColors.inkMuted(isNothing),
                         fontSize = 11.5.sp
                     )
@@ -264,46 +246,39 @@ internal fun SettingsSheetHost(
                         }
                     )
                     FlagshipDivider(isNothing)
-                    FlagshipToggleRow(
-                        title = "Haptic Feedback",
-                        subtitle = "Crisp vibration on island gestures",
-                        checked = config.enableHaptics,
-                        isNothing = isNothing,
-                        onCheckedChange = { settingsRepo.updateConfig(config.copy(enableHaptics = it)) }
+                    Text(
+                        text = "Vibration Intensity",
+                        color = FlagshipColors.inkPrimary(isNothing),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
-                    FlagshipDivider(isNothing)
-                    FlagshipToggleRow(
-                        title = "Alert Vibration",
-                        subtitle = "Subtle pulse when a new alert appears",
-                        checked = config.enableAlertHaptics,
-                        isNothing = isNothing,
-                        onCheckedChange = { settingsRepo.updateConfig(config.copy(enableAlertHaptics = it)) }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "Controls haptic feedback on gestures and incoming alerts.",
+                        color = FlagshipColors.inkMuted(isNothing),
+                        fontSize = 11.5.sp
                     )
-                    FlagshipDivider(isNothing)
-                    FlagshipCapsuleSlider(
-                        label = "Compact Pill Auto-Dismiss",
-                        value = config.pillTimeoutSeconds.toFloat(),
-                        valueRange = 0f..20f,
-                        unit = "sec",
-                        zeroLabel = "Never",
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlagshipSegmentedControl(
+                        options = listOf("Off", "Subtle", "Mid", "High"),
+                        selectedIndex = config.vibrationIntensity.coerceIn(0, 3),
                         isNothing = isNothing,
-                        onValueChange = { settingsRepo.updateConfig(config.copy(pillTimeoutSeconds = it.toInt())) }
-                    )
-                    FlagshipDivider(isNothing)
-                    FlagshipCapsuleSlider(
-                        label = "Expanded Card Timeout",
-                        value = config.expandedTimeoutSeconds.toFloat(),
-                        valueRange = 0f..15f,
-                        unit = "sec",
-                        zeroLabel = "Never",
-                        isNothing = isNothing,
-                        onValueChange = { settingsRepo.updateConfig(config.copy(expandedTimeoutSeconds = it.toInt())) }
+                        onSelect = { level ->
+                            val enabled = level > 0
+                            settingsRepo.updateConfig(
+                                config.copy(
+                                    vibrationIntensity = level,
+                                    enableHaptics = enabled,
+                                    enableAlertHaptics = enabled
+                                )
+                            )
+                        }
                     )
                 }
                 ActiveSheet.BATTERY -> Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     FlagshipToggleRow(
                         title = "Charger Connected",
-                        subtitle = "Animate island when plugged into power",
+                        subtitle = "Animate the dot when plugged into power.",
                         checked = config.batteryShowCharging,
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowCharging = it)) }
@@ -311,7 +286,7 @@ internal fun SettingsSheetHost(
                     FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Fast Charging Wattage",
-                        subtitle = "Show live SuperVOOC / USB-PD speed",
+                        subtitle = "Show live SuperVOOC / USB-PD charging speed.",
                         checked = config.batteryShowWattage,
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowWattage = it)) }
@@ -319,7 +294,7 @@ internal fun SettingsSheetHost(
                     FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Low Battery Warning (<15%)",
-                        subtitle = "Pulse low battery alert below 15%",
+                        subtitle = "Pulse a low battery alert below 15%.",
                         checked = config.batteryShowLow,
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowLow = it)) }
@@ -327,7 +302,7 @@ internal fun SettingsSheetHost(
                     FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Battery Fully Charged",
-                        subtitle = "Notify when charge hits 100%",
+                        subtitle = "Notify when charge reaches 100%.",
                         checked = config.batteryShowFull,
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowFull = it)) }
@@ -336,7 +311,7 @@ internal fun SettingsSheetHost(
                 ActiveSheet.PRIVACY -> Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     FlagshipToggleRow(
                         title = "Show on Lockscreen & AOD",
-                        subtitle = "Render island while device is locked",
+                        subtitle = "Display the dot while your device is locked.",
                         checked = config.showOnLockscreen,
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(showOnLockscreen = it)) }
@@ -344,7 +319,7 @@ internal fun SettingsSheetHost(
                     FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Biometric Unlock Widget",
-                        subtitle = "Show lock animation when unlocking with Face or Fingerprint",
+                        subtitle = "Show an unlock animation when unlocking your device.",
                         checked = config.enableFaceUnlock,
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(enableFaceUnlock = it)) }
@@ -352,7 +327,7 @@ internal fun SettingsSheetHost(
                     FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Hide Sensitive Content",
-                        subtitle = "Mask message text until unlocked",
+                        subtitle = "Mask message text until unlocked.",
                         checked = config.hideSensitiveOnLockscreen,
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(hideSensitiveOnLockscreen = it)) }
@@ -360,7 +335,7 @@ internal fun SettingsSheetHost(
                     FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Respect Do Not Disturb",
-                        subtitle = "Respect system DND rules (priority alerts allowed)",
+                        subtitle = "Follow system DND rules (priority alerts allowed).",
                         checked = config.ignoreDnd,
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(ignoreDnd = it)) }
@@ -368,23 +343,15 @@ internal fun SettingsSheetHost(
                     FlagshipDivider(isNothing)
                     FlagshipToggleRow(
                         title = "Ignore Persistent Services",
-                        subtitle = "Hide background system & ongoing notifications",
+                        subtitle = "Hide background system and ongoing notifications.",
                         checked = config.ignoreOngoing,
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(ignoreOngoing = it)) }
                     )
                     FlagshipDivider(isNothing)
                     FlagshipToggleRow(
-                        title = "Hide in Fullscreen / Source App",
-                        subtitle = "Auto-hide when active source app is open",
-                        checked = config.hideInForeground,
-                        isNothing = isNothing,
-                        onCheckedChange = { settingsRepo.updateConfig(config.copy(hideInForeground = it)) }
-                    )
-                    FlagshipDivider(isNothing)
-                    FlagshipToggleRow(
                         title = "Hide in Notification Panel",
-                        subtitle = "Auto-hide pill when pulling down notification shade or quick settings",
+                        subtitle = "Automatically hide the dot when pulling down the shade or quick settings.",
                         checked = config.hideInNotificationPanel,
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(hideInNotificationPanel = it)) }
@@ -582,7 +549,7 @@ private fun CutoutSheetBody(
         )
         FlagshipDivider(isNothing)
         FlagshipCapsuleSlider(
-            label = "Pill Width",
+            label = "Dot Width",
             value = config.pillWidth,
             valueRange = 84f..220f,
             unit = "dp",
@@ -595,7 +562,7 @@ private fun CutoutSheetBody(
         )
         FlagshipDivider(isNothing)
         FlagshipCapsuleSlider(
-            label = "Pill Height",
+            label = "Dot Height",
             value = config.pillHeight,
             valueRange = 26f..50f,
             unit = "dp",

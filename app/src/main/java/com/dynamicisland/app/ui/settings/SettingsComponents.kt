@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Home
@@ -153,7 +154,7 @@ internal fun CollapsibleFeatureSection(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = FlagshipColors.accentHighlight(isNothing),
+                        tint = if (isNothing) Color.White else FlagshipColors.accentHighlight(false),
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -202,6 +203,80 @@ internal fun CollapsibleFeatureSection(
                 Spacer(modifier = Modifier.height(6.dp))
                 content()
             }
+        }
+    }
+}
+
+@Composable
+internal fun FeatureSheetRow(
+    title: String,
+    summary: String,
+    icon: ImageVector,
+    isNothing: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(FlagshipColors.card(isNothing))
+            .border(BorderStroke(1.dp, FlagshipColors.cardBorder(isNothing)), RoundedCornerShape(24.dp))
+            .clickable { onClick() }
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(FlagshipColors.innerWell(isNothing))
+                    .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (isNothing) Color.White else FlagshipColors.accentHighlight(false),
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = title,
+                    color = FlagshipColors.inkPrimary(isNothing),
+                    fontSize = if (isNothing) 12.5.sp else 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = summary,
+                    color = FlagshipColors.inkMuted(isNothing),
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(FlagshipColors.innerWell(isNothing)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = "Open $title",
+                tint = FlagshipColors.inkPrimary(isNothing),
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
@@ -630,8 +705,9 @@ internal fun FlagshipTopHeader(
         Text(
             text = "Dynamic Dot",
             color = FlagshipColors.inkPrimary(isNothing),
-            fontSize = if (isNothing) 16.sp else 19.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = if (isNothing) 22.sp else 25.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = if (isNothing) 0.5.sp else (-0.3).sp,
             fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
         )
 
@@ -651,10 +727,10 @@ internal fun FlagshipTopHeader(
             },
             label = "power_border"
         )
-        val powerContentColor = if (isServiceActive) {
-            FlagshipColors.accentPrimary(isNothing)
-        } else {
-            FlagshipColors.inkMuted(isNothing)
+        val powerContentColor = when {
+            isServiceActive && isNothing -> Color.White
+            isServiceActive -> FlagshipColors.accentPrimary(false)
+            else -> FlagshipColors.inkMuted(isNothing)
         }
 
         Row(
@@ -741,7 +817,6 @@ internal fun FlagshipFloatingNavBar(
                             when {
                                 active -> Modifier.background(FlagshipColors.primaryFill(isNothing))
                                 isHighlighted -> Modifier
-                                    .background(FlagshipColors.accentHighlight(isNothing).copy(alpha = 0.16f))
                                     .border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(20.dp))
                                 else -> Modifier
                             }
@@ -754,23 +829,15 @@ internal fun FlagshipFloatingNavBar(
                     Icon(
                         imageVector = tab.icon,
                         contentDescription = tab.label,
-                        tint = when {
-                            active -> FlagshipColors.primaryText(isNothing)
-                            isHighlighted -> FlagshipColors.accentHighlight(isNothing)
-                            else -> FlagshipColors.inkMuted(isNothing)
-                        },
+                        tint = if (active) FlagshipColors.primaryText(isNothing) else FlagshipColors.inkMuted(isNothing),
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = tab.label,
-                        color = when {
-                            active -> FlagshipColors.primaryText(isNothing)
-                            isHighlighted -> FlagshipColors.accentHighlight(isNothing)
-                            else -> FlagshipColors.inkMuted(isNothing)
-                        },
+                        color = if (active) FlagshipColors.primaryText(isNothing) else FlagshipColors.inkMuted(isNothing),
                         fontSize = if (active && isNothing) 11.sp else 12.sp,
-                        fontWeight = if (active || isHighlighted) FontWeight.Bold else FontWeight.Medium,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         fontFamily = if (active && isNothing) FontFamily.Monospace else FontFamily.Default,
                         maxLines = 1
                     )

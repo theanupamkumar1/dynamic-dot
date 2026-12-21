@@ -384,8 +384,8 @@ class SettingsRepository(context: Context) {
             splitSpacing = prefs.getFloat(KEY_SPLIT_SPACING, 10f),
             enableHaptics = prefs.getBoolean(KEY_HAPTICS, true),
             enableAlertHaptics = prefs.getBoolean(KEY_ALERT_HAPTICS, true),
-            enableAutoSplit = prefs.getBoolean(KEY_AUTO_SPLIT, true),
-            enableTrippleStack = prefs.getBoolean(KEY_TRIPPLE_STACK, true),
+            enableAutoSplit = prefs.getBoolean(KEY_AUTO_SPLIT, false),
+            enableTrippleStack = prefs.getBoolean(KEY_TRIPPLE_STACK, false),
             enableSwipeDismiss = prefs.getBoolean(KEY_SWIPE_DISMISS, true),
             theme = theme,
             activePresetName = prefs.getString(KEY_ACTIVE_PRESET_NAME, null),
@@ -393,7 +393,7 @@ class SettingsRepository(context: Context) {
             hideInNotificationPanel = prefs.getBoolean(KEY_HIDE_IN_NOTIFICATION_PANEL, true),
             dynamicWaveColor = prefs.getBoolean(
                 KEY_DYNAMIC_WAVE_COLOR,
-                prefs.getBoolean(KEY_LEGACY_COLORIZE_ARTWORK, true)
+                prefs.getBoolean(KEY_LEGACY_COLORIZE_ARTWORK, false)
             ),
             ignoreDnd = prefs.getBoolean(KEY_IGNORE_DND, true),
             ignoreOngoing = prefs.getBoolean(KEY_IGNORE_ONGOING, true),
@@ -405,9 +405,9 @@ class SettingsRepository(context: Context) {
             batteryShowWattage = prefs.getBoolean(KEY_BATTERY_WATTAGE, true),
             batteryShowLow = prefs.getBoolean(KEY_BATTERY_LOW, true),
             batteryShowFull = prefs.getBoolean(KEY_BATTERY_FULL, true),
-            showOnLockscreen = prefs.getBoolean(KEY_SHOW_ON_LOCKSCREEN, true),
+            showOnLockscreen = prefs.getBoolean(KEY_SHOW_ON_LOCKSCREEN, false),
             hideSensitiveOnLockscreen = prefs.getBoolean(KEY_HIDE_SENSITIVE_LOCKSCREEN, true),
-            enableFaceUnlock = prefs.getBoolean(KEY_ENABLE_FACE_UNLOCK, true),
+            enableFaceUnlock = prefs.getBoolean(KEY_ENABLE_FACE_UNLOCK, false),
             pillTimeoutSeconds = prefs.getInt(KEY_PILL_TIMEOUT_SECONDS, 6),
             expandedTimeoutSeconds = prefs.getInt(KEY_EXPANDED_TIMEOUT_SECONDS, 6),
             singleTapAction = prefs.getInt(KEY_SINGLE_TAP_ACTION, 1),
@@ -418,7 +418,7 @@ class SettingsRepository(context: Context) {
             enableBluetooth = prefs.getBoolean(KEY_ENABLE_BLUETOOTH, false),
             vibrationIntensity = prefs.getInt(KEY_VIBRATION_INTENSITY, 2),
             maxNotificationLines = prefs.getInt(KEY_MAX_NOTIFICATION_LINES, 6),
-            showNotificationImages = prefs.getBoolean(KEY_SHOW_NOTIFICATION_IMAGES, true),
+            showNotificationImages = prefs.getBoolean(KEY_SHOW_NOTIFICATION_IMAGES, false),
             blockNativeHeadsUp = prefs.getBoolean(KEY_BLOCK_NATIVE_HEADS_UP, false),
             animationStyle = prefs.getString(KEY_ANIMATION_STYLE, null)
                 ?: "expand",

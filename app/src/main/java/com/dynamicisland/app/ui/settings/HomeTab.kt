@@ -48,23 +48,23 @@ private data class ModeOption(
 
 private val EXPERIENCE_MODES = listOf(
     ModeOption(
-        id = ExperienceModeHelper.MODE_BALANCED,
-        title = "Balanced",
-        subtitle = "Expand motion, tap to expand, auto-hide in fullscreen",
-        badge = "DEFAULT",
-        icon = Icons.Default.Balance
-    ),
-    ModeOption(
         id = ExperienceModeHelper.MODE_MINIMAL,
         title = "Minimal",
-        subtitle = "Compact pill only, fast 2s dismiss, clean center expand",
+        subtitle = "Compact dot only, quick 2s auto-dismiss, clean center expand.",
         badge = "SUBTLE",
         icon = Icons.Default.BlurOn
     ),
     ModeOption(
+        id = ExperienceModeHelper.MODE_BALANCED,
+        title = "Balanced",
+        subtitle = "Smooth expansion, tap to open details, auto-hide in fullscreen.",
+        badge = "DEFAULT",
+        icon = Icons.Default.Balance
+    ),
+    ModeOption(
         id = ExperienceModeHelper.MODE_EXPRESSIVE,
         title = "Expressive",
-        subtitle = "Auto-expand alerts, dynamic wave color, persistent cards",
+        subtitle = "Auto-expand alerts, dynamic wave color, extended view time.",
         badge = "DYNAMIC",
         icon = Icons.Default.Whatshot
     )
@@ -113,7 +113,11 @@ internal fun HomeTabContent(
         ) {
             FlagshipCard(
                 isNothing = isNothing,
-                modifier = Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
+                modifier = Modifier.border(
+                    width = 2.dp,
+                    color = if (isNothing) Color.White else FlagshipColors.accentHighlight(false),
+                    shape = RoundedCornerShape(24.dp)
+                )
             ) {
                 Row(
                     modifier = Modifier
@@ -130,13 +134,16 @@ internal fun HomeTabContent(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(FlagshipColors.accentPrimary(isNothing).copy(alpha = 0.14f)),
+                                .background(
+                                    if (isNothing) Color.White.copy(alpha = 0.14f)
+                                    else FlagshipColors.accentPrimary(false).copy(alpha = 0.14f)
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.NotificationsActive,
                                 contentDescription = null,
-                                tint = FlagshipColors.accentPrimary(isNothing),
+                                tint = if (isNothing) Color.White else FlagshipColors.accentPrimary(false),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -150,27 +157,19 @@ internal fun HomeTabContent(
                                 fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
                             )
                             Text(
-                                text = "Show music, calls, timers & notifications in the pill.",
+                                text = "Show music, calls, timers, and notifications in the dot.",
                                 color = FlagshipColors.inkMuted(isNothing),
                                 fontSize = 11.5.sp,
                                 lineHeight = 15.sp
                             )
                         }
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(FlagshipColors.accentPrimary(isNothing))
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            text = "Enable",
-                            color = Color.White,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
-                        )
-                    }
+                    FlagshipToggleSwitch(
+                        checked = hasNotificationAccess,
+                        isNothing = isNothing,
+                        onCheckedChange = { onRequestLiveAlert() },
+                        label = "Live Alert"
+                    )
                 }
             }
 
@@ -191,7 +190,7 @@ internal fun HomeTabContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Enable Live Alert to see music, calls & notifications",
+                        text = "Enable Live Alert to see music, calls, and notifications.",
                         color = if (isNothing) FlagshipColors.inkPrimary(true) else FlagshipColors.canvas(false),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -408,14 +407,14 @@ internal fun HomeTabContent(
                 Icon(
                     imageVector = Icons.Default.SouthWest,
                     contentDescription = null,
-                    tint = if (isNothing) FlagshipColors.NothingRed else FlagshipColors.canvas(false),
+                    tint = if (isNothing) Color.White else FlagshipColors.canvas(false),
                     modifier = Modifier
                         .offset(x = (-arrowOffset / 2f).dp, y = arrowOffset.dp)
                         .size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Tap here to see demo working of Dynamic Dot",
+                    text = "Tap here to preview Dynamic Dot in action.",
                     color = if (isNothing) FlagshipColors.inkPrimary(true) else FlagshipColors.canvas(false),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -520,7 +519,7 @@ internal fun HomeTabContent(
             Icon(
                 imageVector = Icons.Default.Tune,
                 contentDescription = "Adjust",
-                tint = FlagshipColors.accentHighlight(isNothing),
+                tint = if (isNothing) Color.White else FlagshipColors.accentHighlight(false),
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))

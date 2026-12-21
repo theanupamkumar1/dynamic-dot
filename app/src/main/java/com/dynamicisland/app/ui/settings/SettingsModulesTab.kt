@@ -60,7 +60,7 @@ internal fun SettingsModulesTabContent(
                 if (needsDivider) FlagshipDivider(isNothing)
                 PermissionRow(
                     title = "Accessibility Service",
-                    subtitle = "Keeps the pill above the status bar and makes it tap-and-swipe interactable.",
+                    subtitle = "Keeps the dot above the status bar and enables tap and swipe gestures.",
                     accent = FlagshipColors.accentPrimary(isNothing),
                     isNothing = isNothing,
                     onClick = {
@@ -79,7 +79,7 @@ internal fun SettingsModulesTabContent(
                 if (needsDivider) FlagshipDivider(isNothing)
                 PermissionRow(
                     title = "Live Alert",
-                    subtitle = "Shows live notifications, music playback, timers & calls for the island.",
+                    subtitle = "Shows live notifications, music playback, timers, and calls in the dot.",
                     accent = FlagshipColors.accentPrimary(isNothing),
                     isNothing = isNothing,
                     onClick = {
@@ -108,7 +108,7 @@ internal fun SettingsModulesTabContent(
             Icon(
                 imageVector = Icons.Default.CheckCircle,
                 contentDescription = null,
-                tint = FlagshipColors.accentPrimary(isNothing),
+                tint = if (isNothing) Color.White else FlagshipColors.accentPrimary(false),
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -179,18 +179,18 @@ internal fun SettingsModulesTabContent(
     if (activeInfoDialog != null) {
         val (dialogTitle, dialogBody) = when (activeInfoDialog) {
             "help" -> "Help & Support" to
-                "• Pill not visible? Make sure the top Power Switch is ON and Accessibility Service is enabled.\n\n" +
-                "• Music, timers or notifications missing? Enable Notification Access in the Features tab.\n\n" +
-                "• Pill pauses in background? Open App Info below and set Battery to Unrestricted."
+                "• Dot not visible? Ensure the top Power switch is ON and Accessibility Service is enabled.\n\n" +
+                "• Music, timers, or notifications missing? Enable Live Alert access in the Features tab.\n\n" +
+                "• Dot pausing in the background? Open App Info below and set Battery to Unrestricted."
             "contact" -> "Contact Us" to
                 "For bug reports, feature requests, or support, reach out to:\n\nsupport@dynamicdot.app"
             "privacy" -> "Privacy Policy" to
-                "Dynamic Dot processes all notifications, calls, media, and device events strictly on-device.\n\n" +
+                "Dynamic Dot processes all notifications, calls, media, and device events strictly on your device.\n\n" +
                 "• Accessibility Service is used only to render the Dynamic Dot overlay above the status bar and handle touch gestures.\n" +
-                "• Notification Access is used only to display live activities inside the pill.\n" +
-                "• All processing stays locally on your device. We do not collect, store, or transmit personal data."
+                "• Notification Access is used only to display live activities inside the dot.\n" +
+                "• All processing stays local on your device. We do not collect, store, or transmit personal data."
             else -> "About Dynamic Dot" to
-                "Dynamic Dot brings an interactive pill around your camera cutout for live music, timers, calls, deliveries, and system alerts.\n\n" +
+                "Dynamic Dot brings an interactive dot around your camera cutout for live music, timers, calls, deliveries, and system alerts.\n\n" +
                 "Version: $versionName"
         }
         AlertDialog(
@@ -275,7 +275,7 @@ internal fun SettingsModulesTabContent(
                 Icon(
                     imageVector = Icons.Default.BatterySaver,
                     contentDescription = null,
-                    tint = FlagshipColors.accentHighlight(isNothing),
+                    tint = if (isNothing) Color.White else FlagshipColors.accentHighlight(false),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -290,7 +290,7 @@ internal fun SettingsModulesTabContent(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "If the pill pauses on Xiaomi, Oppo, Vivo or Realme, set Battery to Unrestricted in App Info.",
+                    text = "If the dot pauses on Xiaomi, Oppo, Vivo, or Realme devices, set Battery to Unrestricted in App Info.",
                     color = FlagshipColors.inkMuted(isNothing),
                     fontSize = 11.sp,
                     lineHeight = 15.sp
@@ -345,7 +345,7 @@ private fun SettingsInfoRow(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = FlagshipColors.accentHighlight(isNothing),
+                    tint = if (isNothing) Color.White else FlagshipColors.accentHighlight(false),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -475,7 +475,7 @@ private fun PermissionRow(
         Icon(
             imageVector = Icons.Default.Warning,
             contentDescription = null,
-            tint = accent,
+            tint = if (isNothing) Color.White else accent,
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(10.dp))

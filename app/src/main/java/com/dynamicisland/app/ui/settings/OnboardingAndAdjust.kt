@@ -99,7 +99,7 @@ internal fun AccessibilityPermissionDialog(
                     text = buildAnnotatedString {
                         append("Dynamic Dot needs Accessibility Service solely to ")
                         withStyle(SpanStyle(color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)) {
-                            append("display the interactive pill above your status bar")
+                            append("display the interactive dot above your status bar")
                         }
                         append(" and ")
                         withStyle(SpanStyle(color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)) {
@@ -324,9 +324,9 @@ internal fun LiveAlertPermissionDialog(
                     text = buildAnnotatedString {
                         append("Dynamic Dot needs Live Alert access solely to ")
                         withStyle(SpanStyle(color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)) {
-                            append("show your active music, messages, rides, timers, etc.")
+                            append("show active music, messages, rides, timers, and more")
                         }
-                        append(" in the pill.")
+                        append(" in the dot.")
                     },
                     color = FlagshipColors.inkPrimary(isNothing),
                     fontSize = 13.sp,
@@ -602,7 +602,7 @@ internal fun SizeAndPositionScreen(
             // Secondary Surface Card with Manual Sliders (X, Y, Width, Height, Edge Padding)
             FlagshipCard(isNothing = isNothing) {
                 Text(
-                    text = "Pill Position & Size",
+                    text = "Dot Position & Size",
                     color = FlagshipColors.inkPrimary(isNothing),
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -727,18 +727,13 @@ internal fun SizeAndPositionScreen(
         val calTask = primaryTask as? CalibrationTask
         if (!isOverlayServiceRunning && calTask != null) {
             val isEdgePreview = calTask.showEdgePaddingPreview
-            val circleSize = minOf(config.pillWidth, config.pillHeight)
             val previewWidth = if (isEdgePreview) {
                 maxOf(config.pillWidth, config.cutoutGap + 56f + config.pillEdgePadding * 2f)
             } else {
-                circleSize
+                config.pillWidth
             }
-            val previewHeight = if (isEdgePreview) config.pillHeight else circleSize
-            val previewShape = if (isEdgePreview) {
-                RoundedCornerShape(config.pillRadius.dp)
-            } else {
-                CircleShape
-            }
+            val previewHeight = config.pillHeight
+            val previewShape = RoundedCornerShape(config.pillRadius.dp)
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)

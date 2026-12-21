@@ -228,7 +228,7 @@ object NativeHeadsUpHelper {
             hideNativePopups ->
                 "Tap 'Enable One-Tap Mode' below (pick any Bluetooth/Wi-Fi device once) to hide native banners"
             else ->
-                "Show both native Android pop-up banners and the Dynamic Dot pill"
+                "Show both native Android pop-up banners and the Dynamic Dot."
         }
     }
 

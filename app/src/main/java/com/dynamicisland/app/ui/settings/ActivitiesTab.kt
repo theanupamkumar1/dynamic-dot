@@ -85,7 +85,8 @@ internal fun ActivitiesTabContent(
     settingsRepo: SettingsRepository,
     onCompanionAssociated: () -> Unit,
     onOpenAppsSheet: () -> Unit,
-    onOpenAutoExpandAppsSheet: () -> Unit = {}
+    onOpenAutoExpandAppsSheet: () -> Unit = {},
+    onOpenSheet: (ActiveSheet) -> Unit = {}
 ) {
     val companionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -156,7 +157,7 @@ internal fun ActivitiesTabContent(
             settingsRepo.updateConfig(latest.copy(enableCalls = true))
         } else {
             settingsRepo.updateConfig(latest.copy(enableCalls = false))
-            Toast.makeText(context, "Phone permission is required for Calls on Island.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Phone permission is required for Calls on Dot.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -172,7 +173,7 @@ internal fun ActivitiesTabContent(
             settingsRepo.updateConfig(latest.copy(enableBluetooth = true))
         } else {
             settingsRepo.updateConfig(latest.copy(enableBluetooth = false))
-            Toast.makeText(context, "Nearby Devices permission is required for Bluetooth on Island.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Nearby Devices permission is required for Bluetooth on Dot.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -218,7 +219,11 @@ internal fun ActivitiesTabContent(
                     Icon(
                         imageVector = if (hasNotificationAccess) Icons.Default.NotificationsActive else Icons.Default.NotificationsNone,
                         contentDescription = null,
-                        tint = if (hasNotificationAccess) FlagshipColors.inkPrimary(isNothing) else FlagshipColors.accentPrimary(isNothing),
+                        tint = when {
+                            isNothing -> Color.White
+                            hasNotificationAccess -> FlagshipColors.inkPrimary(false)
+                            else -> FlagshipColors.accentPrimary(false)
+                        },
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -272,8 +277,8 @@ internal fun ActivitiesTabContent(
         } else Modifier
     ) {
         FlagshipToggleRow(
-            title = "Calls on Island",
-            subtitle = "Shows incoming & active calls with timer on the dot.",
+            title = "Calls on Dot",
+            subtitle = "Shows incoming and active calls with a live timer in the dot.",
             checked = config.enableCalls && hasPhonePerm,
             isNothing = isNothing,
             onCheckedChange = { enable ->
@@ -296,7 +301,7 @@ internal fun ActivitiesTabContent(
         FlagshipDivider(isNothing)
         FlagshipToggleRow(
             title = "Bluetooth & Earbuds",
-            subtitle = "Shows connected earbuds, headphones & battery level.",
+            subtitle = "Shows connected earbuds, headphones, and battery level.",
             checked = config.enableBluetooth && hasBtPerm,
             isNothing = isNothing,
             onCheckedChange = { enable ->
@@ -406,16 +411,16 @@ internal fun ActivitiesTabContent(
         FlagshipDivider(isNothing)
 
         FlagshipToggleRow(
-            title = "Dual-Island Split",
-            subtitle = "Detach secondary bubble for 2 live activities",
+            title = "Dual-Dot Split",
+            subtitle = "Detach a secondary bubble for two live activities.",
             checked = config.enableAutoSplit,
             isNothing = isNothing,
             onCheckedChange = { settingsRepo.updateConfig(config.copy(enableAutoSplit = it)) }
         )
         FlagshipDivider(isNothing)
         FlagshipToggleRow(
-            title = "Triple-Pill Split",
-            subtitle = "Show left & right bubbles beside main pill for 3 live activities",
+            title = "Triple-Dot Split",
+            subtitle = "Show left and right bubbles beside the main dot for three live activities.",
             checked = config.enableTrippleStack,
             isNothing = isNothing,
             onCheckedChange = { settingsRepo.updateConfig(config.copy(enableTrippleStack = it)) }
@@ -528,6 +533,16 @@ internal fun ActivitiesTabContent(
 
         FlagshipDivider(isNothing)
 
+        FlagshipToggleRow(
+            title = "Hide in Foreground",
+            subtitle = "Automatically hide the dot when you are already inside that app.",
+            checked = config.hideInForeground,
+            isNothing = isNothing,
+            onCheckedChange = { settingsRepo.updateConfig(config.copy(hideInForeground = it)) }
+        )
+
+        FlagshipDivider(isNothing)
+
         Text(
             text = "Landscape Mode",
             color = FlagshipColors.inkPrimary(isNothing),
@@ -536,7 +551,7 @@ internal fun ActivitiesTabContent(
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
-            text = "Position at top/camera, hide in all landscape apps, or hide in games only",
+            text = "Position at the top or camera cutout, hide in all landscape apps, or hide in games only.",
             color = FlagshipColors.inkMuted(isNothing),
             fontSize = 11.5.sp
         )
@@ -576,7 +591,7 @@ internal fun ActivitiesTabContent(
     ) {
         FlagshipToggleRow(
             title = "Inline Quick Reply",
-            subtitle = "Reply to chats directly inside expanded card",
+            subtitle = "Reply to chats directly inside the expanded card.",
             checked = config.enableInlineReply,
             isNothing = isNothing,
             onCheckedChange = { settingsRepo.updateConfig(config.copy(enableInlineReply = it)) }
@@ -584,7 +599,7 @@ internal fun ActivitiesTabContent(
         FlagshipDivider(isNothing)
         FlagshipToggleRow(
             title = "Inline Media Previews",
-            subtitle = "Show photo attachments in expanded card",
+            subtitle = "Show photo attachments in the expanded card.",
             checked = config.showNotificationImages,
             isNothing = isNothing,
             onCheckedChange = { settingsRepo.updateConfig(config.copy(showNotificationImages = it)) }
@@ -593,79 +608,20 @@ internal fun ActivitiesTabContent(
 
     Spacer(modifier = Modifier.height(20.dp))
 
-    // 3b. Collapsible Module Sections (Visual Effects, Gestures & Touch, Battery & Charging, Lockscreen & Privacy)
+    // 3b. Modal Bottom Sheet Module Rows (Visual Effects, Gestures & Touch, Battery & Charging, Lockscreen & Privacy)
     FlagshipSectionLabel(text = "Customization & Behavior", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
 
-    var expandedSection by remember { mutableStateOf<String?>(null) }
-
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Visual Effects (with Animation Style + both Timeout sliders)
         val motionLabel = if (config.animationStyle == "expand") "Expand" else "Spring"
-        CollapsibleFeatureSection(
+        FeatureSheetRow(
             title = "Visual Effects",
             summary = "${if (config.dynamicWaveColor) "Dynamic Wave" else "Green Wave"} • $motionLabel • ${config.pillTimeoutSeconds}s/${config.expandedTimeoutSeconds}s",
             icon = Icons.Default.AutoAwesome,
             isNothing = isNothing,
-            expanded = expandedSection == "visuals",
-            onToggleExpand = { expandedSection = if (expandedSection == "visuals") null else "visuals" }
-        ) {
-            FlagshipToggleRow(
-                title = "Dynamic Music Wave Color",
-                subtitle = "Match equalizer wave bars to album art (Green when off)",
-                checked = config.dynamicWaveColor,
-                isNothing = isNothing,
-                onCheckedChange = { settingsRepo.updateConfig(config.copy(dynamicWaveColor = it)) }
-            )
-            FlagshipDivider(isNothing)
-            Text(
-                text = "Animation Style",
-                color = FlagshipColors.inkPrimary(isNothing),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            FlagshipSegmentedControl(
-                options = listOf("Spring", "Expand"),
-                selectedIndex = if (config.animationStyle == "expand") 1 else 0,
-                isNothing = isNothing,
-                onSelect = { idx ->
-                    val next = if (idx == 1) "expand" else "spring"
-                    settingsRepo.updateConfig(config.copy(animationStyle = next))
-                }
-            )
-            FlagshipDivider(isNothing)
-            FlagshipCapsuleSlider(
-                label = "Max Message Lines",
-                value = config.maxNotificationLines.toFloat(),
-                valueRange = 1f..10f,
-                unit = "lines",
-                isNothing = isNothing,
-                onValueChange = { settingsRepo.updateConfig(config.copy(maxNotificationLines = it.toInt())) }
-            )
-            FlagshipDivider(isNothing)
-            FlagshipCapsuleSlider(
-                label = "Compact Pill Auto-Dismiss",
-                value = config.pillTimeoutSeconds.toFloat(),
-                valueRange = 0f..20f,
-                unit = "sec",
-                zeroLabel = "Never",
-                isNothing = isNothing,
-                onValueChange = { settingsRepo.updateConfig(config.copy(pillTimeoutSeconds = it.toInt())) }
-            )
-            FlagshipDivider(isNothing)
-            FlagshipCapsuleSlider(
-                label = "Expanded Card Timeout",
-                value = config.expandedTimeoutSeconds.toFloat(),
-                valueRange = 0f..20f,
-                unit = "sec",
-                zeroLabel = "Never",
-                isNothing = isNothing,
-                onValueChange = { settingsRepo.updateConfig(config.copy(expandedTimeoutSeconds = it.toInt())) }
-            )
-        }
+            onClick = { onOpenSheet(ActiveSheet.VISUALS) }
+        )
 
-        // Gestures & Touch (with merged Vibration Intensity)
         val tapLabel = when (config.singleTapAction) {
             0 -> "Open App"
             1 -> "Expand"
@@ -677,179 +633,29 @@ internal fun ActivitiesTabContent(
             2 -> "Mid"
             else -> "High"
         }
-        CollapsibleFeatureSection(
+        FeatureSheetRow(
             title = "Gestures & Touch",
             summary = "Tap: $tapLabel • Vibration: $vibLabel",
             icon = Icons.Default.TouchApp,
             isNothing = isNothing,
-            expanded = expandedSection == "gestures",
-            onToggleExpand = { expandedSection = if (expandedSection == "gestures") null else "gestures" }
-        ) {
-            Text("Single Tap Action", color = FlagshipColors.inkPrimary(isNothing), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(6.dp))
-            FlagshipSegmentedControl(
-                options = listOf("Open App", "Expand", "None"),
-                selectedIndex = config.singleTapAction.coerceIn(0, 2),
-                isNothing = isNothing,
-                onSelect = { settingsRepo.updateConfig(config.copy(singleTapAction = it)) }
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            Text("Long Press Action", color = FlagshipColors.inkPrimary(isNothing), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(6.dp))
-            FlagshipSegmentedControl(
-                options = listOf("Open App", "Expand", "Dismiss"),
-                selectedIndex = config.longPressAction.coerceIn(0, 2),
-                isNothing = isNothing,
-                onSelect = { settingsRepo.updateConfig(config.copy(longPressAction = it)) }
-            )
-            FlagshipDivider(isNothing)
-            FlagshipToggleRow(
-                title = "Swipe to Dismiss",
-                subtitle = "Slide horizontally to clear alerts",
-                checked = config.enableSwipeDismiss,
-                isNothing = isNothing,
-                onCheckedChange = { settingsRepo.updateConfig(config.copy(enableSwipeDismiss = it)) }
-            )
-            FlagshipDivider(isNothing)
-            Text("Right Swipe Action", color = FlagshipColors.inkPrimary(isNothing), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = "Hide the pill on right swipe; swipe left on the cutout to reveal it again",
-                color = FlagshipColors.inkMuted(isNothing),
-                fontSize = 11.5.sp
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            FlagshipSegmentedControl(
-                options = listOf("None", "Hide"),
-                selectedIndex = if (config.rightSwipeAction == 1) 1 else 0,
-                isNothing = isNothing,
-                onSelect = { idx -> settingsRepo.updateConfig(config.copy(rightSwipeAction = idx)) }
-            )
-            FlagshipDivider(isNothing)
-            Text("Vibration Intensity", color = FlagshipColors.inkPrimary(isNothing), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = "Controls haptic feedback on gestures and incoming alerts",
-                color = FlagshipColors.inkMuted(isNothing),
-                fontSize = 11.5.sp
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            FlagshipSegmentedControl(
-                options = listOf("Off", "Subtle", "Mid", "High"),
-                selectedIndex = config.vibrationIntensity.coerceIn(0, 3),
-                isNothing = isNothing,
-                onSelect = { level ->
-                    val enabled = level > 0
-                    settingsRepo.updateConfig(
-                        config.copy(
-                            vibrationIntensity = level,
-                            enableHaptics = enabled,
-                            enableAlertHaptics = enabled
-                        )
-                    )
-                }
-            )
-        }
+            onClick = { onOpenSheet(ActiveSheet.GESTURES) }
+        )
 
-        // Battery & Charging
-        CollapsibleFeatureSection(
+        FeatureSheetRow(
             title = "Battery & Charging",
             summary = "${if (config.batteryShowWattage) "Wattage readout" else "Basic alert"} • Low <15%",
             icon = Icons.Default.BatteryChargingFull,
             isNothing = isNothing,
-            expanded = expandedSection == "battery",
-            onToggleExpand = { expandedSection = if (expandedSection == "battery") null else "battery" }
-        ) {
-            FlagshipToggleRow(
-                title = "Charger Connected",
-                subtitle = "Animate island when plugged into power",
-                checked = config.batteryShowCharging,
-                isNothing = isNothing,
-                onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowCharging = it)) }
-            )
-            FlagshipDivider(isNothing)
-            FlagshipToggleRow(
-                title = "Fast Charging Wattage",
-                subtitle = "Show live SuperVOOC / USB-PD speed",
-                checked = config.batteryShowWattage,
-                isNothing = isNothing,
-                onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowWattage = it)) }
-            )
-            FlagshipDivider(isNothing)
-            FlagshipToggleRow(
-                title = "Low Battery Warning (<15%)",
-                subtitle = "Pulse low battery alert below 15%",
-                checked = config.batteryShowLow,
-                isNothing = isNothing,
-                onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowLow = it)) }
-            )
-            FlagshipDivider(isNothing)
-            FlagshipToggleRow(
-                title = "Battery Fully Charged",
-                subtitle = "Notify when charge hits 100%",
-                checked = config.batteryShowFull,
-                isNothing = isNothing,
-                onCheckedChange = { settingsRepo.updateConfig(config.copy(batteryShowFull = it)) }
-            )
-        }
+            onClick = { onOpenSheet(ActiveSheet.BATTERY) }
+        )
 
-        // Lockscreen & Privacy
-        CollapsibleFeatureSection(
+        FeatureSheetRow(
             title = "Lockscreen & Privacy",
             summary = "${if (config.showOnLockscreen) "Visible on lock" else "Hidden on lock"} • ${if (config.enableFaceUnlock) "Biometric on" else "Biometric off"}",
             icon = Icons.Default.Security,
             isNothing = isNothing,
-            expanded = expandedSection == "privacy",
-            onToggleExpand = { expandedSection = if (expandedSection == "privacy") null else "privacy" }
-        ) {
-            FlagshipToggleRow(
-                title = "Show on Lockscreen & AOD",
-                subtitle = "Render island while device is locked",
-                checked = config.showOnLockscreen,
-                isNothing = isNothing,
-                onCheckedChange = { settingsRepo.updateConfig(config.copy(showOnLockscreen = it)) }
-            )
-            FlagshipDivider(isNothing)
-            FlagshipToggleRow(
-                title = "Biometric Unlock Widget",
-                subtitle = "Show lock animation when unlocking with Face or Fingerprint",
-                checked = config.enableFaceUnlock,
-                isNothing = isNothing,
-                onCheckedChange = { settingsRepo.updateConfig(config.copy(enableFaceUnlock = it)) }
-            )
-            FlagshipDivider(isNothing)
-            FlagshipToggleRow(
-                title = "Hide Sensitive Content",
-                subtitle = "Mask message text until unlocked",
-                checked = config.hideSensitiveOnLockscreen,
-                isNothing = isNothing,
-                onCheckedChange = { settingsRepo.updateConfig(config.copy(hideSensitiveOnLockscreen = it)) }
-            )
-            FlagshipDivider(isNothing)
-            FlagshipToggleRow(
-                title = "Respect Do Not Disturb",
-                subtitle = "Respect system DND rules (priority alerts allowed)",
-                checked = config.ignoreDnd,
-                isNothing = isNothing,
-                onCheckedChange = { settingsRepo.updateConfig(config.copy(ignoreDnd = it)) }
-            )
-            FlagshipDivider(isNothing)
-            FlagshipToggleRow(
-                title = "Ignore Persistent Services",
-                subtitle = "Hide background system & ongoing notifications",
-                checked = config.ignoreOngoing,
-                isNothing = isNothing,
-                onCheckedChange = { settingsRepo.updateConfig(config.copy(ignoreOngoing = it)) }
-            )
-            FlagshipDivider(isNothing)
-            FlagshipToggleRow(
-                title = "Hide in Foreground",
-                subtitle = "Auto-hide the pill when you are already inside that app",
-                checked = config.hideInForeground,
-                isNothing = isNothing,
-                onCheckedChange = { settingsRepo.updateConfig(config.copy(hideInForeground = it)) }
-            )
-        }
+            onClick = { onOpenSheet(ActiveSheet.PRIVACY) }
+        )
     }
 
     Spacer(modifier = Modifier.height(20.dp))
@@ -1062,7 +868,7 @@ private fun DualSplitSampleAnimation(isNothing: Boolean) {
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Detaches 2nd activity bubble beside your camera pill",
+            text = "Detaches a second activity bubble beside your camera dot.",
             color = Color(0xFF8E8E93),
             fontSize = 10.5.sp
         )
@@ -1119,7 +925,7 @@ private fun TripleStackSampleAnimation(isNothing: Boolean) {
                 Icon(
                     imageVector = icons[leftIdx],
                     contentDescription = null,
-                    tint = if (isNothing) FlagshipColors.NothingRed else colors[leftIdx],
+                    tint = if (isNothing) Color.White else colors[leftIdx],
                     modifier = Modifier.size(13.dp)
                 )
             }
@@ -1171,14 +977,14 @@ private fun TripleStackSampleAnimation(isNothing: Boolean) {
                 Icon(
                     imageVector = icons[rightIdx],
                     contentDescription = null,
-                    tint = if (isNothing) FlagshipColors.NothingRed else colors[rightIdx],
+                    tint = if (isNothing) Color.White else colors[rightIdx],
                     modifier = Modifier.size(13.dp)
                 )
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Shows left & right bubbles beside your main pill — tap either to swap",
+            text = "Shows left and right bubbles beside your main dot — tap either to swap.",
             color = Color(0xFF8E8E93),
             fontSize = 10.5.sp
         )

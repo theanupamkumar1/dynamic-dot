@@ -31,7 +31,7 @@ object ExperienceModeHelper {
             )
             else -> config.copy(
                 experienceMode = MODE_BALANCED,
-                dynamicWaveColor = true,
+                dynamicWaveColor = false,
                 singleTapAction = 1,
                 animationStyle = "expand",
                 autoExpandNotifications = false,

@@ -43,8 +43,8 @@ data class CutoutConfig(
     val secondarySize: Float = 34f,   // Size of detached circular bubble
     val enableHaptics: Boolean = true,
     val enableAlertHaptics: Boolean = true,
-    val enableAutoSplit: Boolean = true,
-    val enableTrippleStack: Boolean = true,
+    val enableAutoSplit: Boolean = false,
+    val enableTrippleStack: Boolean = false,
     val enableSwipeDismiss: Boolean = true,
     val showCalibrationPreview: Boolean = false, // Live calibration test pill
     val expandedWidth: Float = 364f,
@@ -53,7 +53,7 @@ data class CutoutConfig(
     val activePresetName: String? = null,
     val hideInForeground: Boolean = true,       // Auto-hide island when the active app is open on screen
     val hideInNotificationPanel: Boolean = true, // Auto-hide island when notification shade / quick settings is pulled down
-    val dynamicWaveColor: Boolean = true,       // Dynamic music equalizer color from artwork (Green when off)
+    val dynamicWaveColor: Boolean = false,      // Dynamic music equalizer color from artwork (Green when off)
     val ignoreDnd: Boolean = true,              // Respect Do Not Disturb
     val ignoreOngoing: Boolean = true,          // Ignore persistent/ongoing background notifications
     val autoExpandNotifications: Boolean = false, // Automatically expand notification card on receive
@@ -64,9 +64,9 @@ data class CutoutConfig(
     val batteryShowWattage: Boolean = true,      // Show fast charging wattage
     val batteryShowLow: Boolean = true,          // Show low battery warning (<15%)
     val batteryShowFull: Boolean = true,         // Show fully charged (100%)
-    val showOnLockscreen: Boolean = true,        // Show island on keyguard/lockscreen
+    val showOnLockscreen: Boolean = false,       // Show dot on keyguard/lockscreen
     val hideSensitiveOnLockscreen: Boolean = true, // Mask sensitive message contents on lockscreen
-    val enableFaceUnlock: Boolean = true,        // Show Face Unlock lock->unlock animation on lockscreen
+    val enableFaceUnlock: Boolean = false,       // Show biometric unlock animation on lockscreen
     val pillTimeoutSeconds: Int = 6,             // Compact pill auto-dismiss timeout (0 = never auto-hide)
     val expandedTimeoutSeconds: Int = 6,         // Expanded card auto-collapse timeout (0 = never collapse)
     val singleTapAction: Int = 1,                // 0 = Open App, 1 = Expand Island, 2 = None
@@ -74,7 +74,7 @@ data class CutoutConfig(
     val rightSwipeAction: Int = 0,               // 0 = None, 1 = Hide (swipe left to reveal)
     val enableInlineReply: Boolean = true,       // Quick reply text box in expanded notification card
     val maxNotificationLines: Int = 6,           // Maximum text lines for notification body
-    val showNotificationImages: Boolean = true,  // Show inline picture attachments in expanded card
+    val showNotificationImages: Boolean = false, // Show inline picture attachments in expanded card
     val blockNativeHeadsUp: Boolean = false,     // Suppress system floating heads-up notifications
     val animationStyle: String = "expand",       // "spring" (bouncy) | "expand" (clean geometric center expand)
     val landscapePosition: String = "top",       // "top" (center-top) | "camera" (follow cutout hole) | "hide" (hide all) | "games" (hide in games)
