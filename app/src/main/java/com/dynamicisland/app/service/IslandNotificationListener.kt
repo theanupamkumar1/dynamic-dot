@@ -86,11 +86,21 @@ class IslandNotificationListener : NotificationListenerService() {
                 } catch (_: Exception) {
                     com.dynamicisland.app.model.CutoutConfig()
                 }
+                val forceRestoreAll = intent.getBooleanExtra(NativeHeadsUpHelper.EXTRA_FORCE_RESTORE_ALL, false)
+                val hidePopups = if (intent.hasExtra(NativeHeadsUpHelper.EXTRA_HIDE_NATIVE_POPUPS)) {
+                    intent.getBooleanExtra(NativeHeadsUpHelper.EXTRA_HIDE_NATIVE_POPUPS, false)
+                } else {
+                    cfg.blockNativeHeadsUp
+                }
                 scope.launch(Dispatchers.IO) {
-                    NativeHeadsUpHelper.syncAllPackagesHeadsUpChannels(
-                        this@IslandNotificationListener,
-                        cfg.blockNativeHeadsUp
-                    )
+                    if (forceRestoreAll && !hidePopups) {
+                        NativeHeadsUpHelper.restoreDefaultHeadsUpChannels(this@IslandNotificationListener)
+                    } else {
+                        NativeHeadsUpHelper.syncAllPackagesHeadsUpChannels(
+                            this@IslandNotificationListener,
+                            hidePopups
+                        )
+                    }
                 }
             }
         }

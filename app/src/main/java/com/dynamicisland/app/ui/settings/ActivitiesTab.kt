@@ -439,6 +439,8 @@ internal fun ActivitiesTabContent(
             Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
         } else Modifier
     ) {
+        var showChannelModeWarning by remember { mutableStateOf(false) }
+
         FlagshipToggleRow(
             title = "Hide Native Android Pop-Ups",
             subtitle = NativeHeadsUpHelper.resolveSummary(
@@ -448,14 +450,65 @@ internal fun ActivitiesTabContent(
             checked = config.blockNativeHeadsUp,
             isNothing = isNothing,
             onCheckedChange = { checked ->
-                settingsRepo.updateConfig(config.copy(blockNativeHeadsUp = checked))
-                if (hasCompanionAssociation) {
-                    NativeHeadsUpHelper.triggerChannelSync(context)
-                } else if (checked) {
-                    startCompanionPairing()
+                if (checked) {
+                    showChannelModeWarning = true
+                } else {
+                    settingsRepo.updateConfig(config.copy(blockNativeHeadsUp = false))
+                    if (hasCompanionAssociation) {
+                        NativeHeadsUpHelper.triggerChannelSync(context, hideNativePopups = false)
+                    }
                 }
             }
         )
+        if (showChannelModeWarning) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showChannelModeWarning = false },
+                containerColor = FlagshipColors.card(isNothing),
+                shape = RoundedCornerShape(24.dp),
+                title = {
+                    Text(
+                        text = "Before Enabling Channel Mode",
+                        color = FlagshipColors.inkPrimary(isNothing),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                    )
+                },
+                text = {
+                    Text(
+                        text = "This mode modifies app notification channels to hide native Android pop-ups cleanly. Please turn this option OFF before uninstalling Dynamic Dot so your normal pop-up banners are restored.",
+                        color = FlagshipColors.inkMuted(isNothing),
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showChannelModeWarning = false
+                            settingsRepo.updateConfig(config.copy(blockNativeHeadsUp = true))
+                            if (hasCompanionAssociation) {
+                                NativeHeadsUpHelper.triggerChannelSync(context, hideNativePopups = true)
+                            } else {
+                                startCompanionPairing()
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = FlagshipColors.primaryFill(isNothing),
+                            contentColor = FlagshipColors.primaryText(isNothing)
+                        )
+                    ) {
+                        Text("Enable", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { showChannelModeWarning = false }) {
+                        Text("Cancel", color = FlagshipColors.inkMuted(isNothing), fontSize = 12.5.sp)
+                    }
+                }
+            )
+        }
         if (config.blockNativeHeadsUp) {
             if (!hasCompanionAssociation) {
                 Spacer(modifier = Modifier.height(10.dp))
@@ -483,6 +536,27 @@ internal fun ActivitiesTabContent(
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Text("App Pop-Up Settings", fontSize = 11.5.sp, color = FlagshipColors.inkPrimary(isNothing))
+            }
+        } else if (hasCompanionAssociation) {
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = {
+                    NativeHeadsUpHelper.triggerChannelSync(
+                        context = context,
+                        hideNativePopups = false,
+                        forceRestoreAll = true
+                    )
+                    Toast.makeText(
+                        context,
+                        "Restoring pop-up banners for installed apps…",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, FlagshipColors.cardBorder(isNothing)),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("Restore Default Pop-Ups", fontSize = 11.5.sp, color = FlagshipColors.inkPrimary(isNothing))
             }
         }
 

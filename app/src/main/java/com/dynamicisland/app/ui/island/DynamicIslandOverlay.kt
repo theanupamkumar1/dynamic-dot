@@ -112,8 +112,23 @@ fun DynamicIslandOverlay(
     val isKeyboardActive by stateManager.isKeyboardInputActive.collectAsState()
     val isSwipeHidden by stateManager.isSwipeHidden.collectAsState()
 
-    val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+    val localConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    val isLandscape = localConfig.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val displayRotation = remember(localConfig) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                context.display?.rotation ?: android.view.Surface.ROTATION_0
+            } else {
+                @Suppress("DEPRECATION")
+                (context.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager)
+                    ?.defaultDisplay?.rotation ?: android.view.Surface.ROTATION_0
+            }
+        } catch (_: Exception) {
+            android.view.Surface.ROTATION_0
+        }
+    }
+    val isLandscapeCameraMode = isLandscape && config.landscapePosition == "camera"
     val hiddenInLandscape = config.landscapePosition == "hide" && isLandscape
 
     var lastAlertHapticKey by remember { mutableStateOf<String?>(null) }
@@ -453,7 +468,7 @@ fun DynamicIslandOverlay(
     val currentPillHeightDp = with(density) { currentHpx.toDp() }
 
     val compactOffsetXFraction by animateFloatAsState(
-        targetValue = if (isRenderedExpanded || (isLandscape && config.landscapePosition != "camera")) 0f else config.offsetX,
+        targetValue = if (isRenderedExpanded || isLandscape) 0f else config.offsetX,
         animationSpec = if (isCalibrating) snap() else tween(durationMillis = 260, easing = FastOutSlowInEasing),
         label = "island_offset_x"
     )
@@ -745,8 +760,18 @@ fun DynamicIslandOverlay(
         }
     } else Modifier
 
-    // Anchored at TopCenter so expansion animates DOWNWARD and OUTWARD from the punch-hole,
-    // and Main Pill stays dead-center on camera even when Dual-Split secondary bubble appears!
+    val pillContainerAlignment = when {
+        isLandscapeCameraMode && displayRotation == android.view.Surface.ROTATION_270 -> Alignment.TopEnd
+        isLandscapeCameraMode -> Alignment.TopStart
+        else -> Alignment.TopCenter
+    }
+    val pillTransformOrigin = when {
+        isLandscapeCameraMode && displayRotation == android.view.Surface.ROTATION_270 -> TransformOrigin(1f, 0f)
+        isLandscapeCameraMode -> TransformOrigin(0f, 0f)
+        else -> TransformOrigin(0.5f, 0f)
+    }
+
+    // Anchored at TopCenter (or camera edge in landscape Camera mode) so expansion animates outward from the punch-hole
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -757,13 +782,13 @@ fun DynamicIslandOverlay(
                     else -> Modifier
                 }
             ),
-        contentAlignment = Alignment.TopCenter
+        contentAlignment = pillContainerAlignment
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 4.dp),
-            contentAlignment = Alignment.TopCenter
+            contentAlignment = pillContainerAlignment
         ) {
             // Main Pill Container: ALWAYS anchored strictly at TopCenter (camera cutout)
             // In compact mode, keep vertical center locked to the camera punch hole while growing/shrinking from startSize dot
@@ -794,7 +819,7 @@ fun DynamicIslandOverlay(
                         shape = pillShape
                         clip = true
                         alpha = pillAlpha * exitAlpha.value
-                        transformOrigin = TransformOrigin(0.5f, 0f)
+                        transformOrigin = pillTransformOrigin
                         scaleX = pillScale
                         scaleY = pillScale
                         translationX = (compactOffsetXFraction + faceShakeOffsetDp.value + exitOffsetX.value) * densityPx

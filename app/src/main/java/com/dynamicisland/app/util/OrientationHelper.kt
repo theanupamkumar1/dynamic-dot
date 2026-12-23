@@ -47,8 +47,9 @@ object OrientationHelper {
     }
 
     /**
-     * Calculates window layout parameters for the Dynamic Island overlay.
-     * - Portrait (and landscape "camera"): full-width top-centered window (identical code path).
+     * Calculates window layout parameters for the Dynamic Dot overlay.
+     * - Portrait: full-width top-centered window.
+     * - Landscape "camera": anchored to the physical camera cutout edge (LEFT on ROTATION_90, RIGHT on ROTATION_270).
      * - Landscape "top" (default): centered at the top edge.
      */
     fun calculateWindowBounds(
@@ -61,17 +62,10 @@ object OrientationHelper {
     ): WindowBounds {
         val isLandscape = rotation == 1 || rotation == 3 || screenW > screenH
 
-        if (!isLandscape || config.landscapePosition == "camera") {
-            // PORTRAIT (and landscape "camera"): Keep x, y, width, and gravity identical between compact and expanded so
+        if (!isLandscape) {
+            // PORTRAIT: Keep x, y, width, and gravity identical between compact and expanded so
             // WindowManager.updateViewLayout never shifts the Surface left/right/up/down mid-morph.
-            val hasSideBubbles = config.enableAutoSplit || config.enableTrippleStack
-            val pillW = (maxOf(config.pillWidth, config.cutoutGap + if (hasSideBubbles) 112f else 60f) * density).toInt()
             val pillH = (config.pillHeight * density).toInt()
-            val splitExtra = if (hasSideBubbles) {
-                ((config.splitSpacing + config.secondarySize + 20f) * 2f * density).toInt()
-            } else {
-                (64 * density).toInt()
-            }
             val unifiedWidth = screenW
             val unifiedY = ((config.offsetY - 4f) * density).toInt().coerceAtLeast(0)
 
@@ -93,6 +87,42 @@ object OrientationHelper {
                     gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 )
             }
+        }
+
+        if (config.landscapePosition == "camera") {
+            // LANDSCAPE "camera": Anchor the window to the physical camera cutout edge
+            // (left edge on ROTATION_90, right edge on ROTATION_270) at the camera's Y position.
+            val hasSideBubbles = config.enableAutoSplit || config.enableTrippleStack
+            val pillW = (maxOf(config.pillWidth, config.cutoutGap + if (hasSideBubbles) 112f else 60f) * density).toInt()
+            val pillH = (config.pillHeight * density).toInt()
+            val splitExtra = if (hasSideBubbles) {
+                ((config.splitSpacing + config.secondarySize + 20f) * 2f * density).toInt()
+            } else {
+                (48 * density).toInt()
+            }
+            val expW = minOf((config.expandedWidth * density).toInt() + (8 * density).toInt(), screenW - (32 * density).toInt())
+            val collapsedMinW = maxOf(pillW + splitExtra, (220 * density).toInt()).coerceAtMost(screenW)
+            val unifiedWidth = maxOf(expW, collapsedMinW).coerceAtMost(screenW)
+
+            val (_, camY) = calculateCameraCenter(rotation, config, density, screenW, screenH)
+            val winH = if (isExpanded) {
+                val maxExpandedH = maxOf(config.expandedHeight + 170f, 350f)
+                minOf((maxExpandedH * density).toInt(), screenH - (24 * density).toInt())
+            } else {
+                maxOf(pillH + (20 * density).toInt(), (56 * density).toInt())
+            }
+            val edgeX = ((config.offsetY - 4f) * density).toInt().coerceAtLeast(0)
+            val cameraY = (camY - (pillH / 2f) - (4f * density)).toInt()
+                .coerceIn(0, (screenH - winH).coerceAtLeast(0))
+            val horizontalGravity = if (rotation == 3) Gravity.RIGHT else Gravity.LEFT
+
+            return WindowBounds(
+                x = edgeX,
+                y = cameraY,
+                width = unifiedWidth,
+                height = winH,
+                gravity = Gravity.TOP or horizontalGravity
+            )
         }
 
         // LANDSCAPE MODE ("top"): Keep x, y, width, and gravity identical between compact and
