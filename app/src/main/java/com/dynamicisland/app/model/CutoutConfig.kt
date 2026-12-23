@@ -77,9 +77,18 @@ data class CutoutConfig(
     val showNotificationImages: Boolean = false, // Show inline picture attachments in expanded card
     val blockNativeHeadsUp: Boolean = false,     // Suppress system floating heads-up notifications
     val animationStyle: String = "expand",       // "spring" (bouncy) | "expand" (clean geometric center expand)
-    val landscapePosition: String = "top",       // "top" (center-top) | "camera" (follow cutout hole) | "hide" (hide all) | "games" (hide in games)
+    val landscapePosition: String = "top",       // "top" (center-top) | "camera" (follow cutout hole) | "hide" (hide all)
     val experienceMode: String = "balanced",     // balanced | minimal | expressive
     val enableCalls: Boolean = false,
     val enableBluetooth: Boolean = false,
     val vibrationIntensity: Int = 2              // 0 = Off, 1 = Subtle, 2 = Mid, 3 = High
-)
+) {
+    companion object {
+        const val DEFAULT_LANDSCAPE_POSITION = "top"
+
+        fun normalizeLandscapePosition(raw: String?): String = when (raw) {
+            "top", "camera", "hide" -> raw
+            else -> DEFAULT_LANDSCAPE_POSITION
+        }
+    }
+}

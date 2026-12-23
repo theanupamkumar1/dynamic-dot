@@ -319,7 +319,8 @@ data class CalibrationTask(
     override val timestamp: Long = System.currentTimeMillis(),
     override val autoDismissSeconds: Long? = null,
     val showSplit: Boolean = false,
-    val showEdgePaddingPreview: Boolean = false
+    val showEdgePaddingPreview: Boolean = false,
+    val showPillWidthPreview: Boolean = false
 ) : IslandTask
 
 data class SecondaryCalibrationTask(

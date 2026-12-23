@@ -372,6 +372,12 @@ class SettingsRepository(context: Context) {
             defaultTheme
         }
 
+        val storedLandscapePosition = prefs.getString(KEY_LANDSCAPE_POSITION, null)
+        val landscapePosition = CutoutConfig.normalizeLandscapePosition(storedLandscapePosition)
+        if (storedLandscapePosition != null && storedLandscapePosition != landscapePosition) {
+            prefs.edit().putString(KEY_LANDSCAPE_POSITION, landscapePosition).apply()
+        }
+
         return CutoutConfig(
             position = pos,
             offsetX = prefs.getFloat(KEY_OFFSET_X, 0f),
@@ -422,7 +428,7 @@ class SettingsRepository(context: Context) {
             blockNativeHeadsUp = prefs.getBoolean(KEY_BLOCK_NATIVE_HEADS_UP, false),
             animationStyle = prefs.getString(KEY_ANIMATION_STYLE, null)
                 ?: "expand",
-            landscapePosition = prefs.getString(KEY_LANDSCAPE_POSITION, "top") ?: "top",
+            landscapePosition = landscapePosition,
             experienceMode = prefs.getString(KEY_EXPERIENCE_MODE, "balanced") ?: "balanced"
         )
     }

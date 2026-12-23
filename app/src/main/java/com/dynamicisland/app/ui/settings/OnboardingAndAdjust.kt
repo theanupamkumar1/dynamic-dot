@@ -51,6 +51,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.dynamicisland.app.manager.IslandStateManager
 import com.dynamicisland.app.manager.SettingsRepository
 import com.dynamicisland.app.model.CalibrationTask
@@ -401,6 +404,33 @@ internal fun SizeAndPositionScreen(
 ) {
     val primaryTask by stateManager.primaryTask.collectAsState()
     val isOverlayServiceRunning by com.dynamicisland.app.service.IslandAccessibilityService.isRunningFlow.collectAsState()
+    val previewScope = rememberCoroutineScope()
+    var previewRevertJob by remember { mutableStateOf<Job?>(null) }
+
+    fun postCirclePreview() {
+        previewRevertJob?.cancel()
+        previewRevertJob = null
+        stateManager.postTask(CalibrationTask())
+    }
+
+    fun postGeometryPreview(edgePadding: Boolean) {
+        previewRevertJob?.cancel()
+        previewRevertJob = null
+        stateManager.postTask(
+            CalibrationTask(
+                showEdgePaddingPreview = edgePadding,
+                showPillWidthPreview = !edgePadding
+            )
+        )
+    }
+
+    fun scheduleCircleRevert(delayMs: Long = 800L) {
+        previewRevertJob?.cancel()
+        previewRevertJob = previewScope.launch {
+            delay(delayMs)
+            stateManager.postTask(CalibrationTask())
+        }
+    }
 
     LaunchedEffect(Unit) {
         onStartService()
@@ -409,6 +439,7 @@ internal fun SizeAndPositionScreen(
     }
     DisposableEffect(Unit) {
         onDispose {
+            previewRevertJob?.cancel()
             stateManager.removeTask("calibration_task")
             stateManager.removeTask("secondary_calibration_task")
         }
@@ -488,7 +519,7 @@ internal fun SizeAndPositionScreen(
                                             activePresetName = null
                                         )
                                     )
-                                    stateManager.postTask(CalibrationTask())
+                                    postCirclePreview()
                                 }
                             },
                         contentAlignment = Alignment.Center
@@ -573,7 +604,7 @@ internal fun SizeAndPositionScreen(
                             settingsRepo.updateConfig(
                                 snapped.copy(activePresetName = null)
                             )
-                            stateManager.postTask(CalibrationTask())
+                            postCirclePreview()
                         },
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
@@ -619,7 +650,7 @@ internal fun SizeAndPositionScreen(
                     isNothing = isNothing,
                     onValueChange = { newX ->
                         settingsRepo.updateConfig(config.copy(offsetX = newX, activePresetName = null))
-                        stateManager.postTask(CalibrationTask())
+                        postCirclePreview()
                     }
                 )
 
@@ -633,7 +664,7 @@ internal fun SizeAndPositionScreen(
                     isNothing = isNothing,
                     onValueChange = { newY ->
                         settingsRepo.updateConfig(config.copy(offsetY = newY, activePresetName = null))
-                        stateManager.postTask(CalibrationTask())
+                        postCirclePreview()
                     }
                 )
 
@@ -645,12 +676,13 @@ internal fun SizeAndPositionScreen(
                     valueRange = 28f..180f,
                     unit = "dp",
                     isNothing = isNothing,
+                    onValueChangeFinished = { scheduleCircleRevert() },
                     onValueChange = { newW ->
                         val clampedRadius = (minOf(newW, config.pillHeight) / 2f).coerceAtMost(26f)
                         settingsRepo.updateConfig(
                             config.copy(pillWidth = newW, pillRadius = clampedRadius, activePresetName = null)
                         )
-                        stateManager.postTask(CalibrationTask())
+                        postGeometryPreview(edgePadding = false)
                     }
                 )
 
@@ -662,12 +694,13 @@ internal fun SizeAndPositionScreen(
                     valueRange = 20f..54f,
                     unit = "dp",
                     isNothing = isNothing,
+                    onValueChangeFinished = { scheduleCircleRevert() },
                     onValueChange = { newH ->
                         val clampedRadius = (minOf(config.pillWidth, newH) / 2f).coerceAtMost(26f)
                         settingsRepo.updateConfig(
                             config.copy(pillHeight = newH, pillRadius = clampedRadius, activePresetName = null)
                         )
-                        stateManager.postTask(CalibrationTask())
+                        postGeometryPreview(edgePadding = false)
                     }
                 )
 
@@ -679,11 +712,12 @@ internal fun SizeAndPositionScreen(
                     valueRange = 2f..18f,
                     unit = "dp",
                     isNothing = isNothing,
+                    onValueChangeFinished = { scheduleCircleRevert() },
                     onValueChange = { newPad ->
                         settingsRepo.updateConfig(
                             config.copy(pillEdgePadding = newPad, activePresetName = null)
                         )
-                        stateManager.postTask(CalibrationTask(showEdgePaddingPreview = true))
+                        postGeometryPreview(edgePadding = true)
                     }
                 )
             }
@@ -727,13 +761,20 @@ internal fun SizeAndPositionScreen(
         val calTask = primaryTask as? CalibrationTask
         if (!isOverlayServiceRunning && calTask != null) {
             val isEdgePreview = calTask.showEdgePaddingPreview
-            val previewWidth = if (isEdgePreview) {
-                maxOf(config.pillWidth, config.cutoutGap + 56f + config.pillEdgePadding * 2f)
-            } else {
-                config.pillWidth
+            val isPillWidthPreview = calTask.showPillWidthPreview
+            val isCirclePreview = !isEdgePreview && !isPillWidthPreview
+            val circleSize = minOf(config.pillWidth, config.pillHeight)
+            val previewWidth = when {
+                isEdgePreview -> maxOf(config.pillWidth, config.cutoutGap + 56f + config.pillEdgePadding * 2f)
+                isPillWidthPreview -> config.pillWidth
+                else -> circleSize
             }
-            val previewHeight = config.pillHeight
-            val previewShape = RoundedCornerShape(config.pillRadius.dp)
+            val previewHeight = if (isCirclePreview) circleSize else config.pillHeight
+            val previewShape = if (isCirclePreview) {
+                CircleShape
+            } else {
+                RoundedCornerShape((minOf(previewWidth, previewHeight) / 2f).dp)
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)

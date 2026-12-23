@@ -511,6 +511,7 @@ internal fun FlagshipCapsuleSlider(
     subtitle: String? = null,
     zeroLabel: String? = null,
     compact: Boolean = false,
+    onValueChangeFinished: (() -> Unit)? = null,
     onValueChange: (Float) -> Unit
 ) {
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1f)
@@ -549,6 +550,7 @@ internal fun FlagshipCapsuleSlider(
                     onClick = {
                         val next = (displayInt - 1).toFloat().coerceIn(valueRange.start, valueRange.endInclusive)
                         onValueChange(next)
+                        onValueChangeFinished?.invoke()
                     }
                 )
                 Text(
@@ -566,6 +568,7 @@ internal fun FlagshipCapsuleSlider(
                     onClick = {
                         val next = (displayInt + 1).toFloat().coerceIn(valueRange.start, valueRange.endInclusive)
                         onValueChange(next)
+                        onValueChangeFinished?.invoke()
                     }
                 )
             }
@@ -575,6 +578,7 @@ internal fun FlagshipCapsuleSlider(
 
         var trackWidthPx by remember { mutableIntStateOf(1) }
         val latestOnChange by rememberUpdatedState(onValueChange)
+        val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
         fun updateFromPx(xPx: Float) {
             val f = (xPx / trackWidthPx.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
             val newVal = (valueRange.start + f * span).roundToInt().toFloat()
@@ -589,13 +593,21 @@ internal fun FlagshipCapsuleSlider(
                 .clip(CircleShape)
                 .onSizeChanged { trackWidthPx = it.width }
                 .pointerInput(valueRange) {
-                    detectTapGestures { offset -> updateFromPx(offset.x) }
+                    detectTapGestures { offset ->
+                        updateFromPx(offset.x)
+                        latestOnFinished?.invoke()
+                    }
                 }
                 .pointerInput(valueRange) {
-                    detectHorizontalDragGestures { change, _ ->
-                        change.consume()
-                        updateFromPx(change.position.x)
-                    }
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset -> updateFromPx(offset.x) },
+                        onDragEnd = { latestOnFinished?.invoke() },
+                        onDragCancel = { latestOnFinished?.invoke() },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            updateFromPx(change.position.x)
+                        }
+                    )
                 },
             contentAlignment = Alignment.CenterStart
         ) {

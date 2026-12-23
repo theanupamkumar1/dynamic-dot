@@ -153,6 +153,7 @@ class IslandStateManager private constructor() {
                     val b = android.os.Bundle().apply {
                         putBoolean(com.dynamicisland.app.bridge.IslandBridgeProvider.KEY_BOOL, task.showSplit)
                         putBoolean("edge_pad", task.showEdgePaddingPreview)
+                        putBoolean("pill_width", task.showPillWidthPreview)
                     }
                     com.dynamicisland.app.bridge.IslandBridgeClient.call(ctx, com.dynamicisland.app.bridge.IslandBridgeProvider.METHOD_POST_CALIBRATION, extras = b)
                 }

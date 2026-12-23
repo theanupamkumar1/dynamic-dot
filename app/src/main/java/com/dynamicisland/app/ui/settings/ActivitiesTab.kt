@@ -551,17 +551,16 @@ internal fun ActivitiesTabContent(
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
-            text = "Position at the top or camera cutout, hide in all landscape apps, or hide in games only.",
+            text = "Position at the top or camera cutout, or hide in all landscape apps.",
             color = FlagshipColors.inkMuted(isNothing),
             fontSize = 11.5.sp
         )
         Spacer(modifier = Modifier.height(8.dp))
         FlagshipSegmentedControl(
-            options = listOf("Top", "Camera", "Hide All", "Games"),
+            options = listOf("Top", "Camera", "Hide All"),
             selectedIndex = when (config.landscapePosition) {
                 "camera" -> 1
                 "hide" -> 2
-                "games" -> 3
                 else -> 0
             },
             isNothing = isNothing,
@@ -569,7 +568,6 @@ internal fun ActivitiesTabContent(
                 val mode = when (idx) {
                     1 -> "camera"
                     2 -> "hide"
-                    3 -> "games"
                     else -> "top"
                 }
                 settingsRepo.updateConfig(config.copy(landscapePosition = mode))

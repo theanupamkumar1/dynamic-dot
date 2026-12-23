@@ -114,28 +114,7 @@ fun DynamicIslandOverlay(
 
     val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val isForegroundGame = remember(foregroundPkg) {
-        val pkg = foregroundPkg
-        if (pkg.isNullOrBlank()) {
-            false
-        } else {
-            try {
-                val appInfo = context.packageManager.getApplicationInfo(pkg, 0)
-                val isGameCategory = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                    appInfo.category == android.content.pm.ApplicationInfo.CATEGORY_GAME
-                @Suppress("DEPRECATION")
-                val isGameFlag = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_IS_GAME) != 0
-                isGameCategory || isGameFlag
-            } catch (_: Exception) {
-                false
-            }
-        }
-    }
-    val hiddenInLandscape = when (config.landscapePosition) {
-        "hide" -> isLandscape
-        "games" -> isLandscape && isForegroundGame
-        else -> false
-    }
+    val hiddenInLandscape = config.landscapePosition == "hide" && isLandscape
 
     var lastAlertHapticKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(primaryTask?.id, primaryTask?.timestamp, config.enableAlertHaptics) {
@@ -290,7 +269,10 @@ fun DynamicIslandOverlay(
 
     val isCalibrating = activeTask is CalibrationTask
     val isEdgePaddingPreview = (activeTask as? CalibrationTask)?.showEdgePaddingPreview == true
-    val isCircleCalibrating = isCalibrating && !isEdgePaddingPreview
+    val isPillWidthPreview = (activeTask as? CalibrationTask)?.showPillWidthPreview == true
+    val isCircleCalibrating = isCalibrating && !isEdgePaddingPreview && !isPillWidthPreview
+    val isRedCalibrationMarker = isCircleCalibrating || isPillWidthPreview
+    val calibrationCircleSizeDp = minOf(config.pillWidth, config.pillHeight)
     val effectiveMode = renderedMode
     val isRenderedExpanded = effectiveMode == IslandMode.EXPANDED
 
@@ -414,7 +396,8 @@ fun DynamicIslandOverlay(
 
     val maxCompactWidth = (screenWidthDp - 24f).coerceAtLeast(config.pillWidth)
     val compactTargetWidth = when {
-        isCircleCalibrating -> config.pillWidth.dp
+        isCircleCalibrating -> calibrationCircleSizeDp.dp
+        isPillWidthPreview -> config.pillWidth.dp
         isEdgePaddingPreview -> maxOf(config.pillWidth, config.cutoutGap + 56f + config.pillEdgePadding * 2f).coerceAtMost(maxCompactWidth).dp
         effectiveMode == IslandMode.AMBIENT -> (config.cutoutGap + 16f).dp
         else -> maxOf(
@@ -422,7 +405,7 @@ fun DynamicIslandOverlay(
             config.cutoutGap + compactWingExtraWidth(currentTaskSnapshot, isNothingTheme, config.pillEdgePadding)
         ).coerceAtMost(maxCompactWidth).dp
     }
-    val compactTargetHeight = config.pillHeight.dp
+    val compactTargetHeight = if (isCircleCalibrating) calibrationCircleSizeDp.dp else config.pillHeight.dp
 
     // Full settled dimensions for active mode & task:
     val fullTargetWidth = if (effectiveMode == IslandMode.EXPANDED) expandedTargetWidth else compactTargetWidth
@@ -430,7 +413,8 @@ fun DynamicIslandOverlay(
 
     val isExpandStyle = config.animationStyle == "expand"
     val fullTargetRadius = when {
-        isCircleCalibrating -> (minOf(config.pillWidth, config.pillHeight) / 2f).dp
+        isCircleCalibrating -> (calibrationCircleSizeDp / 2f).dp
+        isPillWidthPreview -> (minOf(config.pillWidth, config.pillHeight) / 2f).dp
         effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is CallTask && currentTaskSnapshot.isIncoming -> 44.dp
         effectiveMode == IslandMode.EXPANDED && currentTaskSnapshot is EarbudsTask -> 40.dp
         effectiveMode == IslandMode.EXPANDED -> 38.dp
@@ -469,7 +453,7 @@ fun DynamicIslandOverlay(
     val currentPillHeightDp = with(density) { currentHpx.toDp() }
 
     val compactOffsetXFraction by animateFloatAsState(
-        targetValue = if (isRenderedExpanded) 0f else config.offsetX,
+        targetValue = if (isRenderedExpanded || (isLandscape && config.landscapePosition != "camera")) 0f else config.offsetX,
         animationSpec = if (isCalibrating) snap() else tween(durationMillis = 260, easing = FastOutSlowInEasing),
         label = "island_offset_x"
     )
@@ -817,10 +801,10 @@ fun DynamicIslandOverlay(
                         translationY = exitOffsetY.value * densityPx
                     }
                     .clip(pillShape)
-                    .background(if (isCircleCalibrating) Color(0xFFEF4444) else Color.Black)
+                    .background(if (isRedCalibrationMarker) Color(0xFFEF4444) else Color.Black)
                     .then(
                         when {
-                            isCircleCalibrating -> Modifier
+                            isRedCalibrationMarker -> Modifier
                                 .border(
                                     width = 4.dp,
                                     color = Color(0xFFEF4444).copy(alpha = 0.35f),

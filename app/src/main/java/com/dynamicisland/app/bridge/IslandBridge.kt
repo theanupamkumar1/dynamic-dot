@@ -171,7 +171,9 @@ object ConfigJsonMapper {
                     showNotificationImages = o.optBoolean("showNotificationImages", false),
                     blockNativeHeadsUp = o.optBoolean("blockNativeHeadsUp", false),
                     animationStyle = o.optString("animationStyle", "expand"),
-                    landscapePosition = o.optString("landscapePosition", "top"),
+                    landscapePosition = CutoutConfig.normalizeLandscapePosition(
+                        o.optString("landscapePosition", CutoutConfig.DEFAULT_LANDSCAPE_POSITION)
+                    ),
                     experienceMode = o.optString("experienceMode", "balanced"),
                     enableCalls = o.optBoolean("enableCalls", false),
                     enableBluetooth = o.optBoolean("enableBluetooth", false),
@@ -269,12 +271,19 @@ class IslandBridgeProvider : ContentProvider() {
             METHOD_POST_CALIBRATION -> {
                 val showSplit = extras?.getBoolean(KEY_BOOL, false) ?: false
                 val showEdgePad = extras?.getBoolean("edge_pad", false) ?: false
+                val showPillWidth = extras?.getBoolean("pill_width", false) ?: false
                 if (showSplit) {
                     state.postTask(SecondaryCalibrationTask())
                 } else {
                     state.removeTask("secondary_calibration_task")
                 }
-                state.postTask(CalibrationTask(showSplit = showSplit, showEdgePaddingPreview = showEdgePad))
+                state.postTask(
+                    CalibrationTask(
+                        showSplit = showSplit,
+                        showEdgePaddingPreview = showEdgePad,
+                        showPillWidthPreview = showPillWidth
+                    )
+                )
             }
             METHOD_REMOVE_CALIBRATION -> {
                 state.removeTask("calibration_task")

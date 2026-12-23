@@ -673,7 +673,6 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
         view.visibility = View.VISIBLE
 
         val rotation = display?.rotation ?: Surface.ROTATION_0
-        val isLandscape = rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270 || screenW > screenH
         val isExpanded = mode == IslandMode.EXPANDED
         val lockFlag = if (config.showOnLockscreen) WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED else 0
 
@@ -787,48 +786,6 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                 windowManager.defaultDisplay
             } catch (_: Exception) {
                 null
-            }
-        }
-    }
-
-    private fun getLandscapeCameraCenter(
-        display: Display?,
-        config: CutoutConfig,
-        density: Float,
-        screenW: Int,
-        screenH: Int
-    ): Pair<Float, Float> {
-        // 1. Try native DisplayCutout bounding rect
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && display != null) {
-            val cutout = display.cutout
-            if (cutout != null && cutout.boundingRects.isNotEmpty()) {
-                val rect = cutout.boundingRects.first()
-                return Pair(rect.centerX().toFloat(), rect.centerY().toFloat())
-            }
-        }
-
-        // 2. Deterministic rotation mapping from calibrated portrait coordinates
-        val rotation = display?.rotation ?: Surface.ROTATION_0
-        val portraitW = minOf(screenW, screenH).toFloat()
-        val portraitH = maxOf(screenW, screenH).toFloat()
-
-        val camX_p = (portraitW / 2f) + (config.offsetX * density)
-        val camY_p = (config.offsetY * density) + ((config.pillHeight * density) / 2f)
-
-        return when (rotation) {
-            Surface.ROTATION_90 -> {
-                // Rotated clockwise: Physical top edge is on the LEFT
-                Pair(camY_p, portraitW - camX_p)
-            }
-            Surface.ROTATION_270 -> {
-                // Rotated counter-clockwise: Physical top edge is on the RIGHT
-                Pair(portraitH - camY_p, camX_p)
-            }
-            Surface.ROTATION_180 -> {
-                Pair(portraitW - camX_p, portraitH - camY_p)
-            }
-            else -> {
-                Pair(camX_p, camY_p)
             }
         }
     }
