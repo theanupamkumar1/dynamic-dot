@@ -108,7 +108,7 @@ internal fun AccessibilityPermissionDialog(
                         withStyle(SpanStyle(color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)) {
                             append("respond to your taps and swipes")
                         }
-                        append(" across apps.")
+                        append(" across apps and check system window bounds (such as the notification shade), without reading screen text or personal content.")
                     },
                     color = FlagshipColors.inkPrimary(isNothing),
                     fontSize = 13.5.sp,

@@ -191,17 +191,13 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                     val isExcluded = cls.contains("Volume", ignoreCase = true) ||
                         cls.contains("Screenshot", ignoreCase = true) ||
                         cls.contains("NavigationBar", ignoreCase = true)
-                    val isShadeClass = cls.contains("NotificationShade", ignoreCase = true) ||
-                        cls.contains("Shade", ignoreCase = true) ||
-                        cls.contains("QuickSettings", ignoreCase = true) ||
-                        cls.contains("StatusBarWindow", ignoreCase = true)
-                    val isShadeContent = textItems.size >= 5 ||
-                        eventText.contains("Notification shade", ignoreCase = true) ||
-                        eventText.contains("Quick settings", ignoreCase = true) ||
-                        eventText.contains("Wi-Fi", ignoreCase = true) ||
-                        eventText.contains("Bluetooth", ignoreCase = true)
-                    if (!isLocked && !isExcluded && (isShadeContent || (isShadeClass && (shadeWindowActive || activeWindowsEmpty)))) {
+                    val isShadeContent = (eventText.contains("Wi-Fi", ignoreCase = true) &&
+                        eventText.contains("Bluetooth", ignoreCase = true)) ||
+                        eventText.contains("Quick settings", ignoreCase = true)
+                    if (!isLocked && !isExcluded && (shadeWindowActive || isShadeContent)) {
                         stateManager.setNotificationPanelOpen(true)
+                    } else if (!shadeWindowActive && !isShadeContent) {
+                        stateManager.setNotificationPanelOpen(false)
                     }
                 } else if (!shadeWindowActive) {
                     stateManager.setNotificationPanelOpen(false)

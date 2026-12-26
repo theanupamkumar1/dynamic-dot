@@ -242,7 +242,7 @@ internal fun SettingsModulesTabContent(
                 "For bug reports, feature requests, or support, reach out to:\n\nsupport@dynamicdot.app"
             "privacy" -> "Privacy Policy" to
                 "Dynamic Dot processes all notifications, calls, media, and device events strictly on your device.\n\n" +
-                "• Accessibility Service is used only to render the Dynamic Dot overlay above the status bar and handle touch gestures.\n" +
+                "• Accessibility Service is used only to render the Dynamic Dot overlay above the status bar, handle touch gestures, and check system window bounds (such as the notification shade). It never reads, logs, or transmits screen text or personal content.\n" +
                 "• Notification Access is used only to display live activities inside the dot.\n" +
                 "• All processing stays local on your device. We do not collect, store, or transmit personal data."
             else -> "About Dynamic Dot" to

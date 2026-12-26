@@ -13,8 +13,8 @@ Dynamic Dot is designed with privacy first. All processing happens strictly loca
 ## 2. Permissions We Request & Why
 
 ### Accessibility Service (`BIND_ACCESSIBILITY_SERVICE`)
-- **Purpose:** Used solely to display the Dynamic Dot overlay above the status bar and handle your tap, long-press, and swipe gestures across apps, as well as detect the active foreground app package name when **Hide in Foreground** is enabled.
-- **Window Content:** `canRetrieveWindowContent` is **disabled (`false`)**. Dynamic Dot does not read screen text, passwords, form fields, or payment content.
+- **Purpose:** Used solely to display the Dynamic Dot overlay above the status bar, handle your tap, long-press, and swipe gestures across apps, detect the active foreground app package name when **Hide in Foreground** is enabled, and check system window types/bounds to hide the dot when the notification shade is pulled down.
+- **Window Content:** While `canRetrieveWindowContent` is enabled solely so Android reports system window bounds (`getWindows()`), Dynamic Dot **never** reads, collects, logs, or transmits screen text, passwords, form fields, or payment content.
 - **Prominent Disclosure:** Shown in-app before redirecting to Android Accessibility Settings.
 
 ### Notification Access (`BIND_NOTIFICATION_LISTENER_SERVICE`)

@@ -1015,7 +1015,25 @@ class IslandNotificationListener : NotificationListenerService() {
                 }
             }
 
-            val rawLargeIcon = extractLargeAvatarBitmap(notification, extras)
+            val bigPicture = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                extras.getParcelable(Notification.EXTRA_PICTURE, Bitmap::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                extras.getParcelable(Notification.EXTRA_PICTURE) as? Bitmap
+            }
+            val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+            val isChatNotification = category == Notification.CATEGORY_MESSAGE ||
+                template.contains("MessagingStyle", ignoreCase = true) ||
+                replyIntent != null ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && (
+                    extras.containsKey(Notification.EXTRA_MESSAGES) ||
+                        extras.containsKey(Notification.EXTRA_MESSAGING_PERSON)
+                    ))
+            val rawLargeIcon = if (isChatNotification && (bigPicture == null || template.contains("MessagingStyle", ignoreCase = true))) {
+                extractLargeAvatarBitmap(notification, extras)
+            } else {
+                null
+            }
             val appIcon = extractAppIconBitmap(pkg, notification)
             val largeIcon = if (com.dynamicisland.app.util.NotificationIconHelper.areBitmapsVisuallySimilar(rawLargeIcon, appIcon)) {
                 null
@@ -1023,13 +1041,6 @@ class IslandNotificationListener : NotificationListenerService() {
                 rawLargeIcon
             }
             val accentColor = extractNotificationAccentColor(notification, appIcon)
-
-            val bigPicture = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                extras.getParcelable(Notification.EXTRA_PICTURE, Bitmap::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                extras.getParcelable(Notification.EXTRA_PICTURE) as? Bitmap
-            }
 
             val timeoutSec = if (config.pillTimeoutSeconds > 0) config.pillTimeoutSeconds.toLong() else null
             val msgTaskId = "msg_${sbn.key.hashCode()}"

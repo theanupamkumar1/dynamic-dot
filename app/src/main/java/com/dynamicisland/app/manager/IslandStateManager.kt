@@ -185,7 +185,6 @@ class IslandStateManager private constructor() {
             }
             return
         }
-        android.util.Log.d("DynamicIsland", "postTask: ${task.id}, priority: ${task.priority}")
         synchronized(activeTasks) {
             val previousPrimaryId = _primaryTask.value?.id
             val existingIndex = activeTasks.indexOfFirst { it.id == task.id }
