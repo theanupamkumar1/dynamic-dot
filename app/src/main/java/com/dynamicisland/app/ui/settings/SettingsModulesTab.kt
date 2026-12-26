@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,22 +105,22 @@ internal fun SettingsModulesTabContent(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(FlagshipColors.card(isNothing))
-                .border(1.dp, FlagshipColors.accentPrimary(isNothing).copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .border(1.dp, FlagshipColors.successText(isNothing).copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Default.CheckCircle,
                 contentDescription = null,
-                tint = if (isNothing) Color.White else FlagshipColors.accentPrimary(false),
-                modifier = Modifier.size(16.dp)
+                tint = FlagshipColors.successText(isNothing),
+                modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = "All required permissions active",
                 color = FlagshipColors.inkPrimary(isNothing),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold
             )
         }
         Spacer(modifier = Modifier.height(14.dp))
@@ -183,6 +184,7 @@ internal fun SettingsModulesTabContent(
             title = "Reset All Settings",
             subtitle = "Restore all dot preferences to default values",
             isNothing = isNothing,
+            isDestructive = true,
             onClick = { activeInfoDialog = "reset" }
         )
     }
@@ -218,8 +220,8 @@ internal fun SettingsModulesTabContent(
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = FlagshipColors.primaryFill(isNothing),
-                        contentColor = FlagshipColors.primaryText(isNothing)
+                        containerColor = FlagshipColors.dangerText(isNothing),
+                        contentColor = Color.White
                     )
                 ) {
                     Text("Reset", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
@@ -323,7 +325,7 @@ internal fun SettingsModulesTabContent(
             .clip(RoundedCornerShape(24.dp))
             .background(FlagshipColors.card(isNothing))
             .border(BorderStroke(1.dp, FlagshipColors.cardBorder(isNothing)), RoundedCornerShape(24.dp))
-            .clickable {
+            .clickable(role = Role.Button) {
                 try {
                     val intent = Intent(
                         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -403,12 +405,19 @@ private fun SettingsInfoRow(
     title: String,
     subtitle: String,
     isNothing: Boolean,
+    isDestructive: Boolean = false,
     onClick: () -> Unit
 ) {
+    val iconTint = when {
+        isDestructive -> FlagshipColors.dangerText(isNothing)
+        isNothing -> Color.White
+        else -> FlagshipColors.accentTextColored(false)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button) { onClick() }
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -421,13 +430,16 @@ private fun SettingsInfoRow(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(FlagshipColors.innerWell(isNothing)),
+                    .background(
+                        if (isDestructive) FlagshipColors.dangerText(isNothing).copy(alpha = 0.12f)
+                        else FlagshipColors.innerWell(isNothing)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isNothing) Color.White else FlagshipColors.accentHighlight(false),
+                    tint = iconTint,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -435,7 +447,7 @@ private fun SettingsInfoRow(
             Column {
                 Text(
                     text = title,
-                    color = FlagshipColors.inkPrimary(isNothing),
+                    color = if (isDestructive) FlagshipColors.dangerText(isNothing) else FlagshipColors.inkPrimary(isNothing),
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
@@ -450,7 +462,7 @@ private fun SettingsInfoRow(
         Icon(
             imageVector = Icons.Default.ChevronRight,
             contentDescription = null,
-            tint = FlagshipColors.inkMuted(isNothing),
+            tint = if (isDestructive) FlagshipColors.dangerText(isNothing).copy(alpha = 0.7f) else FlagshipColors.inkMuted(isNothing),
             modifier = Modifier.size(18.dp)
         )
     }
@@ -551,7 +563,10 @@ private fun PermissionRow(
     onClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button) { onClick() },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -568,10 +583,11 @@ private fun PermissionRow(
         Spacer(modifier = Modifier.width(8.dp))
         Box(
             modifier = Modifier
+                .heightIn(min = 34.dp)
                 .clip(CircleShape)
                 .background(accent)
-                .clickable { onClick() }
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center
         ) {
             Text(
                 text = "Fix",

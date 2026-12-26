@@ -36,7 +36,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-val NothingRed = Color(0xFFD71920)
+val NothingRed = Color(0xFFD71921)
 val NothingShellBorder = Color(0xFF242424)
 val NothingDimDot = Color(0xFF2A2A2A)
 

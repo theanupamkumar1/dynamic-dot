@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,8 +89,9 @@ internal fun SettingsSheetHost(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 480.dp)
+                .heightIn(max = 560.dp)
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 20.dp)
         ) {
@@ -114,19 +117,26 @@ internal fun SettingsSheetHost(
                 }
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
                         .clip(CircleShape)
-                        .background(FlagshipColors.canvas(isNothing))
-                        .border(1.dp, FlagshipColors.cardBorder(isNothing), CircleShape)
-                        .clickable { onDismiss() },
+                        .clickable(role = Role.Button) { onDismiss() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        tint = FlagshipColors.inkPrimary(isNothing),
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(FlagshipColors.canvas(isNothing))
+                            .border(1.dp, FlagshipColors.cardBorder(isNothing), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = FlagshipColors.inkPrimary(isNothing),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
 
@@ -457,7 +467,14 @@ private fun CutoutSheetBody(
             }
         }
 
-        if (savedPresets.isNotEmpty()) {
+        if (savedPresets.isEmpty() && !showPresetInput) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "No saved presets yet. Tap Save to store this alignment.",
+                color = FlagshipColors.inkMuted(isNothing),
+                fontSize = 11.5.sp
+            )
+        } else if (savedPresets.isNotEmpty()) {
             Spacer(modifier = Modifier.height(10.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(savedPresets, key = { it.id }) { p ->
@@ -495,14 +512,20 @@ private fun CutoutSheetBody(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Delete",
-                                tint = FlagshipColors.inkMuted(isNothing),
+                            Box(
                                 modifier = Modifier
-                                    .size(13.dp)
-                                    .clickable { settingsRepo.deleteCustomPreset(p.id) }
-                            )
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button) { settingsRepo.deleteCustomPreset(p.id) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Delete preset ${p.name}",
+                                    tint = FlagshipColors.inkMuted(isNothing),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                         Text(
                             text = "X:${p.offsetX.toInt()} Y:${p.offsetY.toInt()} W:${p.pillWidth.toInt()}",
@@ -693,7 +716,7 @@ private fun AppsSheetBody(
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp)) {
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
@@ -746,6 +769,40 @@ private fun AppsSheetBody(
         if (isLoading) {
             Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = FlagshipColors.accentPrimary(isNothing))
+            }
+        } else if (filtered.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.SearchOff,
+                    contentDescription = null,
+                    tint = FlagshipColors.inkMuted(isNothing),
+                    modifier = Modifier.size(32.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = if (searchQuery.isNotBlank()) "No apps match \"$searchQuery\"" else "No launchable apps found",
+                    color = FlagshipColors.inkPrimary(isNothing),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (searchQuery.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    TextButton(onClick = { searchQuery = "" }) {
+                        Text(
+                            text = "Clear search",
+                            color = FlagshipColors.accentTextColored(isNothing),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         } else {
             val toggleApp: (String, Boolean) -> Unit = { pkg, targetChecked ->
@@ -833,7 +890,9 @@ private fun AppsSheetBody(
                 disabledContainerColor = FlagshipColors.inkPrimary(isNothing).copy(alpha = 0.1f)
             ),
             shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
         ) {
             Text(
                 text = if (allowAllState || currentSelected.isNotEmpty()) actionLabel else "Select at least 1 app",

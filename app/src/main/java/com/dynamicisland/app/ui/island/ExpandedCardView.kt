@@ -512,17 +512,19 @@ private fun ExpandedMediaContent(
             ) {
                 Text(
                     text = formatTime(currentMs),
-                    color = Color.White.copy(alpha = 0.50f),
+                    color = Color.White.copy(alpha = 0.58f),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
-                    fontFamily = font
+                    fontFamily = font,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                 )
                 Text(
                     text = "-${formatTime((durationMs - currentMs).coerceAtLeast(0L))}",
-                    color = Color.White.copy(alpha = 0.50f),
+                    color = Color.White.copy(alpha = 0.58f),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
-                    fontFamily = font
+                    fontFamily = font,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                 )
             }
         }
@@ -2635,6 +2637,8 @@ private fun ExpandedDeliveryRideContent(
 @Composable
 private fun ExpandedProgressContent(task: ProgressTask) {
     val blue = Color(0xFF4DA3FF)
+    val isComplete = task.progressPercent >= 100
+    val accent = if (isComplete) Color(0xFF30D158) else blue
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2646,18 +2650,40 @@ private fun ExpandedProgressContent(task: ProgressTask) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = task.title,
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = getCardFont()
-            )
+            Row(
+                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isComplete) Icons.Default.Check else Icons.Default.Download,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Text(
+                    text = task.title.ifBlank { "Transfer" },
+                    color = Color.White,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = getCardFont(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
                 text = "${task.progressPercent}%",
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
+                color = accent,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Bold,
                 fontFamily = getCardFont(),
                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
             )
@@ -2667,24 +2693,26 @@ private fun ExpandedProgressContent(task: ProgressTask) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(Color(0xFF262A38))
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.16f))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth((task.progressPercent / 100f).coerceIn(0f, 1f))
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(blue)
+                    .clip(CircleShape)
+                    .background(accent)
             )
         }
 
         Text(
-            text = task.speedText,
-            color = Color(0xFF8E93A6),
+            text = task.speedText.ifBlank { if (isComplete) "Completed" else "In progress" },
+            color = Color.White.copy(alpha = 0.62f),
             fontSize = 12.sp,
             fontFamily = getCardFont(),
-            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -2796,16 +2824,27 @@ private fun ExpandedNotificationContent(
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isNothing) "${task.appName.uppercase()} · NOW" else "${task.appName} • Now",
-                        color = appAccent,
-                        fontSize = if (isNothing) 11.sp else 12.sp,
-                        fontWeight = if (isNothing) FontWeight.Bold else FontWeight.SemiBold,
-                        fontFamily = getCardFont(),
-                        letterSpacing = if (isNothing) 0.8.sp else 0.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(appAccent)
+                        )
+                        Text(
+                            text = if (isNothing) "${task.appName.uppercase()} · NOW" else "${task.appName} • Now",
+                            color = if (isNothing) Color(0xFFD4D4D8) else Color.White.copy(alpha = 0.72f),
+                            fontSize = if (isNothing) 10.5.sp else 11.5.sp,
+                            fontWeight = if (isNothing) FontWeight.Bold else FontWeight.SemiBold,
+                            fontFamily = getCardFont(),
+                            letterSpacing = if (isNothing) 0.8.sp else 0.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = task.title.ifEmpty { task.appName },
@@ -2874,19 +2913,25 @@ private fun ExpandedNotificationContent(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Cancel Reply",
-                    tint = Color.White.copy(alpha = 0.65f),
+                Box(
                     modifier = Modifier
-                        .size(20.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
                         .clickable {
                             keyboardController?.hide()
                             showInlineReply = false
                             stateManager.setKeyboardInputActive(false)
-                        }
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Cancel Reply",
+                        tint = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
                 androidx.compose.foundation.text.BasicTextField(
                     value = replyText,
                     onValueChange = {
@@ -2926,7 +2971,7 @@ private fun ExpandedNotificationContent(
                     Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
                             .background(appAccent)
                             .clickable {
@@ -2991,6 +3036,7 @@ private fun ExpandedNotificationContent(
                                 )
                                 .then(
                                     if (isNothing && !isPrimaryPill) Modifier.border(1.dp, Color(0xFF2E2E2E), RoundedCornerShape(50))
+                                    else if (!isNothing) Modifier.border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
                                     else Modifier
                                 )
                                 .clickable {
@@ -3059,12 +3105,13 @@ private fun ExpandedAmbientContent(
                 fontSize = 32.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = if (isNothing) DotoFontFamily else getCardFont(),
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                 letterSpacing = 1.sp
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = dateText,
-                color = Color.White.copy(alpha = 0.60f),
+                color = Color.White.copy(alpha = 0.68f),
                 fontSize = 13.sp,
                 fontFamily = getCardFont()
             )
@@ -3076,12 +3123,25 @@ private fun ExpandedAmbientContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Dynamic Dot",
-                color = Color.White.copy(alpha = 0.35f),
-                fontSize = 11.sp,
-                fontFamily = getCardFont()
-            )
+            val isNothing = LocalCardTheme.current == IslandTheme.NOTHING
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (isNothing) NothingRed else Color(0xFF30D158))
+                )
+                Text(
+                    text = if (isNothing) "IDLE · READY" else "Dynamic Dot • Ready",
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = getCardFont()
+                )
+            }
 
             Button(
                 onClick = {
@@ -3093,16 +3153,24 @@ private fun ExpandedAmbientContent(
                         context.startActivity(launchIntent)
                     } catch (_: Exception) {}
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF222222)),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.14f)),
+                border = androidx.compose.foundation.BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
+                shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                modifier = Modifier.height(32.dp)
+                modifier = Modifier.height(36.dp)
             ) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Settings",
+                    text = if (isNothing) "SETTINGS" else "Settings",
                     color = Color.White,
                     fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
                     fontFamily = getCardFont()
                 )
             }
@@ -3115,16 +3183,42 @@ private fun ExpandedAmbientContent(
 // ==========================================
 @Composable
 private fun ExpandedGenericContent(task: IslandTask) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = task.id,
-            color = Color.White,
-            fontSize = 15.sp,
-            fontFamily = getCardFont()
-        )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Notifications,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Column {
+            Text(
+                text = "Live Activity",
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = getCardFont()
+            )
+            Text(
+                text = "Active in Dynamic Dot",
+                color = Color.White.copy(alpha = 0.62f),
+                fontSize = 12.sp,
+                fontFamily = getCardFont()
+            )
+        }
     }
 }
 

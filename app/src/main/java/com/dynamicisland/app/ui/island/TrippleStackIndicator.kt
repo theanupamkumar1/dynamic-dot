@@ -40,7 +40,7 @@ fun TrippleStackIndicator(
                 label = "dot_w"
             )
             val color by animateColorAsState(
-                targetValue = if (isSelected) Color.White else Color.White.copy(alpha = 0.35f),
+                targetValue = if (isSelected) Color.White else Color.White.copy(alpha = 0.42f),
                 animationSpec = tween(250),
                 label = "dot_color"
             )
