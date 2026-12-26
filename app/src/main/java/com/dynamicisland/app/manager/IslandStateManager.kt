@@ -576,8 +576,11 @@ class IslandStateManager private constructor() {
 
     private var expandJob: Job? = null
     private var currentExpandTimeoutSeconds: Int? = null
+    private val _isAutoExpanded = MutableStateFlow(false)
+    val isAutoExpanded: StateFlow<Boolean> = _isAutoExpanded.asStateFlow()
 
-    fun expandIsland(autoCollapseSeconds: Int? = null) {
+    fun expandIsland(autoCollapseSeconds: Int? = null, isAutoExpanded: Boolean = false) {
+        _isAutoExpanded.value = isAutoExpanded
         _islandMode.value = IslandMode.EXPANDED
         currentExpandTimeoutSeconds = autoCollapseSeconds
         if (!_isKeyboardInputActive.value) {
@@ -602,6 +605,7 @@ class IslandStateManager private constructor() {
     }
 
     fun collapseIsland() {
+        _isAutoExpanded.value = false
         currentExpandTimeoutSeconds = null
         expandJob?.cancel()
         expandJob = null

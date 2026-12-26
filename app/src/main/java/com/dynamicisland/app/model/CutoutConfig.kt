@@ -87,7 +87,7 @@ data class CutoutConfig(
         const val DEFAULT_LANDSCAPE_POSITION = "top"
 
         fun normalizeLandscapePosition(raw: String?): String = when (raw) {
-            "top", "camera", "hide" -> raw
+            "top", "hide" -> raw
             else -> DEFAULT_LANDSCAPE_POSITION
         }
     }

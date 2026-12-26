@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,7 +19,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -174,9 +177,62 @@ internal fun SettingsModulesTabContent(
             isNothing = isNothing,
             onClick = { activeInfoDialog = "about" }
         )
+        FlagshipDivider(isNothing)
+        SettingsInfoRow(
+            icon = Icons.Default.RestartAlt,
+            title = "Reset All Settings",
+            subtitle = "Restore all dot preferences to default values",
+            isNothing = isNothing,
+            onClick = { activeInfoDialog = "reset" }
+        )
     }
 
-    if (activeInfoDialog != null) {
+    if (activeInfoDialog == "reset") {
+        AlertDialog(
+            onDismissRequest = { activeInfoDialog = null },
+            containerColor = FlagshipColors.card(isNothing),
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Reset All Settings?",
+                    color = FlagshipColors.inkPrimary(isNothing),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                )
+            },
+            text = {
+                Text(
+                    text = "This will restore all Dynamic Dot preferences, gestures, and defaults on this device.",
+                    color = FlagshipColors.inkMuted(isNothing),
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        settingsRepo.resetToDefaults()
+                        activeInfoDialog = null
+                        Toast.makeText(context, "All settings reset to defaults", Toast.LENGTH_SHORT).show()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = FlagshipColors.primaryFill(isNothing),
+                        contentColor = FlagshipColors.primaryText(isNothing)
+                    )
+                ) {
+                    Text("Reset", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { activeInfoDialog = null }) {
+                    Text("Cancel", color = FlagshipColors.inkMuted(isNothing), fontSize = 12.5.sp)
+                }
+            }
+        )
+    } else if (activeInfoDialog != null) {
+        val isPrivacyDialog = activeInfoDialog == "privacy"
         val (dialogTitle, dialogBody) = when (activeInfoDialog) {
             "help" -> "Help & Support" to
                 "• Dot not visible? Ensure the top Power switch is ON and Accessibility Service is enabled.\n\n" +
@@ -207,12 +263,38 @@ internal fun SettingsModulesTabContent(
                 )
             },
             text = {
-                Text(
-                    text = dialogBody,
-                    color = FlagshipColors.inkMuted(isNothing),
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = dialogBody,
+                        color = FlagshipColors.inkMuted(isNothing),
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                    if (isPrivacyDialog) {
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("https://github.com/theanupamkumar1/dynamic-dot/blob/main/PRIVACY_POLICY.md")
+                                        )
+                                    )
+                                } catch (_: Exception) {}
+                            },
+                            border = BorderStroke(1.dp, FlagshipColors.cardBorder(isNothing)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "View Online Privacy Policy",
+                                color = FlagshipColors.inkPrimary(isNothing),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(

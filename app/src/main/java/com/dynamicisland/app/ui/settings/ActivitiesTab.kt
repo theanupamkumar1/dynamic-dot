@@ -190,7 +190,7 @@ internal fun ActivitiesTabContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = !hasNotificationAccess) {
+                .clickable {
                     try {
                         openHighlightedSettings(
                             context,
@@ -617,6 +617,16 @@ internal fun ActivitiesTabContent(
 
         FlagshipDivider(isNothing)
 
+        FlagshipToggleRow(
+            title = "Hide in Notification Panel",
+            subtitle = "Automatically hide the dot when pulling down the shade or quick settings.",
+            checked = config.hideInNotificationPanel,
+            isNothing = isNothing,
+            onCheckedChange = { settingsRepo.updateConfig(config.copy(hideInNotificationPanel = it)) }
+        )
+
+        FlagshipDivider(isNothing)
+
         Text(
             text = "Landscape Mode",
             color = FlagshipColors.inkPrimary(isNothing),
@@ -625,25 +635,17 @@ internal fun ActivitiesTabContent(
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
-            text = "Position at the top or camera cutout, or hide in all landscape apps.",
+            text = "Position at the top or hide in all landscape apps.",
             color = FlagshipColors.inkMuted(isNothing),
             fontSize = 11.5.sp
         )
         Spacer(modifier = Modifier.height(8.dp))
         FlagshipSegmentedControl(
-            options = listOf("Top", "Camera", "Hide All"),
-            selectedIndex = when (config.landscapePosition) {
-                "camera" -> 1
-                "hide" -> 2
-                else -> 0
-            },
+            options = listOf("Top", "Hide All"),
+            selectedIndex = if (config.landscapePosition == "hide") 1 else 0,
             isNothing = isNothing,
             onSelect = { idx ->
-                val mode = when (idx) {
-                    1 -> "camera"
-                    2 -> "hide"
-                    else -> "top"
-                }
+                val mode = if (idx == 1) "hide" else "top"
                 settingsRepo.updateConfig(config.copy(landscapePosition = mode))
             }
         )
@@ -711,14 +713,6 @@ internal fun ActivitiesTabContent(
             icon = Icons.Default.TouchApp,
             isNothing = isNothing,
             onClick = { onOpenSheet(ActiveSheet.GESTURES) }
-        )
-
-        FeatureSheetRow(
-            title = "Battery & Charging",
-            summary = "${if (config.batteryShowWattage) "Wattage readout" else "Basic alert"} • Low <15%",
-            icon = Icons.Default.BatteryChargingFull,
-            isNothing = isNothing,
-            onClick = { onOpenSheet(ActiveSheet.BATTERY) }
         )
 
         FeatureSheetRow(

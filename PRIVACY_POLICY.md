@@ -1,0 +1,38 @@
+# Privacy Policy — Dynamic Dot
+
+**Effective Date:** December 25, 2026  
+**Developer:** Anupam Kumar  
+**Contact:** support@dynamicdot.app
+
+Dynamic Dot is designed with privacy first. All processing happens strictly locally on your device.
+
+## 1. Data Collection & Sharing
+- **No personal data collected:** Dynamic Dot does **not** collect, store on external servers, sell, or share any personal or sensitive user data.
+- **No analytics or third-party tracking SDKs:** Dynamic Dot does not transmit your notifications, messages, contacts, call logs, or usage activity off your device.
+
+## 2. Permissions We Request & Why
+
+### Accessibility Service (`BIND_ACCESSIBILITY_SERVICE`)
+- **Purpose:** Used solely to display the Dynamic Dot overlay above the status bar and handle your tap, long-press, and swipe gestures across apps, as well as detect the active foreground app package name when **Hide in Foreground** is enabled.
+- **Window Content:** `canRetrieveWindowContent` is **disabled (`false`)**. Dynamic Dot does not read screen text, passwords, form fields, or payment content.
+- **Prominent Disclosure:** Shown in-app before redirecting to Android Accessibility Settings.
+
+### Notification Access (`BIND_NOTIFICATION_LISTENER_SERVICE`)
+- **Purpose:** Used solely to display live activities (music playback, messages, timers, rides, deliveries, and alerts) inside the dot and support inline quick replies.
+- **Local Processing:** Notification content is processed only in memory on your device and is never logged externally or transmitted.
+
+### Phone & Call Controls (`READ_PHONE_STATE`, `ANSWER_PHONE_CALLS`) — Optional
+- **Purpose:** Requested only if you enable **Calls on Dot** in Features, to show incoming/active call status and let you answer or end calls from the dot.
+
+### Nearby Devices (`BLUETOOTH_CONNECT`) — Optional
+- **Purpose:** Requested only if you enable **Bluetooth & Earbuds** in Features, to show connected audio device names and battery levels.
+
+### Companion Device Association (`REQUEST_COMPANION_PROFILE_WATCH` / `CompanionDeviceManager`) — Optional
+- **Purpose:** Used only if you enable **Hide Native Android Pop-Ups** to suppress duplicate system heads-up banners.
+
+## 3. Data Retention & Deletion
+- All preferences and cutout calibration presets are stored locally on your device.
+- You can reset all preferences at any time via **Settings → Reset All Settings**, or delete all app data by uninstalling Dynamic Dot.
+
+## 4. Contact
+For questions or privacy requests, email **support@dynamicdot.app**.

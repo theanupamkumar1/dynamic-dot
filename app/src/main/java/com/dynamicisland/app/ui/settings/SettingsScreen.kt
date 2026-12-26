@@ -131,22 +131,12 @@ fun SettingsScreen(
     }
 
     var onboardingCompleted by remember { mutableStateOf(settingsRepo.hasCompletedOnboarding()) }
-    var justCompletedOnboarding by remember { mutableStateOf(false) }
     var showAccessibilityPromptDialog by remember { mutableStateOf(false) }
     var pendingAccessibilityActivation by remember { mutableStateOf(false) }
     var showLiveAlertPromptDialog by remember { mutableStateOf(false) }
     var pendingPlayDemoAfterNotificationAccess by remember { mutableStateOf(false) }
-    var pendingFeaturesGuide by remember { mutableStateOf(false) }
     var showFeaturesGuide by remember { mutableStateOf(false) }
-    var hasShownFeaturesGuide by remember { mutableStateOf(false) }
-
-    LaunchedEffect(pendingFeaturesGuide) {
-        if (pendingFeaturesGuide) {
-            kotlinx.coroutines.delay(5000L)
-            pendingFeaturesGuide = false
-            showFeaturesGuide = true
-        }
-    }
+    var hasShownFeaturesGuide by remember { mutableStateOf(settingsRepo.hasShownFeaturesGuide()) }
     var showAdjustScreen by remember { mutableStateOf(false) }
 
     // First-launch hardware DisplayCutout auto-snap (waits for portrait insets before marking done)
@@ -177,9 +167,6 @@ fun SettingsScreen(
             showAccessibilityPromptDialog = false
             settingsRepo.setServiceActive(true)
             onStartService()
-            if (onboardingCompleted) {
-                justCompletedOnboarding = true
-            }
         }
         if (hasNotificationAccess && pendingPlayDemoAfterNotificationAccess) {
             pendingPlayDemoAfterNotificationAccess = false
@@ -228,8 +215,20 @@ fun SettingsScreen(
     val corePermissionsOk = hasAccessibilityPermission && hasNotificationAccess
     val needsPowerActivation = onboardingCompleted && (!hasAccessibilityPermission || !isServiceActive)
     val needsLiveAlertActivation = onboardingCompleted && hasAccessibilityPermission && isServiceActive && !hasNotificationAccess
-    val isTestingLive = isDemoRunning || (primaryTask != null && primaryTask !is AmbientTask && primaryTask !is CalibrationTask)
-    val isFocusTestGuide = !needsPowerActivation && !needsLiveAlertActivation && justCompletedOnboarding && hasAccessibilityPermission && isServiceActive && hasNotificationAccess && !isTestingLive
+
+    LaunchedEffect(onboardingCompleted, hasAccessibilityPermission, isServiceActive, hasNotificationAccess) {
+        if (onboardingCompleted &&
+            hasAccessibilityPermission &&
+            isServiceActive &&
+            hasNotificationAccess &&
+            !hasShownFeaturesGuide &&
+            !settingsRepo.hasShownFeaturesGuide()
+        ) {
+            hasShownFeaturesGuide = true
+            settingsRepo.markFeaturesGuideShown()
+            showFeaturesGuide = true
+        }
+    }
     val navigateToPermissions: () -> Unit = {
         coroutineScope.launch {
             pagerState.animateScrollToPage(SettingsTab.SETTINGS.ordinal)
@@ -263,7 +262,7 @@ fun SettingsScreen(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            val blockHeaderTouches = isFocusTestGuide || needsLiveAlertActivation || showFeaturesGuide
+            val blockHeaderTouches = needsLiveAlertActivation || showFeaturesGuide
             Box(modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
@@ -334,7 +333,7 @@ fun SettingsScreen(
             ) {
                 HorizontalPager(
                     state = pagerState,
-                    userScrollEnabled = !needsPowerActivation && !needsLiveAlertActivation && !isFocusTestGuide && !showFeaturesGuide,
+                    userScrollEnabled = !needsPowerActivation && !needsLiveAlertActivation && !showFeaturesGuide,
                     modifier = Modifier
                         .fillMaxSize()
                         .then(if (blockPagerTouches) Modifier.blur(8.dp) else Modifier)
@@ -356,7 +355,7 @@ fun SettingsScreen(
                             hasNotificationAccess = hasNotificationAccess,
                             needsPowerActivation = needsPowerActivation,
                             needsLiveAlertActivation = needsLiveAlertActivation,
-                            showTestGuide = justCompletedOnboarding && hasAccessibilityPermission && isServiceActive,
+                            showTestGuide = false,
                             settingsRepo = settingsRepo,
                             stateManager = stateManager,
                             onStartService = onStartService,
@@ -377,14 +376,9 @@ fun SettingsScreen(
                                     scrollStates[SettingsTab.ACTIVITIES]?.animateScrollTo(0)
                                 }
                             },
-                            onDemoStarted = {
-                                if (!hasShownFeaturesGuide) {
-                                    hasShownFeaturesGuide = true
-                                    pendingFeaturesGuide = true
-                                }
-                            },
+                            onDemoStarted = {},
                             onOpenAdjust = { showAdjustScreen = true },
-                            onDismissTestGuide = { justCompletedOnboarding = false }
+                            onDismissTestGuide = { settingsRepo.markDemoGuideShown() }
                         )
                         SettingsTab.ACTIVITIES -> ActivitiesTabContent(
                             context = context,
@@ -448,7 +442,7 @@ fun SettingsScreen(
             )
         }
 
-        val blockNavTouches = needsPowerActivation || needsLiveAlertActivation || isFocusTestGuide
+        val blockNavTouches = needsPowerActivation || needsLiveAlertActivation
         Box(modifier = Modifier.align(Alignment.BottomCenter)) {
             FlagshipFloatingNavBar(
                 selectedTab = selectedTab,

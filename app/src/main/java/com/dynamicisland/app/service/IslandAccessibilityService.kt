@@ -134,6 +134,7 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val eventType = event?.eventType ?: return
         var shadeWindowActive = false
+        var activeWindowsEmpty = true
         if (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
             eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         ) {
@@ -143,6 +144,7 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                 null
             }
             if (!activeWindows.isNullOrEmpty()) {
+                activeWindowsEmpty = false
                 val (_, screenH) = getAccurateScreenSize(getSafeDisplay())
                 val boundsRect = android.graphics.Rect()
                 val hasNotificationShadeWindow = activeWindows.any { win ->
@@ -159,10 +161,9 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                     win.getBoundsInScreen(boundsRect)
                     val isFullHeightSystemShade = boundsRect.height() > (screenH / 2)
                     val isShadeTitle = title.contains("NotificationShade", ignoreCase = true) ||
-                        title.contains("Notification", ignoreCase = true) ||
                         title.contains("Shade", ignoreCase = true) ||
                         title.contains("Quick Settings", ignoreCase = true)
-                    isFullHeightSystemShade || isShadeTitle
+                    isFullHeightSystemShade || (isShadeTitle && boundsRect.height() > (screenH / 3))
                 }
                 shadeWindowActive = hasNotificationShadeWindow
                 stateManager.setNotificationPanelOpen(hasNotificationShadeWindow)
@@ -172,12 +173,20 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
         if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString()
             if (!pkg.isNullOrEmpty()) {
-                currentForegroundPkg = pkg
-                if (pkg != packageName) {
+                val isTransientSystemOrIme = pkg == "com.android.systemui" ||
+                    pkg == "android" ||
+                    pkg == packageName ||
+                    pkg.contains("inputmethod", ignoreCase = true) ||
+                    pkg.contains("keyboard", ignoreCase = true) ||
+                    pkg.contains("permissioncontroller", ignoreCase = true)
+                if (!isTransientSystemOrIme) {
+                    currentForegroundPkg = pkg
                     stateManager.setForegroundPackage(pkg)
                 }
                 if (pkg == "com.android.systemui") {
                     val cls = event.className?.toString().orEmpty()
+                    val textItems = event.text.orEmpty()
+                    val eventText = textItems.joinToString(" ")
                     val isLocked = keyguardManager?.isKeyguardLocked == true
                     val isExcluded = cls.contains("Volume", ignoreCase = true) ||
                         cls.contains("Screenshot", ignoreCase = true) ||
@@ -185,9 +194,13 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                     val isShadeClass = cls.contains("NotificationShade", ignoreCase = true) ||
                         cls.contains("Shade", ignoreCase = true) ||
                         cls.contains("QuickSettings", ignoreCase = true) ||
-                        cls.contains("StatusBar", ignoreCase = true) ||
-                        cls.contains("FrameLayout", ignoreCase = true)
-                    if (!isLocked && !isExcluded && isShadeClass) {
+                        cls.contains("StatusBarWindow", ignoreCase = true)
+                    val isShadeContent = textItems.size >= 5 ||
+                        eventText.contains("Notification shade", ignoreCase = true) ||
+                        eventText.contains("Quick settings", ignoreCase = true) ||
+                        eventText.contains("Wi-Fi", ignoreCase = true) ||
+                        eventText.contains("Bluetooth", ignoreCase = true)
+                    if (!isLocked && !isExcluded && (isShadeContent || (isShadeClass && (shadeWindowActive || activeWindowsEmpty)))) {
                         stateManager.setNotificationPanelOpen(true)
                     }
                 } else if (!shadeWindowActive) {
@@ -619,9 +632,16 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             kotlinx.coroutines.flow.combine(
                 stateManager.islandMode,
                 settingsRepo.configFlow,
-                stateManager.isKeyboardInputActive
-            ) { mode, config, keyboardActive -> Triple(mode, config, keyboardActive) }
-                .collectLatest { (mode, config, keyboardActive) ->
+                stateManager.isKeyboardInputActive,
+                stateManager.isAutoExpanded
+            ) { mode, config, keyboardActive, autoExpanded ->
+                listOf(mode, config, keyboardActive, autoExpanded)
+            }
+                .collectLatest { tuple ->
+                    val mode = tuple[0] as IslandMode
+                    val config = tuple[1] as CutoutConfig
+                    val keyboardActive = tuple[2] as Boolean
+                    val autoExpanded = tuple[3] as Boolean
                     if (isVisibleAndUnlocked) {
                         val isShrinkingFromExpanded =
                             lastAppliedMode == IslandMode.EXPANDED && mode != IslandMode.EXPANDED
@@ -629,7 +649,7 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                             delay(if (config.animationStyle == "expand") 420L else 680L)
                         }
                         lastAppliedMode = mode
-                        applyWindowLayout(mode, config, keyboardActive)
+                        applyWindowLayout(mode, config, keyboardActive, autoExpanded)
                     }
                 }
         }
@@ -661,7 +681,8 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
     private fun applyWindowLayout(
         mode: IslandMode,
         config: CutoutConfig,
-        isKeyboardActive: Boolean = stateManager.isKeyboardInputActive.value
+        isKeyboardActive: Boolean = stateManager.isKeyboardInputActive.value,
+        isAutoExpanded: Boolean = stateManager.isAutoExpanded.value
     ) {
         val params = windowLayoutParams ?: return
         val view = composeView ?: return
@@ -722,9 +743,9 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                 hadFocusWhileTyping = false
             }
             @Suppress("DEPRECATION")
-            params.flags = if (isExpanded && isKeyboardActive) {
-                // Keep touch non-modal and omit FLAG_WATCH_OUTSIDE_TOUCH while typing so
-                // soft-keyboard keystrokes never collapse the reply card.
+            params.flags = if (isExpanded && (isKeyboardActive || isAutoExpanded)) {
+                // Keep touch non-modal and omit FLAG_WATCH_OUTSIDE_TOUCH while typing or auto-expanded
+                // so normal user taps elsewhere never collapse the card prematurely.
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                         WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or

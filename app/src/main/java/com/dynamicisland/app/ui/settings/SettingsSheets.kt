@@ -272,6 +272,7 @@ internal fun SettingsSheetHost(
                                     enableAlertHaptics = enabled
                                 )
                             )
+                            previewVibrationIntensity(context, level)
                         }
                     )
                 }
@@ -348,14 +349,6 @@ internal fun SettingsSheetHost(
                         isNothing = isNothing,
                         onCheckedChange = { settingsRepo.updateConfig(config.copy(ignoreOngoing = it)) }
                     )
-                    FlagshipDivider(isNothing)
-                    FlagshipToggleRow(
-                        title = "Hide in Notification Panel",
-                        subtitle = "Automatically hide the dot when pulling down the shade or quick settings.",
-                        checked = config.hideInNotificationPanel,
-                        isNothing = isNothing,
-                        onCheckedChange = { settingsRepo.updateConfig(config.copy(hideInNotificationPanel = it)) }
-                    )
                 }
                 ActiveSheet.APPS -> AppsSheetBody(
                     context = context,
@@ -385,7 +378,7 @@ internal fun SettingsSheetHost(
                                 autoExpandPackages = if (allowAll) config.autoExpandPackages else updated
                             )
                         )
-                        onSwitchSheet(ActiveSheet.GESTURES)
+                        onDismiss()
                     }
                 )
             }
@@ -848,5 +841,35 @@ private fun AppsSheetBody(
                 fontWeight = FontWeight.SemiBold
             )
         }
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun previewVibrationIntensity(context: Context, intensity: Int) {
+    if (intensity <= 0) return
+    val (durationMs, amplitude) = when (intensity) {
+        1 -> 10L to 45
+        3 -> 45L to 255
+        else -> 24L to 145
+    }
+    try {
+        val vibrator = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager
+            vm?.defaultVibrator
+        } else {
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+        } ?: return
+        if (!vibrator.hasVibrator()) return
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            val attrs = android.os.VibrationAttributes.Builder()
+                .setUsage(android.os.VibrationAttributes.USAGE_TOUCH)
+                .build()
+            vibrator.vibrate(android.os.VibrationEffect.createOneShot(durationMs, amplitude), attrs)
+        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            vibrator.vibrate(android.os.VibrationEffect.createOneShot(durationMs, amplitude))
+        } else {
+            vibrator.vibrate(durationMs)
+        }
+    } catch (_: Exception) {
     }
 }

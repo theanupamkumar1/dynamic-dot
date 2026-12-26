@@ -922,6 +922,42 @@ class IslandNotificationListener : NotificationListenerService() {
             return
         }
 
+        // 4b. Google Play Services Fast Pair / Earbuds battery notifications -> route to BluetoothAlert (and respect enableBluetooth)
+        val gmsChannel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) notification.channelId.orEmpty() else ""
+        val isFastPairEarbuds = pkg == "com.google.android.gms" && (
+            gmsChannel.contains("fast_pair", ignoreCase = true) ||
+                gmsChannel.contains("nearby", ignoreCase = true) ||
+                Regex("""\b(left|right|case)\s+\d{1,3}%""", RegexOption.IGNORE_CASE).containsMatchIn(text) ||
+                (Regex("""\b(buds|pods|earbuds|airpods|headset|headphones|neckband)\b""", RegexOption.IGNORE_CASE).containsMatchIn("$title $text") && text.contains("%"))
+            )
+        if (isFastPairEarbuds) {
+            if (!config.enableBluetooth) return
+            val eventTime = maxOf(sbn.postTime, notification.`when`)
+            val sig = "$eventTime|$title|$text"
+            if (seenNotificationSignatures[sbn.key] == sig) return
+            seenNotificationSignatures[sbn.key] = sig
+            val leftPct = Regex("""\bleft\s+(\d{1,3})%""", RegexOption.IGNORE_CASE)
+                .find(text)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 100)
+            val rightPct = Regex("""\bright\s+(\d{1,3})%""", RegexOption.IGNORE_CASE)
+                .find(text)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 100)
+            val casePct = Regex("""\bcase\s+(\d{1,3})%""", RegexOption.IGNORE_CASE)
+                .find(text)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 100)
+            val overallPct = listOfNotNull(leftPct, rightPct).minOrNull()
+                ?: Regex("""(\d{1,3})%""").find(text)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 100)
+            stateManager.removeTask("bluetooth_alert")
+            stateManager.postTask(
+                EarbudsTask(
+                    deviceName = title.ifBlank { "Earbuds" },
+                    leftBattery = leftPct,
+                    rightBattery = rightPct,
+                    caseBattery = casePct,
+                    overallBattery = overallPct,
+                    isConnected = true
+                )
+            )
+            return
+        }
+
         // 5. General & Messaging Notifications from any allowed app
         if (title.isNotEmpty() || text.isNotEmpty()) {
             val isGroupSummary = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
@@ -1026,7 +1062,7 @@ class IslandNotificationListener : NotificationListenerService() {
                     packageName = pkg
                 ) && !stateManager.isKeyboardInputActive.value
             ) {
-                stateManager.expandIsland(autoCollapseSeconds = if (config.expandedTimeoutSeconds > 0) config.expandedTimeoutSeconds else null)
+                stateManager.expandIsland(autoCollapseSeconds = if (config.expandedTimeoutSeconds > 0) config.expandedTimeoutSeconds else null, isAutoExpanded = true)
             }
         }
         reconcileWithNotificationPanel()

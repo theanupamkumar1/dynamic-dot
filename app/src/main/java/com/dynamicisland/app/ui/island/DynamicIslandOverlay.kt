@@ -110,6 +110,7 @@ fun DynamicIslandOverlay(
     val foregroundPkg by stateManager.foregroundPackage.collectAsState()
     val isNotificationPanelOpen by stateManager.isNotificationPanelOpen.collectAsState()
     val isKeyboardActive by stateManager.isKeyboardInputActive.collectAsState()
+    val isAutoExpanded by stateManager.isAutoExpanded.collectAsState()
     val isSwipeHidden by stateManager.isSwipeHidden.collectAsState()
 
     val localConfig = androidx.compose.ui.platform.LocalConfiguration.current
@@ -442,15 +443,15 @@ fun DynamicIslandOverlay(
         isCalibrating -> snap()
         isExpandStyle && isRenderedExpanded -> spring(dampingRatio = 0.55f, stiffness = 196f)
         isExpandStyle -> spring(dampingRatio = 0.80f, stiffness = 256f)
-        isRenderedExpanded -> spring(dampingRatio = 0.44f, stiffness = 240f)
-        else -> spring(dampingRatio = 0.50f, stiffness = 260f)
+        isRenderedExpanded -> spring(dampingRatio = 0.40f, stiffness = 240f)
+        else -> spring(dampingRatio = 0.44f, stiffness = 260f)
     }
     val heightMorphSpec: FiniteAnimationSpec<androidx.compose.ui.unit.Dp> = when {
         isCalibrating -> snap()
         isExpandStyle && isRenderedExpanded -> spring(dampingRatio = 0.50f, stiffness = 225f)
         isExpandStyle -> spring(dampingRatio = 0.80f, stiffness = 256f)
-        isRenderedExpanded -> spring(dampingRatio = 0.44f, stiffness = 245f)
-        else -> spring(dampingRatio = 0.50f, stiffness = 260f)
+        isRenderedExpanded -> spring(dampingRatio = 0.38f, stiffness = 230f)
+        else -> spring(dampingRatio = 0.44f, stiffness = 260f)
     }
 
     val settledWidth by animateDpAsState(targetValue = fullTargetWidth, animationSpec = widthMorphSpec, label = "island_w")
@@ -582,109 +583,137 @@ fun DynamicIslandOverlay(
             task is FaceUnlockAlert
     }
 
+    val gestureScope = rememberCoroutineScope()
     val collapsedGestureModifier = Modifier.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val startX = down.position.x
             val startY = down.position.y
             var isActionTaken = false
-
-            while (true) {
-                val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull() ?: break
-                val currentX = change.position.x
-                val currentY = change.position.y
-                val diffX = currentX - startX
-                val diffY = currentY - startY
-                val liveTask = currentPrimaryTask
-                val liveConfig = currentConfig
-                val liveCount = currentTaskCount
-
-                // Long press detection: after holding without moving
-                if (!isActionTaken && change.uptimeMillis - down.uptimeMillis > 450L && abs(diffX) < 15f && abs(diffY) < 15f) {
+            val longPressJob = gestureScope.launch {
+                delay(450L)
+                if (!isActionTaken) {
                     isActionTaken = true
-                    change.consume()
-                    if (liveConfig.enableHaptics) {
+                    val liveTask = currentPrimaryTask
+                    val liveConfig = currentConfig
+                    if (liveConfig.enableHaptics || liveConfig.vibrationIntensity > 0) {
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        triggerSubtleAlertHaptic(context, maxOf(liveConfig.vibrationIntensity, 1))
                     }
                     when (liveConfig.longPressAction) {
                         0 -> stateManager.onIslandTapped()
                         1 -> stateManager.expandIsland(autoCollapseSeconds = if (liveConfig.expandedTimeoutSeconds > 0) liveConfig.expandedTimeoutSeconds else null)
                         2 -> liveTask?.takeIf { it !is AmbientTask }?.let { stateManager.dismissTaskByUser(it.id) }
                     }
-                    break
                 }
+            }
 
-                // Downward drag to expand
-                if (!isActionTaken && diffY > 20f && diffY > abs(diffX)) {
-                    isActionTaken = true
-                    change.consume()
-                    if (liveConfig.enableHaptics) {
-                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    }
-                    stateManager.expandIsland(autoCollapseSeconds = if (liveConfig.expandedTimeoutSeconds > 0) liveConfig.expandedTimeoutSeconds else null)
-                    break
-                }
+            try {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull() ?: break
+                    val currentX = change.position.x
+                    val currentY = change.position.y
+                    val diffX = currentX - startX
+                    val diffY = currentY - startY
+                    val liveTask = currentPrimaryTask
+                    val liveConfig = currentConfig
+                    val liveCount = currentTaskCount
 
-                // Upward swipe: always dismiss active pill task immediately
-                if (!isActionTaken && diffY < -20f && abs(diffY) > abs(diffX) && liveTask != null && liveTask !is AmbientTask) {
-                    isActionTaken = true
-                    change.consume()
-                    if (liveConfig.enableHaptics) {
-                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    if (abs(diffX) > 15f || abs(diffY) > 15f) {
+                        longPressJob.cancel()
                     }
-                    closeMotionKind = if (liveCount <= 1) 2 else 0
-                    stateManager.dismissTaskByUser(liveTask.id)
-                    break
-                }
 
-                // Horizontal swipe: if Right Swipe Action == Hide (1), swiping right collapses & hides the pill (swipe left to reveal)
-                if (!isActionTaken && abs(diffX) > 22f && abs(diffX) > abs(diffY) && liveTask != null && liveTask !is AmbientTask) {
-                    isActionTaken = true
-                    change.consume()
-                    if (liveConfig.rightSwipeAction == 1 && diffX > 0f) {
-                        if (liveConfig.enableHaptics) {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        }
-                        closeMotionKind = 0
-                        stateManager.setSwipeHidden(true)
-                        break
+                    if (isActionTaken) {
+                        if (!change.pressed) break
+                        continue
                     }
-                    val shouldDismiss = NotificationFilterHelper.shouldDismissOnHorizontalSwipe(
-                        swipeDismissEnabled = liveConfig.enableSwipeDismiss,
-                        taskCount = liveCount,
-                        isTransientOrNotification = isTransientOrNotification(liveTask)
-                    )
-                    if (shouldDismiss) {
-                        if (liveConfig.enableHaptics) {
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        }
-                        closeMotionKind = if (liveCount <= 1) (if (diffX < 0f) -1 else 1) else 0
-                        stateManager.dismissTaskByUser(liveTask.id)
-                    } else if (liveCount > 1) {
-                        if (liveConfig.enableHaptics) {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        }
-                        stateManager.cycleStackedTasks(forward = diffX < 0)
-                    }
-                    break
-                }
 
-                // Finger lifted (UP) or gesture completed:
-                if (!change.pressed) {
-                    if (!isActionTaken && !change.isConsumed) {
+                    // Downward drag to expand
+                    if (diffY > 20f && diffY > abs(diffX)) {
+                        isActionTaken = true
+                        longPressJob.cancel()
                         change.consume()
                         if (liveConfig.enableHaptics) {
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            triggerSubtleAlertHaptic(context, liveConfig.vibrationIntensity)
                         }
-                        when (liveConfig.singleTapAction) {
-                            0 -> stateManager.onIslandTapped()
-                            1 -> stateManager.expandIsland(autoCollapseSeconds = if (liveConfig.expandedTimeoutSeconds > 0) liveConfig.expandedTimeoutSeconds else null)
-                            else -> {}
-                        }
+                        stateManager.expandIsland(autoCollapseSeconds = if (liveConfig.expandedTimeoutSeconds > 0) liveConfig.expandedTimeoutSeconds else null)
+                        break
                     }
-                    break
+
+                    // Upward swipe: always dismiss active pill task immediately (even when multiple tasks are stacked)
+                    if (diffY < -12f && abs(diffY) > abs(diffX) * 1.1f && liveTask != null && liveTask !is AmbientTask) {
+                        isActionTaken = true
+                        longPressJob.cancel()
+                        change.consume()
+                        if (liveConfig.enableHaptics) {
+                            triggerSubtleAlertHaptic(context, liveConfig.vibrationIntensity)
+                        }
+                        closeMotionKind = if (liveCount <= 1) 2 else 0
+                        stateManager.dismissTaskByUser(liveTask.id)
+                        break
+                    }
+
+                    // Horizontal swipe: if Right Swipe Action == Hide (1), swiping right collapses & hides the pill (swipe left to reveal)
+                    if (abs(diffX) > 22f && abs(diffX) > abs(diffY) && liveTask != null && liveTask !is AmbientTask) {
+                        isActionTaken = true
+                        longPressJob.cancel()
+                        change.consume()
+                        if (liveConfig.rightSwipeAction == 1 && diffX > 0f) {
+                            if (liveConfig.enableHaptics) {
+                                triggerSubtleAlertHaptic(context, liveConfig.vibrationIntensity)
+                            }
+                            closeMotionKind = 0
+                            stateManager.setSwipeHidden(true)
+                            break
+                        }
+                        val shouldDismiss = NotificationFilterHelper.shouldDismissOnHorizontalSwipe(
+                            swipeDismissEnabled = liveConfig.enableSwipeDismiss,
+                            taskCount = liveCount,
+                            isTransientOrNotification = isTransientOrNotification(liveTask)
+                        )
+                        if (shouldDismiss) {
+                            if (liveConfig.enableHaptics) {
+                                triggerSubtleAlertHaptic(context, liveConfig.vibrationIntensity)
+                            }
+                            closeMotionKind = if (liveCount <= 1) (if (diffX < 0f) -1 else 1) else 0
+                            stateManager.dismissTaskByUser(liveTask.id)
+                        } else if (liveCount > 1) {
+                            if (liveConfig.enableHaptics) {
+                                triggerSubtleAlertHaptic(context, liveConfig.vibrationIntensity)
+                            }
+                            stateManager.cycleStackedTasks(forward = diffX < 0)
+                        }
+                        break
+                    }
+
+                    // Finger lifted (UP) or gesture completed:
+                    if (!change.pressed) {
+                        longPressJob.cancel()
+                        if (!isActionTaken && diffY < -10f && abs(diffY) > abs(diffX) && liveTask != null && liveTask !is AmbientTask) {
+                            isActionTaken = true
+                            change.consume()
+                            if (liveConfig.enableHaptics) {
+                                triggerSubtleAlertHaptic(context, liveConfig.vibrationIntensity)
+                            }
+                            closeMotionKind = if (liveCount <= 1) 2 else 0
+                            stateManager.dismissTaskByUser(liveTask.id)
+                        } else if (!isActionTaken && !change.isConsumed) {
+                            change.consume()
+                            if (liveConfig.enableHaptics) {
+                                triggerSubtleAlertHaptic(context, liveConfig.vibrationIntensity)
+                            }
+                            when (liveConfig.singleTapAction) {
+                                0 -> stateManager.onIslandTapped()
+                                1 -> stateManager.expandIsland(autoCollapseSeconds = if (liveConfig.expandedTimeoutSeconds > 0) liveConfig.expandedTimeoutSeconds else null)
+                                else -> {}
+                            }
+                        }
+                        break
+                    }
                 }
+            } finally {
+                longPressJob.cancel()
             }
         }
     }
@@ -715,8 +744,9 @@ fun DynamicIslandOverlay(
                 // Upward swipe anywhere on the expanded card (even over clickable rows/buttons) collapses it
                 if (diffY < -30f && abs(diffY) > abs(diffX)) {
                     change.consume()
-                    if (liveConfig.enableHaptics) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    if (liveConfig.enableHaptics || liveConfig.vibrationIntensity > 0) {
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        triggerSubtleAlertHaptic(context, maxOf(liveConfig.vibrationIntensity, 1))
                     }
                     stateManager.collapseIsland()
                     break
@@ -725,8 +755,9 @@ fun DynamicIslandOverlay(
                 // Horizontal swipe on expanded card: Remove from island AND stop that task/activity!
                 if (abs(diffX) > 48f && abs(diffX) > abs(diffY) * 1.25f) {
                     change.consume()
-                    if (liveConfig.enableHaptics) {
+                    if (liveConfig.enableHaptics || liveConfig.vibrationIntensity > 0) {
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        triggerSubtleAlertHaptic(context, maxOf(liveConfig.vibrationIntensity, 1))
                     }
                     closeMotionKind = if (currentTaskCount <= 1) (if (diffX < 0f) -1 else 1) else 0
                     stateManager.stopAndDismissActiveTask()
@@ -741,11 +772,11 @@ fun DynamicIslandOverlay(
         }
     }
 
-    val outsideTapModifier = if (isExpanded) {
+    val outsideTapModifier = if (isExpanded && !isAutoExpanded) {
         Modifier.pointerInput(Unit) {
             detectTapGestures {
                 if (config.enableHaptics) {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    triggerSubtleAlertHaptic(context, config.vibrationIntensity)
                 }
                 stateManager.collapseIsland()
             }
@@ -1137,9 +1168,9 @@ private val MotionCloseHeightEasing = Easing { t -> 1f - sampleLinearCurve(MOTIO
 private fun triggerSubtleAlertHaptic(context: android.content.Context, intensity: Int = 2) {
     if (intensity <= 0) return
     val (durationMs, amplitude) = when (intensity) {
-        1 -> 12L to 45
-        3 -> 26L to 200
-        else -> 18L to 110
+        1 -> 10L to 45
+        3 -> 45L to 255
+        else -> 24L to 145
     }
     try {
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1149,7 +1180,12 @@ private fun triggerSubtleAlertHaptic(context: android.content.Context, intensity
             context.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
         } ?: return
         if (!vibrator.hasVibrator()) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val attrs = android.os.VibrationAttributes.Builder()
+                .setUsage(android.os.VibrationAttributes.USAGE_TOUCH)
+                .build()
+            vibrator.vibrate(android.os.VibrationEffect.createOneShot(durationMs, amplitude), attrs)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             vibrator.vibrate(android.os.VibrationEffect.createOneShot(durationMs, amplitude))
         } else {
             vibrator.vibrate(durationMs)

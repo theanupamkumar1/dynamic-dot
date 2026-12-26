@@ -190,6 +190,26 @@ class SettingsRepository(context: Context) {
         prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, true).commit()
     }
 
+    fun hasShownDemoGuide(): Boolean {
+        return uiPrefs.getBoolean(KEY_DEMO_GUIDE_SHOWN, false) ||
+            prefs.getBoolean(KEY_DEMO_GUIDE_SHOWN, false)
+    }
+
+    fun markDemoGuideShown() {
+        uiPrefs.edit().putBoolean(KEY_DEMO_GUIDE_SHOWN, true).apply()
+        prefs.edit().putBoolean(KEY_DEMO_GUIDE_SHOWN, true).apply()
+    }
+
+    fun hasShownFeaturesGuide(): Boolean {
+        return uiPrefs.getBoolean(KEY_FEATURES_GUIDE_SHOWN, false) ||
+            prefs.getBoolean(KEY_FEATURES_GUIDE_SHOWN, false)
+    }
+
+    fun markFeaturesGuideShown() {
+        uiPrefs.edit().putBoolean(KEY_FEATURES_GUIDE_SHOWN, true).apply()
+        prefs.edit().putBoolean(KEY_FEATURES_GUIDE_SHOWN, true).apply()
+    }
+
     fun saveCurrentAsCustomPreset(name: String): CustomPreset {
         val current = _configFlow.value
         val newPreset = CustomPreset(
@@ -436,6 +456,8 @@ class SettingsRepository(context: Context) {
     companion object {
         private const val PREFS_NAME = "dynamic_island_settings"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+        private const val KEY_DEMO_GUIDE_SHOWN = "demo_guide_shown"
+        private const val KEY_FEATURES_GUIDE_SHOWN = "features_guide_shown"
         private const val KEY_SERVICE_ACTIVE = "service_active"
         private const val KEY_POSITION = "position"
         private const val KEY_OFFSET_X = "offset_x"
