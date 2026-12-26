@@ -724,7 +724,6 @@ private fun SmallStepCircleButton(
 internal fun FlagshipTopHeader(
     theme: IslandTheme,
     isServiceActive: Boolean,
-    statusSubtitle: String,
     highlightPowerSwitch: Boolean = false,
     onToggleService: (Boolean) -> Unit
 ) {
@@ -761,14 +760,6 @@ internal fun FlagshipTopHeader(
                         .size(6.dp)
                         .clip(CircleShape)
                         .background(statusDotColor)
-                )
-                Text(
-                    text = statusSubtitle,
-                    color = FlagshipColors.inkMuted(isNothing),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
-                    letterSpacing = 0.9.sp
                 )
             }
         }

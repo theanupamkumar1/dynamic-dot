@@ -276,7 +276,6 @@ fun SettingsScreen(
                     FlagshipTopHeader(
                         theme = config.theme,
                         isServiceActive = isServiceActive && hasAccessibilityPermission,
-                        statusSubtitle = headerSubtitle,
                         highlightPowerSwitch = needsPowerActivation,
                         onToggleService = { active ->
                             if (active) {
