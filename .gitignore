@@ -63,3 +63,7 @@ release-keystore.jks
 *.jks
 *.keystore
 keystore.properties
+.agent/
+.agents/
+PRODUCT.md
+DESIGN.md
