@@ -954,7 +954,7 @@ private fun NothingCompactPillContent(
                         color = Color.White,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Default
+                        fontFamily = DotoFontFamily
                     )
                 }
             }
@@ -980,7 +980,7 @@ private fun NothingCompactPillContent(
                     color = Color.White,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Default,
+                    fontFamily = DotoFontFamily,
                     style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                     maxLines = 1,
                     softWrap = false,
@@ -1003,7 +1003,7 @@ private fun NothingCompactPillContent(
                 color = if (task.isRunning) Color.White else Color(0xFFA1A1AA),
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Default,
+                fontFamily = DotoFontFamily,
                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                 maxLines = 1,
                 softWrap = false,
@@ -1044,7 +1044,7 @@ private fun NothingCompactPillContent(
                     color = Color.White,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Default,
+                    fontFamily = DotoFontFamily,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip
@@ -1078,7 +1078,7 @@ private fun NothingCompactPillContent(
                 color = Color.White,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Default,
+                fontFamily = DotoFontFamily,
                 maxLines = 1,
                 softWrap = false
             )
@@ -1103,7 +1103,7 @@ private fun NothingCompactPillContent(
                 color = Color.White,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Default,
+                fontFamily = DotoFontFamily,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Clip
@@ -1150,7 +1150,7 @@ private fun NothingCompactPillContent(
                 color = Color.White,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Default,
+                fontFamily = DotoFontFamily,
                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                 maxLines = 1
             )
@@ -1172,7 +1172,7 @@ private fun NothingCompactPillContent(
                     color = Color.White,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Default,
+                    fontFamily = DotoFontFamily,
                     style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                 )
             } else {
@@ -1196,7 +1196,7 @@ private fun NothingCompactPillContent(
                     color = Color.White,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Default,
+                    fontFamily = DotoFontFamily,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip
@@ -1265,7 +1265,7 @@ private fun NothingCompactPillContent(
                 color = Color.White,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Default,
+                fontFamily = DotoFontFamily,
                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
             )
         }
