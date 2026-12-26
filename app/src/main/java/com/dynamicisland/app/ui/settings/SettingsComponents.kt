@@ -746,22 +746,6 @@ internal fun FlagshipTopHeader(
                 letterSpacing = if (isNothing) 0.5.sp else (-0.3).sp,
                 fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
             )
-            val statusDotColor = when {
-                !isServiceActive -> FlagshipColors.inkMuted(isNothing).copy(alpha = 0.55f)
-                isNothing -> FlagshipColors.NothingRed
-                else -> FlagshipColors.successText(false)
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(statusDotColor)
-                )
-            }
         }
 
         val powerBg by animateColorAsState(
