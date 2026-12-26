@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,7 +48,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -581,7 +585,8 @@ private fun PowerActivationGuideTip(
                     if (isNothing) Modifier.border(1.dp, FlagshipColors.cardBorder(true), RoundedCornerShape(16.dp))
                     else Modifier
                 )
-                .clickable(onClick = onClick)
+                .semantics(mergeDescendants = true) { role = Role.Button }
+                .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -620,7 +625,8 @@ private fun FeaturesGuideTip(
                 if (isNothing) Modifier.border(1.dp, FlagshipColors.cardBorder(true), RoundedCornerShape(16.dp))
                 else Modifier
             )
-            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) { role = Role.Button }
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -629,7 +635,15 @@ private fun FeaturesGuideTip(
             color = if (isNothing) FlagshipColors.inkPrimary(true) else FlagshipColors.canvas(false),
             fontSize = 12.sp,
             fontWeight = FontWeight.ExtraBold,
-            fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+            fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = if (isNothing) Color.White else FlagshipColors.canvas(false),
+            modifier = Modifier.size(16.dp)
         )
     }
 }

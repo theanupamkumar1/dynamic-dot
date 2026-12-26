@@ -71,8 +71,11 @@ internal object FlagshipColors {
     private val RegularBg = Color(0xFFF7F5F2)
     private val RegularSurface = Color(0xFFEFE5DC)
     private val RegularAccent = Color(0xFFC84B31)
+    private val RegularAccentText = Color(0xFFB23E26)
     private val RegularInk = Color(0xFF111218)
     private val RegularMuted = Color(0xFF645E58)
+    private val RegularSuccess = Color(0xFF15803D)
+    private val RegularDanger = Color(0xFFB91C1C)
 
     // Dot Matrix Theme: Authentic OLED Monochrome + Surgical Red (#000000 / #111113 / #1A1A1E / #FFFFFF / #D71921)
     private val DotBg = Color(0xFF000000)
@@ -80,9 +83,11 @@ internal object FlagshipColors {
     private val DotWell = Color(0xFF1A1A1E)
     private val DotBorder = Color(0xFF26262A)
     private val DotRed = Color(0xFFD71921)
+    private val DotRedText = Color(0xFFFF5A5F)
     private val DotInk = Color(0xFFFFFFFF)
     private val DotMuted = Color(0xFF8E8E93)
     private val DotUnfilled = Color(0xFF3A3A40)
+    private val DotSuccess = Color(0xFF22C55E)
 
     val NothingRed = DotRed
     val AccentYellow = DotRed
@@ -100,7 +105,10 @@ internal object FlagshipColors {
 
     fun accentPrimary(isNothing: Boolean) = if (isNothing) DotRed else RegularAccent
     fun accentHighlight(isNothing: Boolean) = if (isNothing) DotRed else RegularAccent
-    fun accentText(isNothing: Boolean) = if (isNothing) DotInk else RegularAccent
+    fun accentText(isNothing: Boolean) = if (isNothing) DotInk else RegularAccentText
+    fun accentTextColored(isNothing: Boolean) = if (isNothing) DotRedText else RegularAccentText
+    fun successText(isNothing: Boolean) = if (isNothing) DotSuccess else RegularSuccess
+    fun dangerText(isNothing: Boolean) = if (isNothing) DotRedText else RegularDanger
     fun accentOnPrimary(isNothing: Boolean) = Color.White
     fun primaryFill(isNothing: Boolean) = if (isNothing) DotInk else RegularAccent
     fun primaryText(isNothing: Boolean) = if (isNothing) Color.Black else Color.White
@@ -221,7 +229,7 @@ internal fun FeatureSheetRow(
             .clip(RoundedCornerShape(24.dp))
             .background(FlagshipColors.card(isNothing))
             .border(BorderStroke(1.dp, FlagshipColors.cardBorder(isNothing)), RoundedCornerShape(24.dp))
-            .clickable { onClick() }
+            .clickable(role = Role.Button) { onClick() }
             .padding(16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -470,6 +478,7 @@ internal fun FlagshipSegmentedControl(
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = 40.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .then(
                         if (selected) {
@@ -542,10 +551,11 @@ internal fun FlagshipCapsuleSlider(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 SmallStepCircleButton(
                     symbol = "−",
+                    contentDescription = "Decrease $label",
                     isNothing = isNothing,
                     onClick = {
                         val next = (displayInt - 1).toFloat().coerceIn(valueRange.start, valueRange.endInclusive)
@@ -559,11 +569,13 @@ internal fun FlagshipCapsuleSlider(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.width(56.dp)
                 )
                 SmallStepCircleButton(
                     symbol = "+",
+                    contentDescription = "Increase $label",
                     isNothing = isNothing,
                     onClick = {
                         val next = (displayInt + 1).toFloat().coerceIn(valueRange.start, valueRange.endInclusive)
@@ -675,24 +687,36 @@ internal fun FlagshipCapsuleSlider(
 @Composable
 private fun SmallStepCircleButton(
     symbol: String,
+    contentDescription: String,
     isNothing: Boolean,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
-            .size(26.dp)
+            .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
             .clip(CircleShape)
-            .background(FlagshipColors.innerWell(isNothing))
-            .border(1.dp, FlagshipColors.cardBorder(isNothing), CircleShape)
-            .clickable { onClick() },
+            .semantics {
+                this.contentDescription = contentDescription
+                role = Role.Button
+            }
+            .clickable(role = Role.Button) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = symbol,
-            color = FlagshipColors.inkPrimary(isNothing),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(FlagshipColors.innerWell(isNothing))
+                .border(1.dp, FlagshipColors.cardBorder(isNothing), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = symbol,
+                color = FlagshipColors.inkPrimary(isNothing),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 
@@ -710,18 +734,44 @@ internal fun FlagshipTopHeader(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "Dynamic Dot",
-            color = FlagshipColors.inkPrimary(isNothing),
-            fontSize = if (isNothing) 22.sp else 25.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = if (isNothing) 0.5.sp else (-0.3).sp,
-            fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Dynamic Dot",
+                color = FlagshipColors.inkPrimary(isNothing),
+                fontSize = if (isNothing) 22.sp else 25.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = if (isNothing) 0.5.sp else (-0.3).sp,
+                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+            )
+            val statusDotColor = when {
+                !isServiceActive -> FlagshipColors.inkMuted(isNothing).copy(alpha = 0.55f)
+                isNothing -> FlagshipColors.NothingRed
+                else -> FlagshipColors.successText(false)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(statusDotColor)
+                )
+                Text(
+                    text = statusSubtitle,
+                    color = FlagshipColors.inkMuted(isNothing),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
+                    letterSpacing = 0.9.sp
+                )
+            }
+        }
 
         val powerBg by animateColorAsState(
             targetValue = when {
@@ -741,15 +791,15 @@ internal fun FlagshipTopHeader(
         )
         val powerContentColor = when {
             isServiceActive && isNothing -> Color.White
-            isServiceActive -> FlagshipColors.accentPrimary(false)
+            isServiceActive -> FlagshipColors.accentTextColored(false)
             else -> FlagshipColors.inkMuted(isNothing)
         }
 
         Row(
             modifier = Modifier
-                .height(38.dp)
+                .height(44.dp)
                 .then(
-                    if (highlightPowerSwitch) Modifier.shadow(10.dp, RoundedCornerShape(50))
+                    if (highlightPowerSwitch) Modifier.shadow(8.dp, RoundedCornerShape(50))
                     else Modifier
                 )
                 .clip(RoundedCornerShape(50))
@@ -759,14 +809,19 @@ internal fun FlagshipTopHeader(
                     color = if (highlightPowerSwitch) FlagshipColors.accentHighlight(isNothing) else powerBorder,
                     shape = RoundedCornerShape(50)
                 )
-                .clickable { onToggleService(!isServiceActive) }
-                .padding(horizontal = 14.dp),
+                .semantics(mergeDescendants = true) {
+                    role = Role.Switch
+                    stateDescription = if (isServiceActive) "On" else "Off"
+                    contentDescription = "Dynamic Dot service"
+                }
+                .clickable(role = Role.Switch) { onToggleService(!isServiceActive) }
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.PowerSettingsNew,
-                contentDescription = if (isServiceActive) "Turn off Dynamic Dot" else "Turn on Dynamic Dot",
+                contentDescription = null,
                 tint = powerContentColor,
                 modifier = Modifier.size(16.dp)
             )
@@ -807,7 +862,7 @@ internal fun FlagshipFloatingNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .shadow(12.dp, RoundedCornerShape(26.dp))
+                .shadow(if (isNothing) 0.dp else 8.dp, RoundedCornerShape(26.dp))
                 .clip(RoundedCornerShape(26.dp))
                 .background(FlagshipColors.card(isNothing))
                 .border(
@@ -824,6 +879,7 @@ internal fun FlagshipFloatingNavBar(
                 Row(
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(20.dp))
                         .then(
                             when {
@@ -833,14 +889,19 @@ internal fun FlagshipFloatingNavBar(
                                 else -> Modifier
                             }
                         )
-                        .clickable { onSelectTab(tab) }
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Tab
+                            selected = active
+                            contentDescription = tab.label
+                        }
+                        .clickable(role = Role.Tab) { onSelectTab(tab) }
                         .padding(vertical = 10.dp, horizontal = 8.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = tab.icon,
-                        contentDescription = tab.label,
+                        contentDescription = null,
                         tint = if (active) FlagshipColors.primaryText(isNothing) else FlagshipColors.inkMuted(isNothing),
                         modifier = Modifier.size(16.dp)
                     )

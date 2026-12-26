@@ -1,5 +1,6 @@
 package com.dynamicisland.app.ui.island
 
+import android.animation.ValueAnimator
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -207,6 +208,10 @@ fun DynamicIslandOverlay(
             if (primaryTask is CalibrationTask) {
                 openW.snapTo(1f)
                 openH.snapTo(1f)
+            } else if (!ValueAnimator.areAnimatorsEnabled()) {
+                // Honor system "Remove animations" accessibility setting
+                openW.snapTo(1f)
+                openH.snapTo(1f)
             } else if (config.animationStyle == "expand") {
                 launch { openH.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
                 openW.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
@@ -216,7 +221,10 @@ fun DynamicIslandOverlay(
                 openW.animateTo(1f, tween(durationMillis = 720, easing = MotionOpenWidthEasing))
             }
         } else if (isRenderable) {
-            when (closeMotionKind) {
+            if (!ValueAnimator.areAnimatorsEnabled()) {
+                openW.snapTo(0f)
+                openH.snapTo(0f)
+            } else when (closeMotionKind) {
                 -1, 1 -> {
                     val targetX = if (closeMotionKind < 0) -260f else 260f
                     launch { exitAlpha.animateTo(0f, tween(200, easing = FastOutSlowInEasing)) }

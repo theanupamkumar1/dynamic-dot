@@ -28,6 +28,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -212,6 +216,7 @@ internal fun HomeTabContent(
     ) {
         VisualThemeCard(
             title = "Regular",
+            subtitle = "Warm & fluid",
             selected = config.theme == IslandTheme.REGULAR,
             isDotMatrixCard = false,
             isNothingHost = isNothing,
@@ -220,6 +225,7 @@ internal fun HomeTabContent(
         )
         VisualThemeCard(
             title = "DOT MATRIX",
+            subtitle = "OLED monochrome",
             selected = config.theme == IslandTheme.NOTHING,
             isDotMatrixCard = true,
             isNothingHost = isNothing,
@@ -251,7 +257,11 @@ internal fun HomeTabContent(
                         ),
                         RoundedCornerShape(22.dp)
                     )
-                    .clickable(enabled = !isAnyHomeFocus) {
+                    .semantics(mergeDescendants = true) {
+                        role = Role.RadioButton
+                        this.selected = selected
+                    }
+                    .clickable(enabled = !isAnyHomeFocus, role = Role.RadioButton) {
                         settingsRepo.applyExperienceMode(mode.id)
                     }
                     .padding(14.dp),
@@ -305,8 +315,8 @@ internal fun HomeTabContent(
                             ) {
                                 Text(
                                     text = mode.badge,
-                                    color = if (selected && !isNothing) FlagshipColors.accentHighlight(false) else FlagshipColors.inkMuted(isNothing),
-                                    fontSize = 8.5.sp,
+                                    color = if (selected && !isNothing) FlagshipColors.accentTextColored(false) else FlagshipColors.inkMuted(isNothing),
+                                    fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace
                                 )
@@ -459,7 +469,7 @@ internal fun HomeTabContent(
                         Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(22.dp))
                     } else Modifier
                 )
-                .clickable(enabled = !needsPowerActivation && !needsLiveAlertActivation) {
+                .clickable(enabled = !needsPowerActivation && !needsLiveAlertActivation, role = Role.Button) {
                     onDismissTestGuide()
                     if (!hasAccessibilityPermission) {
                         onRequestPowerActivation()
@@ -512,7 +522,7 @@ internal fun HomeTabContent(
                 .clip(RoundedCornerShape(22.dp))
                 .background(FlagshipColors.card(isNothing))
                 .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(22.dp))
-                .clickable(enabled = !isAnyHomeFocus) { onOpenAdjust() },
+                .clickable(enabled = !isAnyHomeFocus, role = Role.Button) { onOpenAdjust() },
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -537,6 +547,7 @@ internal fun HomeTabContent(
 @Composable
 private fun VisualThemeCard(
     title: String,
+    subtitle: String,
     selected: Boolean,
     isDotMatrixCard: Boolean,
     isNothingHost: Boolean,
@@ -550,7 +561,11 @@ private fun VisualThemeCard(
             .clip(RoundedCornerShape(22.dp))
             .background(FlagshipColors.card(isNothingHost))
             .border(BorderStroke(if (selected) 1.8.dp else 1.dp, borderColor), RoundedCornerShape(22.dp))
-            .clickable { onClick() }
+            .semantics(mergeDescendants = true) {
+                role = Role.RadioButton
+                this.selected = selected
+            }
+            .clickable(role = Role.RadioButton) { onClick() }
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -607,13 +622,24 @@ private fun VisualThemeCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = title,
-                color = FlagshipColors.inkPrimary(isNothingHost),
-                fontSize = if (isDotMatrixCard) 11.5.sp else 13.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = if (isDotMatrixCard) FontFamily.Monospace else FontFamily.Default
-            )
+            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                Text(
+                    text = title,
+                    color = FlagshipColors.inkPrimary(isNothingHost),
+                    fontSize = if (isDotMatrixCard) 11.5.sp else 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = if (isDotMatrixCard) FontFamily.Monospace else FontFamily.Default,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    color = FlagshipColors.inkMuted(isNothingHost),
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Box(
                 modifier = Modifier
                     .size(18.dp)
@@ -629,7 +655,7 @@ private fun VisualThemeCard(
                 if (selected) {
                     Icon(
                         imageVector = Icons.Default.Check,
-                        contentDescription = "Selected",
+                        contentDescription = null,
                         tint = FlagshipColors.primaryText(isNothingHost),
                         modifier = Modifier.size(11.dp)
                     )

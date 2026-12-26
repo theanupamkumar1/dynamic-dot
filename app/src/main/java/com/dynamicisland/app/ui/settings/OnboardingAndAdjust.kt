@@ -1,6 +1,7 @@
 package com.dynamicisland.app.ui.settings
 
 import android.view.View
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Bolt
@@ -66,6 +68,7 @@ internal fun AccessibilityPermissionDialog(
     onDismiss: () -> Unit,
     onAllow: () -> Unit
 ) {
+    val successColor = FlagshipColors.successText(isNothing)
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = FlagshipColors.card(isNothing),
@@ -75,13 +78,13 @@ internal fun AccessibilityPermissionDialog(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF22C55E).copy(alpha = 0.16f)),
+                    .background(successColor.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.AccessibilityNew,
                     contentDescription = null,
-                    tint = Color(0xFF22C55E),
+                    tint = successColor,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -101,11 +104,11 @@ internal fun AccessibilityPermissionDialog(
                 Text(
                     text = buildAnnotatedString {
                         append("Dynamic Dot needs Accessibility Service solely to ")
-                        withStyle(SpanStyle(color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)) {
+                        withStyle(SpanStyle(color = successColor, fontWeight = FontWeight.Bold)) {
                             append("display the interactive dot above your status bar")
                         }
                         append(" and ")
-                        withStyle(SpanStyle(color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)) {
+                        withStyle(SpanStyle(color = successColor, fontWeight = FontWeight.Bold)) {
                             append("respond to your taps and swipes")
                         }
                         append(" across apps and check system window bounds (such as the notification shade), without reading screen text or personal content.")
@@ -127,7 +130,7 @@ internal fun AccessibilityPermissionDialog(
                     Icon(
                         imageVector = Icons.Default.VerifiedUser,
                         contentDescription = null,
-                        tint = Color(0xFF22C55E),
+                        tint = successColor,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -208,6 +211,7 @@ internal fun LiveAlertPermissionDialog(
         }
     }
 
+    val successColor = FlagshipColors.successText(isNothing)
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = FlagshipColors.card(isNothing),
@@ -217,13 +221,13 @@ internal fun LiveAlertPermissionDialog(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF22C55E).copy(alpha = 0.16f)),
+                    .background(successColor.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.NotificationsActive,
                     contentDescription = null,
-                    tint = Color(0xFF22C55E),
+                    tint = successColor,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -326,7 +330,7 @@ internal fun LiveAlertPermissionDialog(
                 Text(
                     text = buildAnnotatedString {
                         append("Dynamic Dot needs Live Alert access solely to ")
-                        withStyle(SpanStyle(color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)) {
+                        withStyle(SpanStyle(color = successColor, fontWeight = FontWeight.Bold)) {
                             append("show active music, messages, rides, timers, and more")
                         }
                         append(" in the dot.")
@@ -349,7 +353,7 @@ internal fun LiveAlertPermissionDialog(
                     Icon(
                         imageVector = Icons.Default.VerifiedUser,
                         contentDescription = null,
-                        tint = Color(0xFF22C55E),
+                        tint = successColor,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -445,6 +449,10 @@ internal fun SizeAndPositionScreen(
         }
     }
 
+    BackHandler(enabled = !isOnboarding) {
+        onComplete()
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -458,6 +466,35 @@ internal fun SizeAndPositionScreen(
                 .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+        if (!isOnboarding) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(FlagshipColors.card(isNothing))
+                        .border(1.dp, FlagshipColors.cardBorder(isNothing), CircleShape)
+                        .semantics {
+                            contentDescription = "Back"
+                            role = Role.Button
+                        }
+                        .clickable(role = Role.Button) { onComplete() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = null,
+                        tint = FlagshipColors.inkPrimary(isNothing),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -588,10 +625,12 @@ internal fun SizeAndPositionScreen(
                     }
 
                     Text(
-                        text = "Drag circle over camera • X: ${config.offsetX.toInt()}, Y: ${config.offsetY.toInt()}",
+                        text = "Drag circle over camera • X ${config.offsetX.toInt()} dp · Y ${config.offsetY.toInt()} dp",
                         color = FlagshipColors.inkMuted(isNothing),
                         fontSize = 11.5.sp,
                         lineHeight = 16.sp,
+                        fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
@@ -805,13 +844,13 @@ internal fun SizeAndPositionScreen(
                             modifier = Modifier
                                 .size(20.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFD71920).copy(alpha = 0.25f)),
+                                .background(FlagshipColors.NothingRed.copy(alpha = 0.25f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Notifications,
                                 contentDescription = null,
-                                tint = Color(0xFFD71920),
+                                tint = FlagshipColors.NothingRed,
                                 modifier = Modifier.size(12.dp)
                             )
                         }

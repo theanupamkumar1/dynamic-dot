@@ -79,9 +79,10 @@ fun SplitBubbleView(
                 Text(
                     text = String.format("%d:%02d", min, sec),
                     color = if (task.isRunning) bubbleColor else bubbleColor.copy(alpha = 0.65f),
-                    fontSize = 9.sp,
+                    fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = if (theme == IslandTheme.NOTHING) DotoFontFamily else FontFamily.Default
+                    fontFamily = if (theme == IslandTheme.NOTHING) DotoFontFamily else FontFamily.Default,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                 )
             }
             is MediaTask -> {
@@ -194,9 +195,10 @@ fun SplitBubbleView(
                 Text(
                     text = "${task.progressPercent}%",
                     color = if (theme == IslandTheme.NOTHING) NothingRed else Color.White,
-                    fontSize = 9.sp,
+                    fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = if (theme == IslandTheme.NOTHING) DotoFontFamily else FontFamily.Default
+                    fontFamily = if (theme == IslandTheme.NOTHING) DotoFontFamily else FontFamily.Default,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                 )
             }
             is SecondaryCalibrationTask -> {

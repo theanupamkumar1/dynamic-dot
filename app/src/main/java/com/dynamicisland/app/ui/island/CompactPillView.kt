@@ -54,7 +54,7 @@ fun CompactPillView(
 ) {
     if (task == null) return
 
-    val nothingRed = Color(0xFFD71920)
+    val nothingRed = Color(0xFFD71921)
     val nothingGreen = Color(0xFF00D26A)
     val defaultWaveGreen = Color(0xFF22C55E)
     val textFontFamily = if (theme == IslandTheme.NOTHING) FontFamily.Monospace else FontFamily.Default
@@ -981,6 +981,7 @@ private fun NothingCompactPillContent(
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = DotoFontFamily,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Clip
@@ -1003,6 +1004,7 @@ private fun NothingCompactPillContent(
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Clip
@@ -1149,6 +1151,7 @@ private fun NothingCompactPillContent(
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
                 maxLines = 1
             )
         }
@@ -1169,7 +1172,8 @@ private fun NothingCompactPillContent(
                     color = Color.White,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = DotoFontFamily
+                    fontFamily = DotoFontFamily,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                 )
             } else {
                 Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color.White))
@@ -1261,7 +1265,8 @@ private fun NothingCompactPillContent(
                 color = Color.White,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = DotoFontFamily
+                fontFamily = DotoFontFamily,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
             )
         }
 
@@ -1428,10 +1433,6 @@ private fun NothingCompactPillContent(
             }
         }
 
-        is CalibrationTask -> {
-            // Live red circle calibration marker is rendered by the pill container itself
-        }
-
         else -> {
             Spacer(modifier = Modifier.width(1.dp))
         }
@@ -1449,7 +1450,7 @@ private fun CompactMultiSplitCenterContent(
     dynamicWaveColor: Boolean
 ) {
     val isNothing = theme == IslandTheme.NOTHING
-    val nothingRed = Color(0xFFD71920)
+    val nothingRed = Color(0xFFD71921)
     val accent = when (task) {
         is MediaTask -> if (dynamicWaveColor && task.accentColor != null) Color(task.accentColor)
             else if (isNothing) nothingRed else Color(0xFF22C55E)

@@ -154,13 +154,15 @@ internal fun NothingExpandedMediaContent(
                     text = formatTime(currentMs),
                     color = Color(0xFFA1A1AA),
                     fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = FontFamily.Monospace,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                 )
                 Text(
                     text = "-${formatTime((durationMs - currentMs).coerceAtLeast(0L))}",
                     color = Color(0xFFA1A1AA),
                     fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = FontFamily.Monospace,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
                 )
             }
         }
@@ -1420,7 +1422,8 @@ internal fun NothingExpandedRecordingContent(
                 color = Color.White,
                 fontSize = 21.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = DotoFontFamily
+                fontFamily = DotoFontFamily,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
             )
         }
 
@@ -1595,10 +1598,16 @@ internal fun NothingExpandedSimpleAlert(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            NothingCircleControl(sizeDp = 46.dp, borderColor = Color(0xFF2A2A2A), onClick = {}) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .border(1.dp, Color(0xFF2A2A2A), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
                     imageVector = icon,
-                    contentDescription = title,
+                    contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(22.dp)
                 )

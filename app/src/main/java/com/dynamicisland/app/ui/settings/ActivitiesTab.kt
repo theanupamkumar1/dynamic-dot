@@ -51,6 +51,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -190,7 +194,8 @@ internal fun ActivitiesTabContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable {
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button) {
                     try {
                         openHighlightedSettings(
                             context,
@@ -248,14 +253,14 @@ internal fun ActivitiesTabContent(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .background(
-                        if (hasNotificationAccess) FlagshipColors.primaryFill(isNothing)
+                        if (hasNotificationAccess) FlagshipColors.successText(isNothing).copy(alpha = 0.16f)
                         else FlagshipColors.accentPrimary(isNothing)
                     )
                     .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Text(
-                    text = if (hasNotificationAccess) "Granted" else "Enable",
-                    color = if (hasNotificationAccess) FlagshipColors.primaryText(isNothing) else Color.White,
+                    text = if (hasNotificationAccess) "Enabled" else "Enable",
+                    color = if (hasNotificationAccess) FlagshipColors.successText(isNothing) else Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
@@ -270,12 +275,7 @@ internal fun ActivitiesTabContent(
     FlagshipSectionLabel(text = "Calls & Bluetooth", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
 
-    FlagshipCard(
-        isNothing = isNothing,
-        modifier = if (highlightLiveAlert && !hasNotificationAccess) {
-            Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
-        } else Modifier
-    ) {
+    FlagshipCard(isNothing = isNothing) {
         FlagshipToggleRow(
             title = "Calls on Dot",
             subtitle = "Shows incoming and active calls with a live timer in the dot.",
@@ -326,12 +326,7 @@ internal fun ActivitiesTabContent(
     val pagerState = rememberPagerState(pageCount = { 2 })
     val scope = rememberCoroutineScope()
 
-    FlagshipCard(
-        isNothing = isNothing,
-        modifier = if (highlightLiveAlert && !hasNotificationAccess) {
-            Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
-        } else Modifier
-    ) {
+    FlagshipCard(isNothing = isNothing) {
         // Feature selector pills above sample animation carousel
         Row(
             modifier = Modifier
@@ -347,19 +342,24 @@ internal fun ActivitiesTabContent(
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = 38.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .then(
                             if (selected) Modifier.background(FlagshipColors.accentPrimary(isNothing))
                             else Modifier
                         )
-                        .clickable { scope.launch { pagerState.animateScrollToPage(index) } }
-                        .padding(vertical = 6.dp),
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Tab
+                            this.selected = selected
+                        }
+                        .clickable(role = Role.Tab) { scope.launch { pagerState.animateScrollToPage(index) } }
+                        .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
                         color = if (selected) Color.White else FlagshipColors.inkMuted(isNothing),
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         fontFamily = if (selected && isNothing) FontFamily.Monospace else FontFamily.Default
                     )
@@ -433,12 +433,7 @@ internal fun ActivitiesTabContent(
     FlagshipSectionLabel(text = "Preferences", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
 
-    FlagshipCard(
-        isNothing = isNothing,
-        modifier = if (highlightLiveAlert && !hasNotificationAccess) {
-            Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
-        } else Modifier
-    ) {
+    FlagshipCard(isNothing = isNothing) {
         var showChannelModeWarning by remember { mutableStateOf(false) }
 
         FlagshipToggleRow(
@@ -592,8 +587,9 @@ internal fun ActivitiesTabContent(
                     Text(
                         text = if (config.autoExpandAllApps) "All apps enabled"
                         else "${config.autoExpandPackages.size} selected apps",
-                        color = FlagshipColors.accentPrimary(isNothing),
-                        fontSize = 11.sp
+                        color = FlagshipColors.accentTextColored(isNothing),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
                 Icon(
@@ -657,12 +653,7 @@ internal fun ActivitiesTabContent(
     FlagshipSectionLabel(text = "Interactive Messages & Media", isNothing = isNothing)
     Spacer(modifier = Modifier.height(10.dp))
 
-    FlagshipCard(
-        isNothing = isNothing,
-        modifier = if (highlightLiveAlert && !hasNotificationAccess) {
-            Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
-        } else Modifier
-    ) {
+    FlagshipCard(isNothing = isNothing) {
         FlagshipToggleRow(
             title = "Inline Quick Reply",
             subtitle = "Reply to chats directly inside the expanded card.",
@@ -765,16 +756,12 @@ internal fun ActivitiesTabContent(
         }
     }
 
-    FlagshipCard(
-        isNothing = isNothing,
-        modifier = if (highlightLiveAlert && !hasNotificationAccess) {
-            Modifier.border(2.dp, FlagshipColors.accentHighlight(isNothing), RoundedCornerShape(24.dp))
-        } else Modifier
-    ) {
+    FlagshipCard(isNothing = isNothing) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onOpenAppsSheet() },
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button) { onOpenAppsSheet() },
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -824,9 +811,9 @@ internal fun ActivitiesTabContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (config.allowedPackages.isEmpty()) "All" else "${config.allowedPackages.size}",
+                        text = if (config.allowedPackages.isEmpty()) "All apps" else "${config.allowedPackages.size} selected",
                         color = FlagshipColors.inkPrimary(isNothing),
-                        fontSize = if (isNothing) 9.5.sp else 11.sp,
+                        fontSize = if (isNothing) 10.sp else 11.sp,
                         fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -935,8 +922,8 @@ private fun DualSplitSampleAnimation(isNothing: Boolean) {
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "Detaches a second activity bubble beside your camera dot.",
-            color = Color(0xFF8E8E93),
-            fontSize = 10.5.sp
+            color = FlagshipColors.inkMuted(isNothing),
+            fontSize = 11.sp
         )
     }
 }
@@ -1051,8 +1038,8 @@ private fun TripleStackSampleAnimation(isNothing: Boolean) {
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "Shows left and right bubbles beside your main dot — tap either to swap.",
-            color = Color(0xFF8E8E93),
-            fontSize = 10.5.sp
+            color = FlagshipColors.inkMuted(isNothing),
+            fontSize = 11.sp
         )
     }
 }
