@@ -153,7 +153,7 @@ internal fun SettingsModulesTabContent(
             isNothing = isNothing,
             onClick = {
                 try {
-                    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:support@dynamicdot.app")).apply {
+                    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:theanupamkumar7802@gmail.com")).apply {
                         putExtra(Intent.EXTRA_SUBJECT, "Dynamic Dot Support")
                     }
                     context.startActivity(intent)
@@ -241,10 +241,10 @@ internal fun SettingsModulesTabContent(
                 "• Music, timers, or notifications missing? Enable Live Alert access in the Features tab.\n\n" +
                 "• Dot pausing in the background? Open App Info below and set Battery to Unrestricted."
             "contact" -> "Contact Us" to
-                "For bug reports, feature requests, or support, reach out to:\n\nsupport@dynamicdot.app"
+                "For bug reports, feature requests, or support, reach out to:\n\ntheanupamkumar7802@gmail.com"
             "privacy" -> "Privacy Policy" to
                 "Dynamic Dot processes all notifications, calls, media, and device events strictly on your device.\n\n" +
-                "• Accessibility Service is used only to render the Dynamic Dot overlay above the status bar, handle touch gestures, and check system window bounds (such as the notification shade). It never reads, logs, or transmits screen text or personal content.\n" +
+                "• Accessibility Service is used only to render the Dynamic Dot overlay above the status bar, handle touch gestures, check the active foreground app package name (for Hide in Foreground), and check system window bounds and System UI labels to hide when the notification shade or quick settings panel is open. It never reads, logs, or transmits other apps' screen text, passwords, or personal content.\n" +
                 "• Notification Access is used only to display live activities inside the dot.\n" +
                 "• All processing stays local on your device. We do not collect, store, or transmit personal data."
             else -> "About Dynamic Dot" to

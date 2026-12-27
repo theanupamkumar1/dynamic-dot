@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Dynamic Dot</string>
-    <string name="service_notification_title">Dynamic Dot Active</string>
-    <string name="service_notification_desc">Running 24/7 with zero battery drain</string>
-    <string name="accessibility_desc">Displays the Dynamic Dot overlay above the status bar and checks system window bounds to hide in the notification shade. Never reads screen text, passwords, or payment content.</string>
+    <string name="accessibility_desc">Displays the Dynamic Dot overlay above the status bar, checks the active foreground app package name for Hide in Foreground, and checks system window bounds and System UI labels to hide when the notification shade or quick settings panel is open. Never reads other apps\' screen text, passwords, or payment content.</string>
 </resources>

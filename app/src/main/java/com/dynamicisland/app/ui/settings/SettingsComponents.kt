@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dynamicisland.app.model.IslandTheme
+import com.dynamicisland.app.ui.island.DotoFontFamily
 import kotlin.math.roundToInt
 
 enum class SettingsTab(val label: String, val icon: ImageVector) {
@@ -744,7 +745,7 @@ internal fun FlagshipTopHeader(
                 fontSize = if (isNothing) 22.sp else 25.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = if (isNothing) 0.5.sp else (-0.3).sp,
-                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default
+                fontFamily = if (isNothing) DotoFontFamily else FontFamily.Default
             )
         }
 

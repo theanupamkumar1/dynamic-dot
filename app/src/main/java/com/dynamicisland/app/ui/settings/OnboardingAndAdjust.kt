@@ -111,7 +111,7 @@ internal fun AccessibilityPermissionDialog(
                         withStyle(SpanStyle(color = successColor, fontWeight = FontWeight.Bold)) {
                             append("respond to your taps and swipes")
                         }
-                        append(" across apps and check system window bounds (such as the notification shade), without reading screen text or personal content.")
+                        append(" across apps, check the active foreground app package name (for Hide in Foreground), and check system window bounds and System UI labels to detect when the notification shade or quick settings panel is open — without reading other apps' screen text, passwords, or personal content.")
                     },
                     color = FlagshipColors.inkPrimary(isNothing),
                     fontSize = 13.5.sp,
