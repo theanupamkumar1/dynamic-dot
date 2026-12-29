@@ -20,17 +20,25 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,127 +71,250 @@ import com.dynamicisland.app.model.CutoutConfig
 import com.dynamicisland.app.util.CutoutDetectionHelper
 
 @Composable
+private fun PermissionDisclosureDialogShell(
+    isNothing: Boolean,
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    privacyText: String,
+    onDismiss: () -> Unit,
+    onContinue: () -> Unit,
+    middleContent: @Composable ColumnScope.() -> Unit
+) {
+    val successColor = FlagshipColors.successText(isNothing)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = FlagshipColors.card(isNothing),
+            border = BorderStroke(1.dp, FlagshipColors.cardBorder(isNothing))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(successColor.copy(alpha = 0.14f))
+                        .border(1.dp, successColor.copy(alpha = 0.28f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = successColor,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = title,
+                    color = FlagshipColors.inkPrimary(isNothing),
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = subtitle,
+                    color = FlagshipColors.inkMuted(isNothing),
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                middleContent()
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(FlagshipColors.innerWell(isNothing))
+                        .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = successColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = privacyText,
+                        color = FlagshipColors.inkPrimary(isNothing).copy(alpha = 0.88f),
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.5.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "Not now"
+                                role = Role.Button
+                            },
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, FlagshipColors.cardBorder(isNothing)),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Text(
+                            text = "Not now",
+                            color = FlagshipColors.inkPrimary(isNothing),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                    Button(
+                        onClick = onContinue,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "Continue"
+                                role = Role.Button
+                            },
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = FlagshipColors.primaryFill(isNothing),
+                            contentColor = FlagshipColors.primaryText(isNothing)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Text(
+                            text = "Continue",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionFeatureRow(
+    icon: ImageVector,
+    lead: String,
+    detail: String,
+    isNothing: Boolean
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(FlagshipColors.innerWell(isNothing))
+                .border(1.dp, FlagshipColors.cardBorder(isNothing), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = FlagshipColors.inkPrimary(isNothing),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Text(
+            text = buildAnnotatedString {
+                withStyle(
+                    SpanStyle(
+                        color = FlagshipColors.inkPrimary(isNothing),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                ) {
+                    append(lead)
+                }
+                withStyle(SpanStyle(color = FlagshipColors.inkMuted(isNothing))) {
+                    append(" $detail")
+                }
+            },
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
 internal fun AccessibilityPermissionDialog(
     isNothing: Boolean,
     onDismiss: () -> Unit,
     onAllow: () -> Unit
 ) {
-    val successColor = FlagshipColors.successText(isNothing)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = FlagshipColors.card(isNothing),
-        shape = RoundedCornerShape(28.dp),
-        icon = {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(successColor.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AccessibilityNew,
-                    contentDescription = null,
-                    tint = successColor,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        },
-        title = {
-            Text(
-                text = if (isNothing) "ACCESSIBILITY PERMISSION" else "Accessibility Permission",
-                color = FlagshipColors.inkPrimary(isNothing),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
-                textAlign = TextAlign.Center
+    PermissionDisclosureDialogShell(
+        isNothing = isNothing,
+        icon = Icons.Outlined.VerifiedUser,
+        title = "Enable Dynamic Dot",
+        subtitle = "Dynamic Dot uses Accessibility Service so the pill can sit above your status bar and respond to taps.",
+        privacyText = "All processing stays on your device. No data is collected or shared.",
+        onDismiss = onDismiss,
+        onContinue = onAllow
+    ) {
+        Spacer(modifier = Modifier.height(22.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            PermissionFeatureRow(
+                icon = Icons.Outlined.Layers,
+                lead = "Display the pill",
+                detail = "above your status bar across apps",
+                isNothing = isNothing
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = buildAnnotatedString {
-                        append("Dynamic Dot needs Accessibility Service solely to ")
-                        withStyle(SpanStyle(color = successColor, fontWeight = FontWeight.Bold)) {
-                            append("display the interactive dot above your status bar")
-                        }
-                        append(" and ")
-                        withStyle(SpanStyle(color = successColor, fontWeight = FontWeight.Bold)) {
-                            append("respond to your taps and swipes")
-                        }
-                        append(" across apps, check the active foreground app package name (for Hide in Foreground), and check system window bounds and System UI labels to detect when the notification shade or quick settings panel is open — without reading other apps' screen text, passwords, or personal content.")
-                    },
-                    color = FlagshipColors.inkPrimary(isNothing),
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 19.sp
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(FlagshipColors.canvas(isNothing))
-                        .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.VerifiedUser,
-                        contentDescription = null,
-                        tint = successColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "All processing stays locally on your device. No personal data is ever collected or shared.",
-                        color = FlagshipColors.inkPrimary(isNothing),
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onAllow,
-                modifier = Modifier.semantics(mergeDescendants = true) {
-                    contentDescription = "Allow"
-                    role = Role.Button
-                },
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = FlagshipColors.primaryFill(isNothing),
-                    contentColor = FlagshipColors.primaryText(isNothing)
-                )
-            ) {
-                Text(
-                    text = "Allow",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.semantics(mergeDescendants = true) {
-                    contentDescription = "Close"
-                    role = Role.Button
-                }
-            ) {
-                Text(
-                    text = "Close",
-                    color = FlagshipColors.inkMuted(isNothing),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+            PermissionFeatureRow(
+                icon = Icons.Outlined.VisibilityOff,
+                lead = "Auto-hide smoothly",
+                detail = "in selected apps, notification shade, and quick settings",
+                isNothing = isNothing
+            )
+            PermissionFeatureRow(
+                icon = Icons.Outlined.Lock,
+                lead = "Stays private",
+                detail = "never reads other apps' screen text or personal content",
+                isNothing = isNothing
+            )
         }
-    )
+    }
 }
 
 private data class LiveAlertPreviewItem(
-    val leftIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    val leftIcon: ImageVector,
     val leftTint: Color,
     val rightText: String?,
     val isMusicEqualizer: Boolean = false
@@ -206,193 +337,128 @@ internal fun LiveAlertPermissionDialog(
     var previewIndex by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
-            kotlinx.coroutines.delay(1400L)
+            delay(1400L)
             previewIndex = (previewIndex + 1) % previews.size
         }
     }
 
-    val successColor = FlagshipColors.successText(isNothing)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = FlagshipColors.card(isNothing),
-        shape = RoundedCornerShape(28.dp),
-        icon = {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(successColor.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.NotificationsActive,
-                    contentDescription = null,
-                    tint = successColor,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        },
-        title = {
-            Text(
-                text = if (isNothing) "LIVE ALERT ACCESS" else "Live Alert Access",
-                color = FlagshipColors.inkPrimary(isNothing),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = if (isNothing) FontFamily.Monospace else FontFamily.Default,
-                textAlign = TextAlign.Center
-            )
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Quick animated Dynamic Dot pill preview (split around camera dot)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(FlagshipColors.canvas(isNothing))
-                        .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(16.dp))
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AnimatedContent(
-                        targetState = previews[previewIndex],
-                        transitionSpec = {
-                            (fadeIn(tween(260)) + slideInVertically { it / 3 }) togetherWith
-                                (fadeOut(tween(200)) + slideOutVertically { -it / 3 })
-                        },
-                        label = "live_alert_pill_preview"
-                    ) { item ->
-                        Row(
-                            modifier = Modifier
-                                .height(32.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black)
-                                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                                .padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(item.leftTint.copy(alpha = 0.22f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = item.leftIcon,
-                                    contentDescription = null,
-                                    tint = item.leftTint,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            }
+    PermissionDisclosureDialogShell(
+        isNothing = isNothing,
+        icon = Icons.Outlined.NotificationsActive,
+        title = "Enable Live Alerts",
+        subtitle = "Show your active music, timers, calls, and rides right inside Dynamic Dot.",
+        privacyText = "All processing stays on your device. No personal data is collected or shared.",
+        onDismiss = onDismiss,
+        onContinue = onAllow
+    ) {
+        Spacer(modifier = Modifier.height(18.dp))
 
-                            // Simulated camera cutout dot
-                            Box(
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF141416))
-                                    .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
-                            )
-
-                            if (item.isMusicEqualizer) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    listOf(7.dp, 13.dp, 9.dp, 11.dp).forEach { barH ->
-                                        Box(
-                                            modifier = Modifier
-                                                .width(2.dp)
-                                                .height(barH)
-                                                .clip(CircleShape)
-                                                .background(item.leftTint)
-                                        )
-                                    }
-                                }
-                            } else if (item.rightText != null) {
-                                Text(
-                                    text = item.rightText,
-                                    color = item.leftTint,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Text(
-                    text = buildAnnotatedString {
-                        append("Dynamic Dot needs Live Alert access solely to ")
-                        withStyle(SpanStyle(color = successColor, fontWeight = FontWeight.Bold)) {
-                            append("show active music, messages, rides, timers, and more")
-                        }
-                        append(" in the dot.")
-                    },
-                    color = FlagshipColors.inkPrimary(isNothing),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 18.sp
-                )
-
+        // Quick animated Dynamic Dot pill preview (split around camera dot) — kept as-is
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(FlagshipColors.canvas(isNothing))
+                .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(16.dp))
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedContent(
+                targetState = previews[previewIndex],
+                transitionSpec = {
+                    (fadeIn(tween(260)) + slideInVertically { it / 3 }) togetherWith
+                        (fadeOut(tween(200)) + slideOutVertically { -it / 3 })
+                },
+                label = "live_alert_pill_preview"
+            ) { item ->
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(FlagshipColors.canvas(isNothing))
-                        .border(1.dp, FlagshipColors.cardBorder(isNothing), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .height(32.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black)
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.VerifiedUser,
-                        contentDescription = null,
-                        tint = successColor,
-                        modifier = Modifier.size(18.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(item.leftTint.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = item.leftIcon,
+                            contentDescription = null,
+                            tint = item.leftTint,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+
+                    // Simulated camera cutout dot
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF141416))
+                            .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "All processing stays locally on your device. No personal data is ever collected or shared.",
-                        color = FlagshipColors.inkPrimary(isNothing),
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp
-                    )
+
+                    if (item.isMusicEqualizer) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(7.dp, 13.dp, 9.dp, 11.dp).forEach { barH ->
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.dp)
+                                        .height(barH)
+                                        .clip(CircleShape)
+                                        .background(item.leftTint)
+                                )
+                            }
+                        }
+                    } else if (item.rightText != null) {
+                        Text(
+                            text = item.rightText,
+                            color = item.leftTint,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = onAllow,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = FlagshipColors.primaryFill(isNothing),
-                    contentColor = FlagshipColors.primaryText(isNothing)
-                )
-            ) {
-                Text(
-                    text = "Allow",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = "Close",
-                    color = FlagshipColors.inkMuted(isNothing),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
         }
-    )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            PermissionFeatureRow(
+                icon = Icons.Outlined.MusicNote,
+                lead = "Media & music",
+                detail = "live artwork, title, and playback status",
+                isNothing = isNothing
+            )
+            PermissionFeatureRow(
+                icon = Icons.Outlined.Timer,
+                lead = "Timers & rides",
+                detail = "real-time countdowns and arrival ETAs",
+                isNothing = isNothing
+            )
+            PermissionFeatureRow(
+                icon = Icons.Outlined.Lock,
+                lead = "Stays private",
+                detail = "processed locally, never uploaded",
+                isNothing = isNothing
+            )
+        }
+    }
 }
 
 @Composable

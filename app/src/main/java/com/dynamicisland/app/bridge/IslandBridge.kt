@@ -137,7 +137,7 @@ object ConfigJsonMapper {
                     secondarySize = o.optDouble("secondarySize", 34.0).toFloat(),
                     enableHaptics = o.optBoolean("enableHaptics", true),
                     enableAlertHaptics = o.optBoolean("enableAlertHaptics", true),
-                    pillEdgePadding = o.optDouble("pillEdgePadding", 5.0).toFloat(),
+                    pillEdgePadding = o.optDouble("pillEdgePadding", 7.0).toFloat(),
                     enableAutoSplit = o.optBoolean("enableAutoSplit", false),
                     enableTrippleStack = o.optBoolean("enableTrippleStack", false),
                     enableSwipeDismiss = o.optBoolean("enableSwipeDismiss", true),

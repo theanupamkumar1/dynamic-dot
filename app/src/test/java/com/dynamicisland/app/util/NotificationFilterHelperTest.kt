@@ -645,4 +645,41 @@ class NotificationFilterHelperTest {
         assertEquals(364f, longMsgWithPhoto.widthDp, 0.1f)
         assertTrue(longMsgWithPhoto.heightDp > twoActionMsg.heightDp)
     }
+
+    @Test
+    fun callClassifier_detectsTeamsMeetingAndIgnoresTeamsChat() {
+        assertTrue(
+            NotificationFilterHelper.isPhoneOrVoipCall(
+                pkg = "com.microsoft.teams",
+                category = "call",
+                title = "Daily Standup",
+                text = "Meeting in progress",
+                actionTitles = listOf("Mute", "Leave"),
+                hasCallStyleExtras = false,
+                isOngoing = true
+            )
+        )
+        assertTrue(
+            NotificationFilterHelper.isPhoneOrVoipCall(
+                pkg = "com.microsoft.teams",
+                category = null,
+                title = "Sprint Sync",
+                text = "Tap to return to meeting",
+                actionTitles = listOf("Mute", "Leave"),
+                hasCallStyleExtras = true,
+                isOngoing = true
+            )
+        )
+        assertFalse(
+            NotificationFilterHelper.isPhoneOrVoipCall(
+                pkg = "com.microsoft.teams",
+                category = "msg",
+                title = "Rahul",
+                text = "Can you join the call?",
+                actionTitles = listOf("Reply", "Mark as read"),
+                hasCallStyleExtras = false,
+                isOngoing = false
+            )
+        )
+    }
 }

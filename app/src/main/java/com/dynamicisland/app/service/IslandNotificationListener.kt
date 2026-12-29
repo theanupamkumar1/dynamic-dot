@@ -457,8 +457,10 @@ class IslandNotificationListener : NotificationListenerService() {
         )
 
         if (isCallNotification) {
-            if (!com.dynamicisland.app.manager.SettingsRepository.getInstance(this).configFlow.value.enableCalls) return
+            val isTeamsApp = pkg.contains("teams", ignoreCase = true)
+            if (!isTeamsApp && !com.dynamicisland.app.manager.SettingsRepository.getInstance(this).configFlow.value.enableCalls) return
             activeCallNotification = sbn
+            stateManager.removeTask("mic_recording_task")
             val callTaskId = "call_${sbn.id}"
             trackedKeyToTaskId[sbn.key] = callTaskId
             taskIdToNotificationKey[callTaskId] = sbn.key
@@ -487,6 +489,7 @@ class IslandNotificationListener : NotificationListenerService() {
             }
             val callerPhoto = callPerson?.icon?.loadDrawable(this)?.let { drawableToBitmap(it, 128) }
                 ?: extractLargeAvatarBitmap(notification, extras)
+            val callAppIcon = if (isTeamsApp) extractAppIconBitmap(pkg, notification) else null
 
             val callerDisplayName = callPerson?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() }
                 ?: title.ifEmpty { rawText.takeIf { it.isNotEmpty() } ?: "Incoming Call" }
@@ -505,12 +508,18 @@ class IslandNotificationListener : NotificationListenerService() {
 
             if (!isIncoming) {
                 val lowerActs = actionTitlesList.map { it.lowercase() }
-                val notifMuted = lowerActs.any { it.contains("unmute") }
+                val hasUnmuteAction = lowerActs.any { it.contains("unmute") || it.contains("turn on mic") || it.contains("mic on") }
+                val hasMuteAction = lowerActs.any { (it.contains("mute") && !it.contains("unmute")) || it.contains("turn off mic") || it.contains("mic off") }
                 val notifSpeaker = lowerActs.any { it.contains("speaker off") || it.contains("turn off speaker") || it.contains("earpiece") }
-                if (notifMuted || notifSpeaker) {
+                if (hasUnmuteAction || hasMuteAction || notifSpeaker) {
+                    val resolvedMuted = when {
+                        hasUnmuteAction -> true
+                        hasMuteAction -> false
+                        else -> stateManager.isCallMuted.value
+                    }
                     stateManager.setCallAudioState(
-                        muted = notifMuted,
-                        speakerOn = notifSpeaker,
+                        muted = resolvedMuted,
+                        speakerOn = if (notifSpeaker) true else stateManager.isCallSpeakerOn.value,
                         onEarphone = !notifSpeaker && stateManager.isEarphoneConnected.value
                     )
                 }
@@ -524,9 +533,12 @@ class IslandNotificationListener : NotificationListenerService() {
                     isIncoming = isIncoming,
                     isVoip = !pkg.contains("dialer", ignoreCase = true) && !pkg.contains("telecom", ignoreCase = true),
                     durationSeconds = elapsedSec,
-                    isTimerRunning = !isIncoming && hasChronometer,
+                    isTimerRunning = !isIncoming && (hasChronometer || isTeamsApp),
                     appName = getAppName(pkg),
-                    callerPhoto = callerPhoto
+                    callerPhoto = callerPhoto,
+                    appIcon = callAppIcon,
+                    packageName = pkg,
+                    accentColor = if (isTeamsApp) 0xFF7B83EBL else null
                 )
             )
             if (shouldAutoExpandIncoming && !stateManager.isKeyboardInputActive.value) {
@@ -848,10 +860,17 @@ class IslandNotificationListener : NotificationListenerService() {
             ) || (isApi36PromotedLiveUpdate && api36ProgressPct != null)
         )
         if (isDeliveryOrRide) {
+            val deliveryTaskId = "delivery_$pkg"
             if (DeliveryRideParser.isSecondaryPinReminder(title, text, hasProgress || effectiveProgPct2 != null)) {
+                val existing = stateManager.findTask(deliveryTaskId) as? DeliveryRideTask
+                if (existing != null && existing.otpOrCodeText.isBlank()) {
+                    val pinText = DeliveryRideParser.extractPinCode("$title $text ${remoteSnap.texts.joinToString(" ")}")
+                    if (pinText.isNotEmpty()) {
+                        stateManager.postTask(existing.copy(otpOrCodeText = pinText))
+                    }
+                }
                 return
             }
-            val deliveryTaskId = "delivery_$pkg"
             trackedKeyToTaskId[sbn.key] = deliveryTaskId
             taskIdToNotificationKey[deliveryTaskId] = sbn.key
             val appName = getAppName(pkg)
@@ -1459,7 +1478,7 @@ class IslandNotificationListener : NotificationListenerService() {
 
         stateManager.onCallHangup = {
             var handled = false
-            activeCallNotification?.let { sbn ->
+            resolveActiveCallNotification()?.let { sbn ->
                 val extras = sbn.notification?.extras
                 val declineIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     extras?.getParcelable(Notification.EXTRA_DECLINE_INTENT, PendingIntent::class.java)
@@ -1476,10 +1495,11 @@ class IslandNotificationListener : NotificationListenerService() {
                 val actions = sbn.notification?.actions
                 val actionIntent = actions?.firstOrNull { action ->
                     val t = action.title?.toString()?.lowercase() ?: ""
-                    t.contains("decline") || t.contains("hang") || t.contains("reject") || t.contains("end") || t.contains("disconnect")
+                    t.contains("decline") || t.contains("hang") || t.contains("reject") ||
+                        t.contains("end") || t.contains("disconnect") || t.contains("leave")
                 }?.actionIntent
 
-                val pi = declineIntent ?: hangUpIntent ?: actionIntent ?: actions?.firstOrNull()?.actionIntent
+                val pi = declineIntent ?: hangUpIntent ?: actionIntent
                 if (pi != null && sendPendingIntentCompat(pi)) {
                     handled = true
                 }
@@ -1566,9 +1586,11 @@ class IslandNotificationListener : NotificationListenerService() {
 
         stateManager.onCallNotificationMute = {
             var handled = false
-            activeCallNotification?.notification?.actions?.firstOrNull { action ->
+            resolveActiveCallNotification()?.notification?.actions?.firstOrNull { action ->
                 val t = action.title?.toString()?.lowercase() ?: ""
-                t.contains("mute") || t.contains("unmute")
+                t.contains("mute") || t.contains("unmute") ||
+                    t.contains("mic off") || t.contains("mic on") ||
+                    t.contains("turn off mic") || t.contains("turn on mic")
             }?.actionIntent?.let { pi ->
                 if (sendPendingIntentCompat(pi)) {
                     handled = true
@@ -1579,7 +1601,7 @@ class IslandNotificationListener : NotificationListenerService() {
 
         stateManager.onCallNotificationSpeaker = {
             var handled = false
-            activeCallNotification?.notification?.actions?.firstOrNull { action ->
+            resolveActiveCallNotification()?.notification?.actions?.firstOrNull { action ->
                 val t = action.title?.toString()?.lowercase() ?: ""
                 t.contains("speaker") || t.contains("audio") || t.contains("earpiece")
             }?.actionIntent?.let { pi ->
@@ -2041,7 +2063,8 @@ class IslandNotificationListener : NotificationListenerService() {
                     is TextView -> {
                         if (effVisible) {
                             val t = v.text?.toString()?.trim()
-                            if (!t.isNullOrEmpty() && !texts.contains(t)) {
+                            val isSingleDigitBox = t?.length == 1 && t[0].isDigit()
+                            if (!t.isNullOrEmpty() && (isSingleDigitBox || !texts.contains(t))) {
                                 texts.add(t)
                             }
                         }
@@ -2065,6 +2088,34 @@ class IslandNotificationListener : NotificationListenerService() {
         } catch (_: Exception) {
             RemoteViewsSnapshot()
         }
+    }
+
+    private fun resolveActiveCallNotification(): StatusBarNotification? {
+        val current = activeCallNotification
+        val livePanel = runCatching { activeNotifications }.getOrNull()
+        if (current != null) {
+            val refreshed = livePanel?.firstOrNull { it.key == current.key }
+            if (refreshed != null) {
+                activeCallNotification = refreshed
+                return refreshed
+            }
+        }
+        val trackedCallKey = trackedKeyToTaskId.entries
+            .firstOrNull { it.value.startsWith("call_") }
+            ?.key
+        val fromPanel = livePanel?.firstOrNull { sbn ->
+            sbn.key == trackedCallKey ||
+                (sbn.packageName.contains("teams", ignoreCase = true) &&
+                    sbn.notification?.actions?.any { act ->
+                        val t = act.title?.toString()?.lowercase() ?: ""
+                        t.contains("leave") || t.contains("hang") || t.contains("end") || t.contains("mute") || t.contains("unmute")
+                    } == true)
+        }
+        if (fromPanel != null) {
+            activeCallNotification = fromPanel
+            return fromPanel
+        }
+        return current
     }
 
     private fun resolveActiveRecordingNotification(): StatusBarNotification? {

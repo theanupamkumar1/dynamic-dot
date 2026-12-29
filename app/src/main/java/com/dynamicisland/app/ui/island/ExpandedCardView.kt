@@ -188,7 +188,7 @@ fun ExpandedCardView(
                 modifier = modifier
                     .fillMaxSize()
                     .then(interactionResetModifier)
-                    .padding(14.dp)
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
                 ExpandedAmbientContent(stateManager = stateManager, onCollapse = onCollapse)
             }
@@ -218,7 +218,7 @@ fun ExpandedCardView(
                 .fillMaxSize()
                 .then(interactionResetModifier)
                 .then(openNotificationModifier)
-                .padding(start = 14.dp, end = 14.dp, top = 22.dp, bottom = 12.dp)
+                .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 16.dp)
         ) {
             val isNothingTheme = theme == IslandTheme.NOTHING
             val useOuterReveal = !(task is MediaTask || task is NotificationTask)
@@ -297,7 +297,7 @@ fun ExpandedCardView(
                         icon = if (task.isConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
                         title = task.label,
                         subtitle = if (task.isConnected) "WIRELESS ACTIVE" else "WIRELESS OFF",
-                        accentDotColor = if (task.isConnected) Color.White else NothingRed
+                        accentDotColor = if (task.isConnected) Color(0xFF30D158) else NothingRed
                     )
                 } else {
                     ExpandedWifiContent(task)
@@ -655,8 +655,7 @@ private fun ExpandedCallContent(
         // Left = Contact Photo / Avatar | Middle = muted sub-label ("mobile"/app) + Caller Name | Right = Decline (Red) + Answer (Green)
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 4.dp),
+                .fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (task.callerPhoto != null) {
@@ -775,16 +774,43 @@ private fun ExpandedCallContent(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         // Active Call Top Row
+        val isTeams = task.appName.contains("teams", ignoreCase = true) || task.packageName.contains("teams", ignoreCase = true)
+        val activeCallAccent = if (isTeams) Color(task.accentColor ?: 0xFF7B83EBL) else iosGreen
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (task.callerPhoto != null) {
+            if (isTeams && task.appIcon != null) {
+                Image(
+                    bitmap = task.appIcon.asImageBitmap(),
+                    contentDescription = task.appName.ifBlank { "Teams" },
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .border(1.2.dp, activeCallAccent.copy(alpha = 0.8f), CircleShape)
+                )
+            } else if (isTeams) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(activeCallAccent.copy(alpha = 0.24f))
+                        .border(1.2.dp, activeCallAccent.copy(alpha = 0.8f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Groups,
+                        contentDescription = "Teams",
+                        tint = activeCallAccent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            } else if (task.callerPhoto != null) {
                 Image(
                     bitmap = task.callerPhoto.asImageBitmap(),
                     contentDescription = task.callerName,
@@ -792,7 +818,7 @@ private fun ExpandedCallContent(
                     modifier = Modifier
                         .size(52.dp)
                         .clip(CircleShape)
-                        .border(1.2.dp, iosGreen.copy(alpha = 0.65f), CircleShape)
+                        .border(1.2.dp, activeCallAccent.copy(alpha = 0.65f), CircleShape)
                 )
             } else {
                 val initial = task.callerName
@@ -823,7 +849,7 @@ private fun ExpandedCallContent(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "${formatSeconds(task.durationSeconds)} • ${task.appName.ifEmpty { "Phone" }}",
-                    color = iosGreen,
+                    color = activeCallAccent,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = getCardFont(),
@@ -974,8 +1000,7 @@ private fun ExpandedTimerContent(
 
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1243,8 +1268,7 @@ private fun ExpandedVoiceRecordingContent(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
@@ -1380,8 +1404,7 @@ private fun ExpandedChargingContent(task: ChargingAlert) {
 
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Left: Solid Circular Ring with Lightning Bolt
@@ -1465,8 +1488,7 @@ private fun ExpandedEarbudsContent(task: EarbudsTask) {
 
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Left: Rounded Tile with Headphones Icon
@@ -1589,8 +1611,7 @@ private fun ExpandedHotspotContent(task: HotspotTask) {
     val iosGreen = Color(0xFF30D158)
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -1662,8 +1683,7 @@ private fun ExpandedRingerContent(task: RingerAlert) {
 
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 10.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -1708,8 +1728,7 @@ private fun ExpandedBluetoothContent(task: BluetoothAlert) {
     val btBlue = if (task.isConnected) Color(0xFF0A84FF) else Color(0xFF71717A)
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 10.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -1765,8 +1784,7 @@ private fun ExpandedFlashlightContent(
     }
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalArrangement = if (hasStrengthControl) Arrangement.SpaceBetween else Arrangement.Center
     ) {
         Row(
@@ -1902,8 +1920,7 @@ private fun NothingExpandedFlashlightContent(
     }
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 6.dp),
+            .fillMaxSize(),
         verticalArrangement = if (hasStrengthControl) Arrangement.SpaceBetween else Arrangement.Center
     ) {
         Row(
@@ -2050,8 +2067,7 @@ private fun ExpandedFlightModeContent(task: FlightModeAlert) {
     val accent = if (task.isEnabled) Color(0xFFFF9F0A) else Color(0xFF30D158)
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -2125,8 +2141,7 @@ private fun ExpandedFaceUnlockContent(task: FaceUnlockAlert) {
 
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 10.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -2197,8 +2212,7 @@ private fun ExpandedScreenshotContent(task: ScreenshotAlert) {
     val blue = Color(0xFF4DA3FF)
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (task.thumbnail != null) {
@@ -2286,8 +2300,7 @@ private fun ExpandedSimpleAlertCard(
 ) {
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 10.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -2327,11 +2340,10 @@ private fun ExpandedSimpleAlertCard(
 
 @Composable
 private fun ExpandedWifiContent(task: WifiAlert) {
-    val wifiColor = if (task.isConnected) Color(0xFF0A84FF) else Color(0xFF71717A)
+    val wifiColor = if (task.isConnected) Color(0xFF30D158) else Color(0xFF71717A)
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 10.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -2641,8 +2653,7 @@ private fun ExpandedProgressContent(task: ProgressTask) {
     val accent = if (isComplete) Color(0xFF30D158) else blue
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
@@ -3185,8 +3196,7 @@ private fun ExpandedAmbientContent(
 private fun ExpandedGenericContent(task: IslandTask) {
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 6.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {

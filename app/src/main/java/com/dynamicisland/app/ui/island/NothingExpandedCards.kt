@@ -288,8 +288,7 @@ internal fun NothingExpandedChargingContent(task: ChargingAlert) {
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
@@ -341,8 +340,7 @@ internal fun NothingExpandedChargingContent(task: ChargingAlert) {
 internal fun NothingExpandedEarbudsContent(task: EarbudsTask) {
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -411,8 +409,7 @@ internal fun NothingExpandedTimerContent(
 
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -503,8 +500,37 @@ private fun NothingCallerAvatar(
     task: CallTask,
     size: Dp
 ) {
+    val isTeams = task.appName.contains("teams", ignoreCase = true) || task.packageName.contains("teams", ignoreCase = true)
+    val accent = if (isTeams) Color(task.accentColor ?: 0xFF7B83EBL) else NothingRed
+    val appIcon = task.appIcon
     val photo = task.callerPhoto
-    if (photo != null && !photo.isRecycled) {
+    if (isTeams && appIcon != null && !appIcon.isRecycled) {
+        Image(
+            bitmap = appIcon.asImageBitmap(),
+            contentDescription = task.appName.ifBlank { "Teams" },
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .border(1.2.dp, accent, CircleShape)
+        )
+    } else if (isTeams) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.24f))
+                .border(1.2.dp, accent, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Groups,
+                contentDescription = "Teams",
+                tint = accent,
+                modifier = Modifier.size(size * 0.5f)
+            )
+        }
+    } else if (photo != null && !photo.isRecycled) {
         Image(
             bitmap = photo.asImageBitmap(),
             contentDescription = task.callerName,
@@ -512,7 +538,7 @@ private fun NothingCallerAvatar(
             modifier = Modifier
                 .size(size)
                 .clip(CircleShape)
-                .border(1.2.dp, NothingRed, CircleShape)
+                .border(1.2.dp, accent, CircleShape)
         )
     } else {
         val initial = task.callerName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "C"
@@ -549,8 +575,7 @@ internal fun NothingExpandedCallContent(
     if (task.isIncoming) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 4.dp),
+                .fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -623,8 +648,7 @@ internal fun NothingExpandedCallContent(
     } else {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 4.dp),
+                .fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -644,9 +668,10 @@ internal fun NothingExpandedCallContent(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(2.dp))
+                    val isTeams = task.appName.contains("teams", ignoreCase = true) || task.packageName.contains("teams", ignoreCase = true)
                     Text(
                         text = "${task.appName.ifEmpty { "PHONE" }.uppercase()} · ${formatSeconds(task.durationSeconds)}",
-                        color = NothingRed,
+                        color = if (isTeams) Color(task.accentColor ?: 0xFF7B83EBL) else NothingRed,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -774,8 +799,7 @@ internal fun NothingExpandedRingerContent(task: RingerAlert) {
 
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 6.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1191,8 +1215,7 @@ internal fun NothingExpandedFaceUnlockContent(task: FaceUnlockAlert) {
     }
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 8.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1253,8 +1276,7 @@ internal fun NothingExpandedProgressContent(
 ) {
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
@@ -1325,8 +1347,7 @@ internal fun NothingExpandedProgressContent(
 internal fun NothingExpandedDndContent(task: DndAlert) {
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 6.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1392,8 +1413,7 @@ internal fun NothingExpandedRecordingContent(
 ) {
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
@@ -1518,8 +1538,7 @@ internal fun NothingExpandedHotspotContent(task: HotspotTask) {
     val deviceCount = task.connectedDevices
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 4.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1592,8 +1611,7 @@ internal fun NothingExpandedSimpleAlert(
 ) {
     Row(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 6.dp),
+            .fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

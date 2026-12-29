@@ -35,8 +35,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
@@ -418,7 +422,9 @@ fun DynamicIslandOverlay(
         else -> config.expandedHeight.dp
     }
 
-    val maxCompactWidth = (screenWidthDp - 24f).coerceAtLeast(config.pillWidth)
+    val textMeasurer = rememberTextMeasurer()
+    val measureDensity = LocalDensity.current
+    val maxCompactWidth = (screenWidthDp - 16f).coerceAtLeast(config.pillWidth)
     val compactTargetWidth = when {
         isCircleCalibrating -> calibrationCircleSizeDp.dp
         isPillWidthPreview -> config.pillWidth.dp
@@ -426,7 +432,13 @@ fun DynamicIslandOverlay(
         effectiveMode == IslandMode.AMBIENT -> (config.cutoutGap + 16f).dp
         else -> maxOf(
             config.pillWidth,
-            config.cutoutGap + compactWingExtraWidth(currentTaskSnapshot, isNothingTheme, config.pillEdgePadding)
+            config.cutoutGap + compactWingExtraWidth(
+                task = currentTaskSnapshot,
+                isNothingTheme = isNothingTheme,
+                edgePaddingDp = config.pillEdgePadding,
+                textMeasurer = textMeasurer,
+                density = measureDensity
+            )
         ).coerceAtMost(maxCompactWidth).dp
     }
     val compactTargetHeight = if (isCircleCalibrating) calibrationCircleSizeDp.dp else config.pillHeight.dp
@@ -1080,13 +1092,35 @@ fun DynamicIslandOverlay(
 private fun compactWingExtraWidth(
     task: IslandTask?,
     isNothingTheme: Boolean,
-    edgePaddingDp: Float = 5f
+    edgePaddingDp: Float = 7f,
+    textMeasurer: TextMeasurer? = null,
+    density: Density? = null
 ): Float {
-    val charW = if (isNothingTheme) 7.4f else 6.8f
-    val padTotal = edgePaddingDp.coerceIn(2f, 20f) * 2f + 2f
-    fun textWidthDp(text: String, maxChars: Int = 14): Float {
-        val len = text.trim().length.coerceAtMost(maxChars)
-        return if (len == 0) 0f else len * charW + 4f
+    val padTotal = edgePaddingDp.coerceIn(2f, 20f) * 2f + 4f
+    fun textWidthDp(
+        text: String,
+        fontSizeSp: Float = if (isNothingTheme) 13.5f else 11.5f,
+        fontFamily: FontFamily = if (isNothingTheme) DotoFontFamily else FontFamily.Default,
+        featureSettings: String? = null
+    ): Float {
+        val clean = text.trim()
+        if (clean.isEmpty()) return 0f
+        if (textMeasurer != null && density != null) {
+            val measuredPx = textMeasurer.measure(
+                text = clean,
+                style = TextStyle(
+                    fontSize = fontSizeSp.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = fontFamily,
+                    fontFeatureSettings = featureSettings
+                ),
+                maxLines = 1,
+                softWrap = false
+            ).size.width
+            return with(density) { measuredPx.toDp().value } + 6f
+        }
+        val charW = if (isNothingTheme) 9.8f else 7.6f
+        return clean.length * charW + 6f
     }
     fun symmetricExtra(leftDp: Float, rightDp: Float): Float {
         val wing = maxOf(leftDp, rightDp, 22f)
@@ -1096,41 +1130,54 @@ private fun compactWingExtraWidth(
     return when (task) {
         is FaceUnlockAlert -> if (!task.isUnlocking && !task.isError) 80f else 68f
         is DeliveryRideTask -> {
-            val rightLabel = task.etaText.ifBlank { if (isNothingTheme) "LIVE" else "" }
-            symmetricExtra(24f, textWidthDp(rightLabel, 10).coerceAtLeast(22f))
+            val rightLabel = deliveryRideCompactLabel(task).let {
+                if (it.isBlank() && isNothingTheme) "${task.progressPercent ?: 50}%" else it
+            }
+            symmetricExtra(24f, textWidthDp(rightLabel, featureSettings = "tnum").coerceAtLeast(22f))
         }
         is NavigationTask -> {
             val label = task.distanceText.ifBlank { compactNavEta(task.etaText) }
-            symmetricExtra(24f, textWidthDp(label, 12).coerceAtLeast(22f))
+            symmetricExtra(24f, textWidthDp(label).coerceAtLeast(22f))
         }
         is TimerTask -> {
             val clock = formatPillClock(task.remainingSeconds)
-            symmetricExtra(22f, textWidthDp(clock, 10))
+            symmetricExtra(22f, textWidthDp(clock, featureSettings = "tnum"))
         }
         is VoiceRecordingTask -> {
             val clock = formatPillClock(task.durationSeconds)
-            symmetricExtra(22f, textWidthDp(clock, 10))
+            symmetricExtra(22f, textWidthDp(clock, featureSettings = "tnum"))
         }
         is CallTask -> if (task.isIncoming) {
             symmetricExtra(22f, 22f)
         } else {
             val clock = formatPillClock(task.durationSeconds)
-            symmetricExtra(22f, textWidthDp(clock, 10))
+            symmetricExtra(22f, textWidthDp(clock, featureSettings = "tnum"))
         }
         is ChargingAlert -> {
             val pct = "${task.batteryPercent}%"
-            symmetricExtra(22f, textWidthDp(pct, 6))
+            symmetricExtra(22f, textWidthDp(pct, featureSettings = "tnum"))
         }
         is EarbudsTask -> {
             val pct = task.overallBattery?.let { "$it%" } ?: ""
-            symmetricExtra(22f, textWidthDp(pct, 6).coerceAtLeast(22f))
+            symmetricExtra(22f, textWidthDp(pct, featureSettings = "tnum").coerceAtLeast(22f))
         }
         is ProgressTask -> {
             val pct = "${task.progressPercent}%"
-            symmetricExtra(22f, textWidthDp(pct, 6))
+            symmetricExtra(22f, textWidthDp(pct, featureSettings = "tnum"))
         }
-        is DndAlert -> if (isNothingTheme) symmetricExtra(22f, textWidthDp(if (task.isEnabled) "DND" else "OFF", 6)) else symmetricExtra(20f, 18f)
-        is HotspotTask -> symmetricExtra(22f, textWidthDp("${task.connectedDevices}", 4).coerceAtLeast(22f))
+        is DndAlert -> if (isNothingTheme) {
+            symmetricExtra(
+                22f,
+                textWidthDp(
+                    text = if (task.isEnabled) "FOCUS" else "OFF",
+                    fontSizeSp = 13.5f,
+                    fontFamily = FontFamily.Monospace
+                )
+            )
+        } else {
+            symmetricExtra(20f, 18f)
+        }
+        is HotspotTask -> symmetricExtra(22f, textWidthDp("${task.connectedDevices}").coerceAtLeast(22f))
         // Icon-only pills (no text rendered in CompactPillView): keep compact!
         is NotificationTask,
         is WifiAlert,

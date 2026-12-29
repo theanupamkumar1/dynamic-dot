@@ -200,4 +200,55 @@ class DeliveryRideParserTest {
         assertEquals(100, parcel.progressPercent)
         assertTrue(parcel.isCompleted)
     }
+
+    @Test
+    fun uberPickupIn7Min_withSeparatedPinBoxes_isDetectedAndParsed() {
+        val remoteTexts = listOf(
+            "Pick up in 7 min",
+            "Meet at 33, Ganpati Vihar",
+            "RJ60US2789",
+            "Black Hero HF Deluxe",
+            "PIN for this trip",
+            "3", "4", "8", "7"
+        )
+        assertTrue(
+            DeliveryRideParser.isDeliveryOrRideNotification(
+                pkg = "com.ubercab",
+                channelId = "trip_updates",
+                category = null,
+                isOngoing = false,
+                hasProgress = false,
+                title = "Pick up in 7 min",
+                text = "Meet at 33, Ganpati Vihar",
+                extraTexts = remoteTexts
+            )
+        )
+        val parsed = DeliveryRideParser.parseDeliveryRide(
+            pkg = "com.ubercab",
+            appName = "Uber",
+            rawTitle = "Pick up in 7 min",
+            rawBody = "Meet at 33, Ganpati Vihar",
+            rawSubText = "",
+            extraTexts = remoteTexts
+        )
+        assertEquals(DeliveryRideKind.CAB_RIDE, parsed.kind)
+        assertEquals("7 min", parsed.etaText)
+        assertEquals("PIN 3487", parsed.otpOrCodeText)
+        assertEquals(1, parsed.currentStageIndex)
+    }
+
+    @Test
+    fun uberSecondaryPinReminder_extractsPinCode() {
+        assertTrue(
+            DeliveryRideParser.isSecondaryPinReminder(
+                title = "Use PIN 3487",
+                text = "Give it to your driver at pick-up to start...",
+                hasProgress = false
+            )
+        )
+        assertEquals(
+            "PIN 3487",
+            DeliveryRideParser.extractPinCode("Use PIN 3487 Give it to your driver at pick-up")
+        )
+    }
 }

@@ -291,11 +291,17 @@ object NotificationFilterHelper {
             lowerPkg.contains("truecaller")
 
         // NOTE: Do NOT match bare "mute" (WhatsApp chats have "Mute" notification action!)
+        val isMeetingApp = lowerPkg.contains("teams") ||
+            lowerPkg.contains("zoom") ||
+            lowerPkg.contains("tachyon") ||
+            lowerPkg.contains("meet") ||
+            lowerPkg.contains("webex")
         val hasActiveCallAction = lowerActions.any {
             it.contains("answer") || it.contains("accept") || it.contains("pick up") ||
                 it.contains("decline") || it.contains("reject") ||
                 it.contains("hang up") || it.contains("hangup") || it.contains("end call") ||
-                it.contains("disconnect")
+                it.contains("end meeting") || it.contains("disconnect") ||
+                (isMeetingApp && (it.contains("leave") || it.contains("unmute")))
         }
         val hasActiveCallText = combined.contains("incoming call") ||
             combined.contains("incoming voice") ||
@@ -306,7 +312,19 @@ object NotificationFilterHelper {
             combined.contains("dialing") ||
             combined.contains("dialling") ||
             combined.contains("voice call") ||
-            combined.contains("video call")
+            combined.contains("video call") ||
+            (isMeetingApp && (
+                combined.contains("meeting in progress") ||
+                    combined.contains("ongoing meeting") ||
+                    combined.contains("in a meeting") ||
+                    combined.contains("in meeting") ||
+                    combined.contains("in a call") ||
+                    combined.contains("call in progress") ||
+                    combined.contains("tap to return to call") ||
+                    combined.contains("tap to return to meeting") ||
+                    combined.contains("return to meeting") ||
+                    combined.contains("on hold")
+                ))
 
         if (category == "call" || hasCallStyleExtras) {
             return hasActiveCallAction || isOngoing || hasActiveCallText || isDialerOrVoipApp

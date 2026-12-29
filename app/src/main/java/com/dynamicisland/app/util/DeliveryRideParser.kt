@@ -83,12 +83,12 @@ object DeliveryRideParser {
     )
 
     private val liveStatusRegex = Regex(
-        """\b(arriving|arrived|is\s+here|is\s+waiting|drop[\s-]*off|heading\s+to|on\s+the\s+way|on\s+way|out\s+for\s+delivery|preparing|cooking|baking|packing|packed|picked\s+up|picking\s+(?:up|you)|in\s+progress|en\s*route|driver\s+is|captain\s+is|rider\s+is|valet|delivery\s+partner|order\s+confirmed|order\s+placed|order\s+accepted|trip\s+started|trip\s+in\s+progress|reached\s+pickup|at\s+pickup|waiting\s+at|delivered|dispatched|doorstep|mins?\s+away|min\s+away)\b""",
+        """\b(arriving|arrived|is\s+here|is\s+waiting|drop[\s-]*off|heading\s+to|on\s+the\s+way|on\s+way|out\s+for\s+delivery|preparing|cooking|baking|packing|packed|picked\s+up|picking\s+(?:up|you)|pick\s*up\s+in|meet\s+at|pin\s+for\s+this\s+trip|use\s+pin\s+\d{4}|in\s+progress|en\s*route|driver\s+is|captain\s+is|rider\s+is|valet|delivery\s+partner|order\s+confirmed|order\s+placed|order\s+accepted|trip\s+started|trip\s+in\s+progress|reached\s+pickup|at\s+pickup|waiting\s+at|delivered|dispatched|doorstep|minutes?\s+away|mins?\s+away|min\s+away)\b""",
         RegexOption.IGNORE_CASE
     )
 
     private val strongDeliveryOrRidePhraseRegex = Regex(
-        """\b(out\s+for\s+delivery|order\s+on\s+the\s+way|order\s+arriving|delivery\s+partner|driver\s+arriving|captain\s+arriving|cab\s+arriving|ride\s+in\s+progress|trip\s+started|food\s+is\s+being\s+prepared|preparing\s+your\s+order)\b""",
+        """\b(out\s+for\s+delivery|order\s+on\s+the\s+way|order\s+arriving|delivery\s+partner|driver\s+arriving|captain\s+arriving|cab\s+arriving|ride\s+in\s+progress|trip\s+started|pick\s*up\s+in\s+\d+|pin\s+for\s+this\s+trip|use\s+pin\s+\d{4,6}|food\s+is\s+being\s+prepared|preparing\s+your\s+order)\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -221,15 +221,14 @@ object DeliveryRideParser {
             }
 
             // Quick delivery (Blinkit, Zepto, bbnow, Swiggy, Zomato) & Cabs (Ola, Uber, Rapido):
-            // Must be live panel data (ongoing / progress / Live Update chip) AND carry live tracking status,
-            // or carry an explicit strong delivery/ride phrase or OTP/PIN.
+            // Accept live ongoing/progress/Live Update notifications with status text, OR explicit
+            // tracking phrases / ride OTPs (some apps like Uber post non-ongoing custom ride cards).
+            val hasExplicitEta = Regex("""\b\d{1,2}\s*(?:mins?|minutes?)\b""", RegexOption.IGNORE_CASE)
+                .containsMatchIn(combined)
             return ((isOngoing || hasProgress || shortCriticalText.isNotBlank()) && hasLiveStatus) ||
                 hasStrongPhrase ||
-                hasOtpOrPlate
-                hasProgress ||
-                shortCriticalText.isNotBlank() ||
-                hasStrongPhrase ||
-                hasOtpOrPlate
+                hasOtpOrPlate ||
+                (lowerPkg in cabRidePackages && hasLiveStatus && hasExplicitEta)
         }
 
         // Unknown packages must explicitly look like live delivery/cab tracking AND carry progress/ongoing
@@ -346,12 +345,27 @@ object DeliveryRideParser {
         return if (m != null) "${m.groupValues[1]} min" else trimmed.take(12)
     }
 
-    private fun extractOtpOrPlate(combined: String): String {
-        val otp = Regex("""\b(?:otp|pin)\s*[:#\-]?\s*(\d{4,6})\b""", RegexOption.IGNORE_CASE)
+    fun extractPinCode(combined: String): String {
+        val direct = Regex("""\b(?:otp|pin)\s*(?:for\s+this\s+trip)?\s*[:#\-]?\s*(\d{4,6})\b""", RegexOption.IGNORE_CASE)
             .find(combined)
-        if (otp != null) {
-            return "PIN ${otp.groupValues[1]}"
+        if (direct != null) {
+            return "PIN ${direct.groupValues[1]}"
         }
+        // Handle separated single-digit RemoteViews boxes (e.g. Uber: "PIN for this trip" "3" "4" "8" "7")
+        val spaced = Regex("""\b(?:otp|pin)\b[^\d]{0,24}((?:\d\s+){3,5}\d)\b""", RegexOption.IGNORE_CASE)
+            .find(combined)
+        if (spaced != null) {
+            val digits = spaced.groupValues[1].replace(Regex("""\s+"""), "")
+            if (digits.length in 4..6) {
+                return "PIN $digits"
+            }
+        }
+        return ""
+    }
+
+    private fun extractOtpOrPlate(combined: String): String {
+        val pin = extractPinCode(combined)
+        if (pin.isNotEmpty()) return pin
         val plate = Regex("""\b([A-Z]{2}\s*\d{1,2}\s*[A-Z]{1,3}\s*\d{3,4})\b""")
             .find(combined)
         if (plate != null) {

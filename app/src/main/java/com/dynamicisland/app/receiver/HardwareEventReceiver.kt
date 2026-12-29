@@ -89,7 +89,12 @@ class HardwareEventReceiver(
                 val cb = object : AudioManager.AudioRecordingCallback() {
                     override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
                         val hasCallOrRec = stateManager.hasActiveCallOrNotificationRecorder()
-                        val active = !configs.isNullOrEmpty() && !hasCallOrRec
+                        val inVoiceOrVoipCall = try {
+                            am.mode == AudioManager.MODE_IN_COMMUNICATION || am.mode == AudioManager.MODE_IN_CALL
+                        } catch (_: Exception) {
+                            false
+                        }
+                        val active = !configs.isNullOrEmpty() && !hasCallOrRec && !inVoiceOrVoipCall
                         if (active) {
                             if (activeMicRecording.compareAndSet(false, true)) {
                                 stateManager.postTask(
@@ -785,8 +790,6 @@ class HardwareEventReceiver(
                 val notifHandled = stateManager.onCallNotificationMute?.invoke() == true
                 if (!notifHandled) {
                     am.isMicrophoneMute = targetMute
-                } else {
-                    try { am.isMicrophoneMute = targetMute } catch (_: Exception) {}
                 }
                 stateManager.setCallAudioState(
                     muted = targetMute,

@@ -127,10 +127,35 @@ fun CompactPillView(
                 }
             }
 
-            // 2. INCOMING & ONGOING CALLS (Left = Caller Photo/Avatar, Right = Call Icon / Live Duration)
+            // 2. INCOMING & ONGOING CALLS (Left = Teams Icon / Caller Photo/Avatar, Right = Call Icon / Live Duration)
             is CallTask -> {
-                val callAccent = if (task.appName.contains("teams", ignoreCase = true)) Color(0xFF6264A7) else nothingGreen
-                if (task.callerPhoto != null) {
+                val isTeams = task.appName.contains("teams", ignoreCase = true) || task.packageName.contains("teams", ignoreCase = true)
+                val callAccent = if (isTeams) Color(task.accentColor ?: 0xFF7B83EBL) else nothingGreen
+                if (isTeams && task.appIcon != null) {
+                    Image(
+                        bitmap = task.appIcon.asImageBitmap(),
+                        contentDescription = task.appName.ifBlank { "Teams" },
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .border(0.8.dp, callAccent.copy(alpha = 0.8f), CircleShape)
+                    )
+                } else if (isTeams) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(callAccent.copy(alpha = 0.28f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Groups,
+                            contentDescription = "Teams",
+                            tint = callAccent,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                } else if (task.callerPhoto != null) {
                     Image(
                         bitmap = task.callerPhoto.asImageBitmap(),
                         contentDescription = task.callerName,
@@ -379,12 +404,7 @@ fun CompactPillView(
                         )
                     }
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF30D158))
-                    )
+                    PillStatusDot(color = Color(0xFF30D158))
                 }
             }
 
@@ -413,7 +433,7 @@ fun CompactPillView(
                         overflow = TextOverflow.Clip
                     )
                 } else {
-                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF30D158)))
+                    PillStatusDot(color = Color(0xFF30D158))
                 }
             }
 
@@ -438,12 +458,7 @@ fun CompactPillView(
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(ringerColor)
-                )
+                PillStatusDot(color = ringerColor)
             }
 
             // 10. FACE / FINGERPRINT UNLOCK (Animated Face or Fingerprint + Animated Padlock flanking cutout)
@@ -485,12 +500,7 @@ fun CompactPillView(
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (task.isEnabled) Color(0xFF5E5CE6) else Color(0xFF52525B))
-                )
+                PillStatusDot(color = if (task.isEnabled) Color(0xFF5E5CE6) else Color(0xFF52525B))
             }
 
             // 12. FLIGHT MODE (Orange Airplane Icon + Amber Dot flanking cutout)
@@ -504,12 +514,7 @@ fun CompactPillView(
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (task.isEnabled) Color(0xFFFF9F0A) else Color(0xFF52525B))
-                )
+                PillStatusDot(color = if (task.isEnabled) Color(0xFFFF9F0A) else Color(0xFF52525B))
             }
 
             // 13. BLUETOOTH CONNECTED / DISCONNECTED (Bluetooth Icon + Green/Red Dot flanking cutout)
@@ -525,12 +530,7 @@ fun CompactPillView(
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                )
+                PillStatusDot(color = dotColor)
             }
 
             // 14. SCREENSHOT SAVED (Screenshot Icon + Mini Preview flanking cutout)
@@ -574,14 +574,10 @@ fun CompactPillView(
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
-                val rightLabel = task.etaText.ifBlank {
-                    task.otpOrCodeText.ifBlank {
-                        task.stageLabels.getOrNull(task.currentStageIndex).orEmpty()
-                    }
-                }
+                val rightLabel = deliveryRideCompactLabel(task)
                 if (rightLabel.isNotBlank()) {
                     Text(
-                        text = rightLabel.take(10),
+                        text = rightLabel,
                         color = accent,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -735,18 +731,13 @@ fun CompactPillView(
                 Icon(
                     imageVector = if (task.isConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
                     contentDescription = "Wi-Fi",
-                    tint = if (task.isConnected) Color(0xFF0A84FF) else Color(0xFFA1A1AA),
+                    tint = if (task.isConnected) Color(0xFF30D158) else Color(0xFFA1A1AA),
                     modifier = Modifier.size(17.dp)
                 )
 
                 Spacer(modifier = Modifier.width(cutoutGapDp.dp))
 
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (task.isConnected) Color(0xFF30D158) else Color(0xFF52525B))
-                )
+                PillStatusDot(color = if (task.isConnected) Color(0xFF30D158) else Color(0xFF52525B))
             }
 
             is CalibrationTask -> {
@@ -787,6 +778,25 @@ fun CompactPillView(
                 Spacer(modifier = Modifier.width(1.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun PillStatusDot(
+    color: Color,
+    dotSize: androidx.compose.ui.unit.Dp = 8.dp,
+    slotSize: androidx.compose.ui.unit.Dp = 18.dp
+) {
+    Box(
+        modifier = Modifier.size(slotSize),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(dotSize)
+                .clip(CircleShape)
+                .background(color)
+        )
     }
 }
 
@@ -868,6 +878,14 @@ internal fun deliveryRideAccent(task: DeliveryRideTask): Color {
     }
 }
 
+internal fun deliveryRideCompactLabel(task: DeliveryRideTask): String {
+    return task.etaText.ifBlank {
+        task.otpOrCodeText.ifBlank {
+            task.stageLabels.getOrNull(task.currentStageIndex).orEmpty()
+        }
+    }.trim()
+}
+
 internal fun deliveryRideTagLabel(task: DeliveryRideTask): String {
     val fallbackType = when (task.kind) {
         DeliveryRideKind.CAB_RIDE -> "LIVE RIDE"
@@ -924,9 +942,36 @@ private fun NothingCompactPillContent(
             )
         }
 
-        // 02. CALL (Caller Profile Photo / Initial Avatar + Red/White Status)
+        // 02. CALL (Teams Icon + Accent Duration, or Caller Profile Photo / Initial Avatar + Status)
         is CallTask -> {
-            if (task.callerPhoto != null) {
+            val isTeams = task.appName.contains("teams", ignoreCase = true) || task.packageName.contains("teams", ignoreCase = true)
+            val callAccent = if (isTeams) Color(task.accentColor ?: 0xFF7B83EBL) else NothingRed
+            if (isTeams && task.appIcon != null) {
+                Image(
+                    bitmap = task.appIcon.asImageBitmap(),
+                    contentDescription = task.appName.ifBlank { "Teams" },
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, callAccent, CircleShape)
+                )
+            } else if (isTeams) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(callAccent.copy(alpha = 0.24f))
+                        .border(1.dp, callAccent, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Groups,
+                        contentDescription = "Teams",
+                        tint = callAccent,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            } else if (task.callerPhoto != null) {
                 Image(
                     bitmap = task.callerPhoto.asImageBitmap(),
                     contentDescription = task.callerName,
@@ -977,7 +1022,7 @@ private fun NothingCompactPillContent(
             } else {
                 Text(
                     text = formatPillClock(task.durationSeconds),
-                    color = Color.White,
+                    color = if (isTeams) callAccent else Color.White,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = DotoFontFamily,
@@ -1050,12 +1095,7 @@ private fun NothingCompactPillContent(
                     overflow = TextOverflow.Clip
                 )
             } else {
-                Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                )
+                PillStatusDot(color = Color.White, dotSize = 9.dp)
             }
         }
 
@@ -1069,18 +1109,14 @@ private fun NothingCompactPillContent(
             )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             Text(
-                text = task.etaText.ifBlank {
-                    task.otpOrCodeText.ifBlank {
-                        task.stageLabels.getOrNull(task.currentStageIndex)
-                            ?: "${task.progressPercent ?: 50}%"
-                    }
-                }.take(10),
+                text = deliveryRideCompactLabel(task).ifBlank { "${task.progressPercent ?: 50}%" },
                 color = Color.White,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily,
                 maxLines = 1,
-                softWrap = false
+                softWrap = false,
+                overflow = TextOverflow.Clip
             )
         }
 
@@ -1091,12 +1127,7 @@ private fun NothingCompactPillContent(
                 val a by tr.animateFloat(1f, 0.25f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "nr")
                 a
             } else 0.45f
-            Box(
-                modifier = Modifier
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(NothingRed.copy(alpha = alpha))
-            )
+            PillStatusDot(color = NothingRed.copy(alpha = alpha), dotSize = 9.dp, slotSize = 20.dp)
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
             Text(
                 text = formatPillClock(task.durationSeconds),
@@ -1152,7 +1183,9 @@ private fun NothingCompactPillContent(
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily,
                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip
             )
         }
 
@@ -1173,10 +1206,13 @@ private fun NothingCompactPillContent(
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = DotoFontFamily,
-                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip
                 )
             } else {
-                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color.White))
+                PillStatusDot(color = Color.White)
             }
         }
 
@@ -1202,7 +1238,7 @@ private fun NothingCompactPillContent(
                     overflow = TextOverflow.Clip
                 )
             } else {
-                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color.White))
+                PillStatusDot(color = Color.White)
             }
         }
 
@@ -1220,7 +1256,10 @@ private fun NothingCompactPillContent(
                 color = if (task.isEnabled) Color.White else Color(0xFFA1A1AA),
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip
             )
         }
 
@@ -1238,12 +1277,7 @@ private fun NothingCompactPillContent(
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(ringerAccent)
-            )
+            PillStatusDot(color = ringerAccent)
         }
 
         // 04f. FILE / PROGRESS (Circular Progress Ring + Red Doto 64%)
@@ -1266,7 +1300,10 @@ private fun NothingCompactPillContent(
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = DotoFontFamily,
-                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip
             )
         }
 
@@ -1278,12 +1315,7 @@ private fun NothingCompactPillContent(
                 modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(if (task.isConnected) Color.White else Color.White)
-            )
+            PillStatusDot(color = Color.White)
         }
 
         is FlashlightAlert -> {
@@ -1294,44 +1326,29 @@ private fun NothingCompactPillContent(
                 modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(if (task.isEnabled) Color.White else Color(0xFF3F3F46))
-            )
+            PillStatusDot(color = if (task.isEnabled) Color.White else Color(0xFF3F3F46))
         }
 
         is WifiAlert -> {
             Icon(
                 imageVector = if (task.isConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
                 contentDescription = "Wi-Fi",
-                tint = Color.White,
+                tint = if (task.isConnected) Color(0xFF30D158) else Color.White,
                 modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(if (task.isConnected) Color.White else Color.White)
-            )
+            PillStatusDot(color = if (task.isConnected) Color(0xFF30D158) else Color.White)
         }
 
         is FlightModeAlert -> {
             Icon(
                 imageVector = Icons.Default.AirplanemodeActive,
                 contentDescription = "Flight",
-                tint = if (task.isEnabled) NothingRed else NothingRed,
+                tint = NothingRed,
                 modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(cutoutGapDp.dp))
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(if (task.isEnabled) Color.White else Color.White)
-            )
+            PillStatusDot(color = Color.White)
         }
 
         is ScreenshotAlert -> {
